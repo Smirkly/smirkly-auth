@@ -2,9 +2,9 @@
 
 #include <benchmark/benchmark.h>
 
-#include <auth/infra/security/password/argon2id_password_hasher.hpp>
+#include <auth/infrastructure/security/password/argon2id_password_hasher.hpp>
 
-namespace smirkly::auth::infra::security {
+namespace smirkly::auth::infrastructure::security {
 namespace {
 
 void Argon2idHash(benchmark::State& state) {
@@ -32,4 +32,4 @@ BENCHMARK(Argon2idHash)->Unit(benchmark::kMillisecond)->Iterations(5);
 BENCHMARK(Argon2idVerify)->Unit(benchmark::kMillisecond)->Iterations(5);
 
 }  // namespace
-}  // namespace smirkly::auth::infra::security
+}  // namespace smirkly::auth::infrastructure::security

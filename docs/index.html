@@ -145,14 +145,20 @@
           </div>
 
           <h2>Repository Map</h2>
-          <pre><code>src/auth/api/v0/handlers       HTTP handlers
-src/auth/services/usecases     Application use cases
-src/auth/services/ports        Interfaces for infra dependencies
-src/auth/infra                 Postgres, SMTP, JWT, Argon2id, id providers
-src/auth/domain                Domain models and value objects
-sql/auth                       SQL query files compiled by userver
-migrations                     Postgres schema migrations
-openapi/auth-v0.yaml           OpenAPI contract</code></pre>
+          <pre><code>src/auth/api/v0/handlers          HTTP handlers
+src/auth/api/v0/dto               Request and response types
+src/auth/api/v0/mapping           Conversion between HTTP and application types
+src/auth/application/services     Registration, authentication, sessions and passwords
+src/auth/application/contracts    Commands, results and request context
+src/auth/application/ports        Interfaces for external dependencies
+src/auth/domain                   Entities, identifiers and value objects
+src/auth/infrastructure/postgres  Repositories, row mappers and transactions
+src/auth/infrastructure           SMTP, JWT, Argon2id and background workers
+src/auth/components               Component wiring
+src/auth/config                   Static and dynamic configuration
+sql/auth                          SQL queries compiled by userver
+migrations                        PostgreSQL schema migrations
+openapi/auth-v0.yaml              OpenAPI contract</code></pre>
         </div>
       </main>
     </div>

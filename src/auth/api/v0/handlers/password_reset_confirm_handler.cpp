@@ -6,11 +6,11 @@
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
+#include <auth/application/contracts/password_reset.hpp>
+#include <auth/application/services/password_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/services/contracts/password_reset.hpp>
-#include <auth/services/usecases/password_service.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 
@@ -52,13 +52,13 @@ PasswordResetConfirmHandler::HandleRequestJsonThrow(const HttpRequest& request,
 
   try {
     password_service_.ConfirmReset(
-        services::contracts::ConfirmPasswordResetCommand{
+        application::contracts::ConfirmPasswordResetCommand{
             .email = *email,
             .token = *token,
             .new_password = *new_password,
         },
         request_meta_extractor_.Extract(request));
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 

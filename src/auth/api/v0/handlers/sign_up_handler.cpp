@@ -4,13 +4,13 @@
 #include <userver/server/handlers/exceptions.hpp>
 
 #include <auth/api/v0/dto/sign_up_request.hpp>
+#include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
+#include <auth/application/services/identity_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/infra/mapping/dto_mappers.hpp>
-#include <auth/services/usecases/identity_service.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 SignUpHandler::SignUpHandler(
@@ -34,12 +34,12 @@ SignUpHandler::Value SignUpHandler::HandleRequestJsonThrow(
                                      "invalid request body");
   }
 
-  auto sign_up_cmd = infra::mapping::ToDomain(sign_up_dto);
+  auto sign_up_cmd = mapping::ToCommand(sign_up_dto);
   const auto meta = request_meta_extractor_.Extract(request);
 
   try {
     auto result = identity_service_.SignUp(sign_up_cmd, meta);
-    auto user_dto = infra::mapping::ToUserDto(result.user);
+    auto user_dto = mapping::ToUserDto(result.user);
 
     userver::formats::json::ValueBuilder builder;
     builder["user"] = user_dto.ToJson();
@@ -47,7 +47,7 @@ SignUpHandler::Value SignUpHandler::HandleRequestJsonThrow(
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kCreated);
     return builder.ExtractValue();
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

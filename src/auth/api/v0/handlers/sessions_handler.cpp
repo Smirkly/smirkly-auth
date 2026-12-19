@@ -6,8 +6,8 @@
 #include <userver/utils/datetime.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/application/services/session_service.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/usecases/session_service.hpp>
 
 namespace {
 std::string ToIsoUtc(std::chrono::system_clock::time_point value) {
@@ -16,7 +16,7 @@ std::string ToIsoUtc(std::chrono::system_clock::time_point value) {
 }
 
 userver::formats::json::Value ToSessionJson(
-    const smirkly::auth::domain::models::Session& session,
+    const smirkly::auth::domain::entities::Session& session,
     const smirkly::auth::domain::SessionId& current_session_id) {
   userver::formats::json::ValueBuilder builder;
   builder["id"] = session.id.Value();

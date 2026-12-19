@@ -6,15 +6,15 @@
 #include <userver/server/http/http_status.hpp>
 #include <userver/utest/utest.hpp>
 
-#include <auth/services/errors/access_token_errors.hpp>
-#include <auth/services/errors/change_password_errors.hpp>
-#include <auth/services/errors/refresh_errors.hpp>
-#include <auth/services/errors/sign_in_errors.hpp>
-#include <auth/services/errors/sign_up_errors.hpp>
-#include <auth/services/errors/verify_email_errors.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
+#include <auth/application/errors/change_password_errors.hpp>
+#include <auth/application/errors/refresh_errors.hpp>
+#include <auth/application/errors/sign_in_errors.hpp>
+#include <auth/application/errors/sign_up_errors.hpp>
+#include <auth/application/errors/verify_email_errors.hpp>
 
 namespace {
-namespace errors = smirkly::auth::services::errors;
+namespace errors = smirkly::auth::application::errors;
 namespace utils = smirkly::auth::api::v0::utils;
 using userver::server::http::HttpStatus;
 

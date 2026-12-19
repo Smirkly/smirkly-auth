@@ -6,10 +6,10 @@
 
 #include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
+#include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/services/usecases/authentication_service.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 RefreshHandler::RefreshHandler(
@@ -26,7 +26,7 @@ RefreshHandler::RefreshHandler(
 RefreshHandler::Value RefreshHandler::HandleRequestJsonThrow(
     const HttpRequest& request, const Value&, RequestContext&) const {
   try {
-    const services::contracts::RefreshCommand cmd{
+    const application::contracts::RefreshCommand cmd{
         .refresh_token = auth::GetRefreshCookie(request)};
     const auto result = authentication_service_.Refresh(
         cmd, request_meta_extractor_.Extract(request));
@@ -40,7 +40,7 @@ RefreshHandler::Value RefreshHandler::HandleRequestJsonThrow(
 
     request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
     return response.ExtractValue();
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

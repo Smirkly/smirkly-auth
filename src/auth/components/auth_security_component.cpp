@@ -6,28 +6,29 @@
 #include <userver/components/component_context.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
+#include <auth/application/policies/verification_code_policy.hpp>
 #include <auth/config/auth_security_config.hpp>
-#include <auth/infra/ids/uuid_generator.hpp>
-#include <auth/infra/security/jwt/jwt_cpp_token_provider.hpp>
-#include <auth/infra/security/password/argon2id_password_hasher.hpp>
-#include <auth/infra/security/password/task_processor_password_hasher.hpp>
-#include <auth/infra/security/token/hmac_sha256_token_hasher.hpp>
-#include <auth/infra/security/token/random_token_generator.hpp>
-#include <auth/infra/security/verification/hmac_sha256_verification_code_hasher.hpp>
-#include <auth/infra/security/verification/random_verification_code_generator.hpp>
-#include <auth/services/policies/verification_code_policy.hpp>
+#include <auth/infrastructure/ids/uuid_generator.hpp>
+#include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
+#include <auth/infrastructure/security/password/argon2id_password_hasher.hpp>
+#include <auth/infrastructure/security/password/task_processor_password_hasher.hpp>
+#include <auth/infrastructure/security/token/hmac_sha256_token_hasher.hpp>
+#include <auth/infrastructure/security/token/random_token_generator.hpp>
+#include <auth/infrastructure/security/verification/hmac_sha256_verification_code_hasher.hpp>
+#include <auth/infrastructure/security/verification/random_verification_code_generator.hpp>
 
 namespace smirkly::auth::components {
 
 struct AuthSecurityComponent::Impl {
   config::AuthSecuritySettings settings;
-  infra::security::jwt::JwtCppTokenProvider token_provider;
-  infra::security::TaskProcessorPasswordHasher password_hasher;
-  infra::security::HmacSha256TokenHasher refresh_token_hasher;
-  infra::security::HmacSha256VerificationCodeHasher verification_code_hasher;
-  infra::security::RandomVerificationCodeGenerator code_generator;
-  infra::security::RandomTokenGenerator password_reset_token_generator;
-  infra::ids::UuidGenerator uuid_generator;
+  infrastructure::security::jwt::JwtCppTokenProvider token_provider;
+  infrastructure::security::TaskProcessorPasswordHasher password_hasher;
+  infrastructure::security::HmacSha256TokenHasher refresh_token_hasher;
+  infrastructure::security::HmacSha256VerificationCodeHasher
+      verification_code_hasher;
+  infrastructure::security::RandomVerificationCodeGenerator code_generator;
+  infrastructure::security::RandomTokenGenerator password_reset_token_generator;
+  infrastructure::ids::UuidGenerator uuid_generator;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx)
@@ -35,11 +36,11 @@ struct AuthSecurityComponent::Impl {
         token_provider(config::LoadJwtConfig(settings.jwt)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
-            std::make_unique<infra::security::Argon2idPasswordHasher>(
+            std::make_unique<infrastructure::security::Argon2idPasswordHasher>(
                 settings.password_hashing.argon2id)),
         refresh_token_hasher(settings.refresh_token_pepper),
         verification_code_hasher(settings.verification_code_pepper),
-        code_generator(services::policies::kVerificationCodeLength),
+        code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
         uuid_generator() {}
 };
@@ -142,72 +143,72 @@ properties:
 )");
 }
 
-services::ports::security::JwtTokenProvider&
+application::ports::security::JwtTokenProvider&
 AuthSecurityComponent::GetJwtTokenProvider() noexcept {
   return impl_->token_provider;
 }
 
-const services::ports::security::JwtTokenProvider&
+const application::ports::security::JwtTokenProvider&
 AuthSecurityComponent::GetJwtTokenProvider() const noexcept {
   return impl_->token_provider;
 }
 
-services::ports::PasswordHasher&
+application::ports::PasswordHasher&
 AuthSecurityComponent::GetPasswordHasher() noexcept {
   return impl_->password_hasher;
 }
 
-const services::ports::PasswordHasher&
+const application::ports::PasswordHasher&
 AuthSecurityComponent::GetPasswordHasher() const noexcept {
   return impl_->password_hasher;
 }
 
-services::ports::security::TokenHasher&
+application::ports::security::TokenHasher&
 AuthSecurityComponent::GetRefreshTokenHasher() noexcept {
   return impl_->refresh_token_hasher;
 }
 
-const services::ports::security::TokenHasher&
+const application::ports::security::TokenHasher&
 AuthSecurityComponent::GetRefreshTokenHasher() const noexcept {
   return impl_->refresh_token_hasher;
 }
 
-services::ports::security::VerificationCodeHasher&
+application::ports::security::VerificationCodeHasher&
 AuthSecurityComponent::GetVerificationCodeHasher() noexcept {
   return impl_->verification_code_hasher;
 }
 
-const services::ports::security::VerificationCodeHasher&
+const application::ports::security::VerificationCodeHasher&
 AuthSecurityComponent::GetVerificationCodeHasher() const noexcept {
   return impl_->verification_code_hasher;
 }
 
-services::ports::security::TokenGenerator&
+application::ports::security::TokenGenerator&
 AuthSecurityComponent::GetPasswordResetTokenGenerator() noexcept {
   return impl_->password_reset_token_generator;
 }
 
-const services::ports::security::TokenGenerator&
+const application::ports::security::TokenGenerator&
 AuthSecurityComponent::GetPasswordResetTokenGenerator() const noexcept {
   return impl_->password_reset_token_generator;
 }
 
-services::ports::VerificationCodeGenerator&
+application::ports::VerificationCodeGenerator&
 AuthSecurityComponent::GetVerificationCodeGenerator() noexcept {
   return impl_->code_generator;
 }
 
-const services::ports::VerificationCodeGenerator&
+const application::ports::VerificationCodeGenerator&
 AuthSecurityComponent::GetVerificationCodeGenerator() const noexcept {
   return impl_->code_generator;
 }
 
-services::ports::support::IdGenerator&
+application::ports::support::IdGenerator&
 AuthSecurityComponent::GetIdGenerator() noexcept {
   return impl_->uuid_generator;
 }
 
-const services::ports::support::IdGenerator&
+const application::ports::support::IdGenerator&
 AuthSecurityComponent::GetIdGenerator() const noexcept {
   return impl_->uuid_generator;
 }

@@ -2,11 +2,11 @@
 
 #include <userver/server/handlers/http_handler_json_base.hpp>
 
-namespace smirkly::auth::infra::http {
+namespace smirkly::auth::infrastructure::http {
 class RequestMetaExtractor;
 }
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class PasswordService;
 }
 
@@ -26,8 +26,8 @@ class PasswordResetRequestHandler final
                                RequestContext& context) const override;
 
  private:
-  services::usecases::PasswordService& password_service_;
-  infra::http::RequestMetaExtractor& request_meta_extractor_;
+  application::services::PasswordService& password_service_;
+  infrastructure::http::RequestMetaExtractor& request_meta_extractor_;
 };
 
 }  // namespace smirkly::auth::api::v0::handlers

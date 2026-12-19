@@ -4,10 +4,10 @@
 
 namespace smirkly::auth::api::v0::utils {
 
-HttpError MapAuthError(const services::errors::AuthError& error,
+HttpError MapAuthError(const application::errors::AuthError& error,
                        AuthErrorContext context) {
   using userver::server::http::HttpStatus;
-  using Code = services::errors::AuthErrorCode;
+  using Code = application::errors::AuthErrorCode;
 
   switch (error.Code()) {
     case Code::kSignUpValidation:

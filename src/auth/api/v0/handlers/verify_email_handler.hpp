@@ -4,11 +4,11 @@
 #include <userver/server/http/http_request.hpp>
 #include <userver/server/http/http_response.hpp>
 
-namespace smirkly::auth::infra::http {
+namespace smirkly::auth::infrastructure::http {
 class RequestMetaExtractor;
 }
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class IdentityService;
 }
 
@@ -25,7 +25,8 @@ class VerifyEmailHandler final
                                RequestContext& context) const override;
 
  private:
-  services::usecases::IdentityService& identity_service_;
-  smirkly::auth::infra::http::RequestMetaExtractor& request_meta_extractor_;
+  application::services::IdentityService& identity_service_;
+  smirkly::auth::infrastructure::http::RequestMetaExtractor&
+      request_meta_extractor_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

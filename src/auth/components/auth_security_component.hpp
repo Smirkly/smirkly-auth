@@ -8,21 +8,21 @@
 #include <userver/components/loggable_component_base.hpp>
 #include <userver/yaml_config/schema.hpp>
 
-namespace smirkly::auth::services::ports {
+namespace smirkly::auth::application::ports {
 class PasswordHasher;
 class VerificationCodeGenerator;
-}  // namespace smirkly::auth::services::ports
+}  // namespace smirkly::auth::application::ports
 
-namespace smirkly::auth::services::ports::security {
+namespace smirkly::auth::application::ports::security {
 class JwtTokenProvider;
 class TokenGenerator;
 class TokenHasher;
 class VerificationCodeHasher;
-}  // namespace smirkly::auth::services::ports::security
+}  // namespace smirkly::auth::application::ports::security
 
-namespace smirkly::auth::services::ports::support {
+namespace smirkly::auth::application::ports::support {
 class IdGenerator;
-}  // namespace smirkly::auth::services::ports::support
+}  // namespace smirkly::auth::application::ports::support
 
 namespace smirkly::auth::components {
 
@@ -38,41 +38,43 @@ class AuthSecurityComponent final
 
   static userver::yaml_config::Schema GetStaticConfigSchema();
 
-  services::ports::security::JwtTokenProvider& GetJwtTokenProvider() noexcept;
+  application::ports::security::JwtTokenProvider&
+  GetJwtTokenProvider() noexcept;
 
-  const services::ports::security::JwtTokenProvider& GetJwtTokenProvider()
+  const application::ports::security::JwtTokenProvider& GetJwtTokenProvider()
       const noexcept;
 
-  services::ports::PasswordHasher& GetPasswordHasher() noexcept;
+  application::ports::PasswordHasher& GetPasswordHasher() noexcept;
 
-  const services::ports::PasswordHasher& GetPasswordHasher() const noexcept;
+  const application::ports::PasswordHasher& GetPasswordHasher() const noexcept;
 
-  services::ports::security::TokenHasher& GetRefreshTokenHasher() noexcept;
+  application::ports::security::TokenHasher& GetRefreshTokenHasher() noexcept;
 
-  const services::ports::security::TokenHasher& GetRefreshTokenHasher()
+  const application::ports::security::TokenHasher& GetRefreshTokenHasher()
       const noexcept;
 
-  services::ports::security::VerificationCodeHasher&
+  application::ports::security::VerificationCodeHasher&
   GetVerificationCodeHasher() noexcept;
 
-  const services::ports::security::VerificationCodeHasher&
+  const application::ports::security::VerificationCodeHasher&
   GetVerificationCodeHasher() const noexcept;
 
-  services::ports::security::TokenGenerator&
+  application::ports::security::TokenGenerator&
   GetPasswordResetTokenGenerator() noexcept;
 
-  const services::ports::security::TokenGenerator&
+  const application::ports::security::TokenGenerator&
   GetPasswordResetTokenGenerator() const noexcept;
 
-  services::ports::VerificationCodeGenerator&
+  application::ports::VerificationCodeGenerator&
   GetVerificationCodeGenerator() noexcept;
 
-  const services::ports::VerificationCodeGenerator&
+  const application::ports::VerificationCodeGenerator&
   GetVerificationCodeGenerator() const noexcept;
 
-  services::ports::support::IdGenerator& GetIdGenerator() noexcept;
+  application::ports::support::IdGenerator& GetIdGenerator() noexcept;
 
-  const services::ports::support::IdGenerator& GetIdGenerator() const noexcept;
+  const application::ports::support::IdGenerator& GetIdGenerator()
+      const noexcept;
 
   const std::string& GetPublicJwksJson() const noexcept;
 
