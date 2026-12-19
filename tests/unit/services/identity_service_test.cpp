@@ -5,6 +5,7 @@
 #include <userver/utest/utest.hpp>
 
 #include "auth_test_fakes.hpp"
+#include "fake_runtime_policy_provider.hpp"
 
 namespace {
 namespace auth = smirkly::auth;
@@ -33,16 +34,19 @@ struct IdentityServiceFixture final {
   FakePasswordHasher password_hasher;
   FakeVerificationCodeHasher verification_code_hasher;
   UnusedVerificationCodeGenerator code_generator;
+  auth::tests::FakeRuntimePolicyProvider policies;
   usecases::IdentityService identity_service{
-      tx_manager,
-      user_repo,
-      email_outbox_repo,
-      email_verification_repo,
-      sign_up_attempt_repo,
-      password_hasher,
-      verification_code_hasher,
-      code_generator,
-  };
+      usecases::IdentityService::Dependencies{
+          .transactions = tx_manager,
+          .users = user_repo,
+          .outbox = email_outbox_repo,
+          .verifications = email_verification_repo,
+          .attempts = sign_up_attempt_repo,
+          .passwords = password_hasher,
+          .code_hasher = verification_code_hasher,
+          .codes = code_generator,
+          .policies = policies,
+      }};
 };
 
 UTEST(IdentityServiceSignUp, UsesDedicatedHashersForPasswordAndEmailCode) {
@@ -60,6 +64,7 @@ UTEST(IdentityServiceSignUp, UsesDedicatedHashersForPasswordAndEmailCode) {
           .user_agent = "unit-test",
       });
 
+  EXPECT_EQ(fixture.policies.read_count, 1);
   EXPECT_EQ(result.user.id, "inserted-user-id");
   EXPECT_EQ(result.user.password, "hash:StrongPass123!");
   EXPECT_EQ(fixture.password_hasher.hash_count, 1);

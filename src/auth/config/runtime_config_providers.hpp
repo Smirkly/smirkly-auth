@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include <userver/dynamic_config/source.hpp>
 
 #include <auth/infra/workers/email_outbox_runtime_config_provider.hpp>
@@ -12,13 +14,13 @@ class DynamicConfigAuthRuntimePolicyProvider final
  public:
   DynamicConfigAuthRuntimePolicyProvider(
       userver::dynamic_config::Source source,
-      services::policies::AuthRuntimePolicies fallback);
+      std::chrono::seconds refresh_token_ttl);
 
   [[nodiscard]] services::policies::AuthRuntimePolicies Get() const override;
 
  private:
   userver::dynamic_config::Source source_;
-  services::policies::AuthRuntimePolicies fallback_;
+  std::chrono::seconds refresh_token_ttl_;
 };
 
 class DynamicConfigEmailOutboxRuntimeConfigProvider final

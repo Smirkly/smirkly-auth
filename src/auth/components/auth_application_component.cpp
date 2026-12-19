@@ -37,44 +37,44 @@ struct AuthApplicationComponent::Impl final {
         runtime_policy_provider(
             context.FindComponent<userver::components::DynamicConfig>()
                 .GetSource(),
-            services::policies::AuthRuntimePolicies{
-                .session =
-                    services::policies::SessionPolicy{
-                        .refresh_token_ttl = security.GetRefreshTokenTtl(),
-                    },
-                .sign_up = services::policies::SignUpRateLimitPolicy{},
-                .sign_in = services::policies::SignInPolicy{},
-                .email_verification =
-                    services::policies::EmailVerificationPolicy{},
-                .password_reset = services::policies::PasswordResetPolicy{},
-            }),
-        identity_service(
-            infra.GetTransactionManager(), infra.GetUserRepository(),
-            infra.GetEmailOutboxRepository(),
-            infra.GetEmailVerificationRepository(),
-            infra.GetSignUpAttemptRepository(), security.GetPasswordHasher(),
-            security.GetVerificationCodeHasher(),
-            security.GetVerificationCodeGenerator(), {}, {}, {},
-            &runtime_policy_provider),
+            security.GetRefreshTokenTtl()),
+        identity_service(services::usecases::IdentityService::Dependencies{
+            .transactions = infra.GetTransactionManager(),
+            .users = infra.GetUserRepository(),
+            .outbox = infra.GetEmailOutboxRepository(),
+            .verifications = infra.GetEmailVerificationRepository(),
+            .attempts = infra.GetSignUpAttemptRepository(),
+            .passwords = security.GetPasswordHasher(),
+            .code_hasher = security.GetVerificationCodeHasher(),
+            .codes = security.GetVerificationCodeGenerator(),
+            .policies = runtime_policy_provider,
+        }),
         authentication_service(
-            infra.GetTransactionManager(), infra.GetUserRepository(),
-            infra.GetSignInAttemptRepository(), security.GetPasswordHasher(),
-            security.GetRefreshTokenHasher(), security.GetJwtTokenProvider(),
-            infra.GetDeviceRepository(), infra.GetSessionRepository(),
-            security.GetIdGenerator(),
-            services::policies::SessionPolicy{
-                .refresh_token_ttl = security.GetRefreshTokenTtl(),
-            },
-            {}, &runtime_policy_provider),
+            services::usecases::AuthenticationService::Dependencies{
+                .transactions = infra.GetTransactionManager(),
+                .users = infra.GetUserRepository(),
+                .attempts = infra.GetSignInAttemptRepository(),
+                .passwords = security.GetPasswordHasher(),
+                .refresh_token_hasher = security.GetRefreshTokenHasher(),
+                .tokens = security.GetJwtTokenProvider(),
+                .devices = infra.GetDeviceRepository(),
+                .sessions = infra.GetSessionRepository(),
+                .ids = security.GetIdGenerator(),
+                .policies = runtime_policy_provider,
+            }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
-        password_service(
-            infra.GetTransactionManager(), infra.GetUserRepository(),
-            infra.GetPasswordResetRepository(),
-            infra.GetEmailOutboxRepository(), infra.GetSessionRepository(),
-            security.GetPasswordHasher(), security.GetRefreshTokenHasher(),
-            security.GetPasswordResetTokenGenerator(), {}, {},
-            &runtime_policy_provider) {}
+        password_service(services::usecases::PasswordService::Dependencies{
+            .transactions = infra.GetTransactionManager(),
+            .users = infra.GetUserRepository(),
+            .resets = infra.GetPasswordResetRepository(),
+            .outbox = infra.GetEmailOutboxRepository(),
+            .sessions = infra.GetSessionRepository(),
+            .passwords = security.GetPasswordHasher(),
+            .reset_token_hasher = security.GetRefreshTokenHasher(),
+            .reset_tokens = security.GetPasswordResetTokenGenerator(),
+            .policies = runtime_policy_provider,
+        }) {}
 };
 
 AuthApplicationComponent::AuthApplicationComponent(

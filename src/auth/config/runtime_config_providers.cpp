@@ -1,5 +1,6 @@
 #include <auth/config/runtime_config_providers.hpp>
 
+#include <stdexcept>
 #include <utility>
 
 #include <auth/config/auth_dynamic_config.hpp>
@@ -8,22 +9,19 @@ namespace smirkly::auth::config {
 
 DynamicConfigAuthRuntimePolicyProvider::DynamicConfigAuthRuntimePolicyProvider(
     userver::dynamic_config::Source source,
-    services::policies::AuthRuntimePolicies fallback)
-    : source_(std::move(source)), fallback_(std::move(fallback)) {}
+    std::chrono::seconds refresh_token_ttl)
+    : source_(std::move(source)), refresh_token_ttl_(refresh_token_ttl) {
+  if (refresh_token_ttl_ <= std::chrono::seconds::zero()) {
+    throw std::runtime_error("session refresh token TTL must be positive");
+  }
+}
 
 services::policies::AuthRuntimePolicies
 DynamicConfigAuthRuntimePolicyProvider::Get() const {
-  auto policies = fallback_;
-
   const auto snapshot = source_.GetSnapshot();
-  const auto& runtime = snapshot[kAuthRuntimeConfig];
-  policies.sign_up = runtime.sign_up;
-  policies.sign_in = runtime.sign_in;
-  policies.session.activity_update_threshold =
-      runtime.session.activity_update_threshold;
-  policies.email_verification = runtime.email_verification;
-  policies.password_reset = runtime.password_reset;
-
+  auto policies = snapshot[kAuthRuntimeConfig];
+  // Session expiry and cookie lifetime must match the JWT issuer's static TTL.
+  policies.session.refresh_token_ttl = refresh_token_ttl_;
   return policies;
 }
 

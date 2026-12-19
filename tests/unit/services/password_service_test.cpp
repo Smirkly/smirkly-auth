@@ -13,12 +13,13 @@
 #include <gmock/gmock.h>
 #include <userver/utest/utest.hpp>
 
+#include "fake_runtime_policy_provider.hpp"
+
 namespace {
 namespace auth = smirkly::auth;
 namespace contracts = auth::services::contracts;
 namespace domain = auth::domain::models;
 namespace errors = auth::services::errors;
-namespace policies = auth::services::policies;
 namespace ports = auth::services::ports;
 namespace usecases = auth::services::usecases;
 
@@ -178,18 +179,6 @@ class MockTokenGenerator : public ports::security::TokenGenerator {
   MOCK_METHOD(std::string, Generate, (), (override));
 };
 
-class StaticRuntimePolicyProvider final
-    : public ports::config::AuthRuntimePolicyProvider {
- public:
-  explicit StaticRuntimePolicyProvider(policies::AuthRuntimePolicies policies)
-      : policies_(policies) {}
-
-  policies::AuthRuntimePolicies Get() const override { return policies_; }
-
- private:
-  policies::AuthRuntimePolicies policies_;
-};
-
 domain::User MakeUser(std::string password_hash) {
   domain::User user;
   user.id = "user-id";
@@ -214,11 +203,6 @@ ports::PasswordReset MakeReset(std::string token_hash) {
 }
 
 struct PasswordServiceFixture final {
-  PasswordServiceFixture()
-      : password_service(tx_manager, user_repo, password_reset_repo,
-                         email_outbox_repo, session_repo, password_hasher,
-                         token_hasher, token_generator) {}
-
   FakeTransactionManager tx_manager;
   NiceMock<MockUserRepository> user_repo;
   NiceMock<MockPasswordResetRepository> password_reset_repo;
@@ -227,7 +211,19 @@ struct PasswordServiceFixture final {
   NiceMock<MockPasswordHasher> password_hasher;
   NiceMock<MockTokenHasher> token_hasher;
   NiceMock<MockTokenGenerator> token_generator;
-  usecases::PasswordService password_service;
+  auth::tests::FakeRuntimePolicyProvider policies;
+  usecases::PasswordService password_service{
+      usecases::PasswordService::Dependencies{
+          .transactions = tx_manager,
+          .users = user_repo,
+          .resets = password_reset_repo,
+          .outbox = email_outbox_repo,
+          .sessions = session_repo,
+          .passwords = password_hasher,
+          .reset_token_hasher = token_hasher,
+          .reset_tokens = token_generator,
+          .policies = policies,
+      }};
 };
 
 UTEST(PasswordServiceChange, UsesStrongUserRead) {
@@ -412,24 +408,10 @@ UTEST(PasswordServiceReset, InvalidTokenConsumesAttemptOnly) {
 
 UTEST(PasswordServiceReset, RuntimeRateLimitStopsBeforeTokenCheck) {
   PasswordServiceFixture fixture;
-  auto runtime_policies = policies::AuthRuntimePolicies{};
-  runtime_policies.password_reset.max_attempts_per_email = 7;
-  runtime_policies.password_reset.max_attempts_per_user = 8;
-  runtime_policies.password_reset.max_attempts_per_ip = 9;
-  StaticRuntimePolicyProvider provider{runtime_policies};
-  usecases::PasswordService service{
-      fixture.tx_manager,
-      fixture.user_repo,
-      fixture.password_reset_repo,
-      fixture.email_outbox_repo,
-      fixture.session_repo,
-      fixture.password_hasher,
-      fixture.token_hasher,
-      fixture.token_generator,
-      {},
-      {},
-      &provider,
-  };
+  auto& policy = fixture.policies.current.password_reset;
+  policy.max_attempts_per_email = 7;
+  policy.max_attempts_per_user = 8;
+  policy.max_attempts_per_ip = 9;
 
   EXPECT_CALL(fixture.user_repo,
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
@@ -441,12 +423,14 @@ UTEST(PasswordServiceReset, RuntimeRateLimitStopsBeforeTokenCheck) {
       .Times(0);
   EXPECT_CALL(fixture.token_hasher, Verify(_, _)).Times(0);
 
-  EXPECT_THROW(service.ConfirmReset(contracts::ConfirmPasswordResetCommand{
-                   .email = "unit@example.com",
-                   .token = "reset-token",
-                   .new_password = "NewStrongPass123!",
-               }),
+  EXPECT_THROW(fixture.password_service.ConfirmReset(
+                   contracts::ConfirmPasswordResetCommand{
+                       .email = "unit@example.com",
+                       .token = "reset-token",
+                       .new_password = "NewStrongPass123!",
+                   }),
                errors::TooManyPasswordResetAttempts);
+  EXPECT_EQ(fixture.policies.read_count, 1);
   EXPECT_EQ(fixture.tx_manager.commit_count, 0);
 }
 

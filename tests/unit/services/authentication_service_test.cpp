@@ -7,12 +7,12 @@
 #include <userver/utest/utest.hpp>
 
 #include "auth_test_fakes.hpp"
+#include "fake_runtime_policy_provider.hpp"
 
 namespace {
 namespace auth = smirkly::auth;
 namespace contracts = auth::services::contracts;
 namespace errors = auth::services::errors;
-namespace policies = auth::services::policies;
 namespace ports = auth::services::ports;
 namespace usecases = auth::services::usecases;
 
@@ -38,15 +38,20 @@ struct AuthenticationServiceFixture final {
   FakeDeviceRepository device_repo;
   FakeSessionRepository session_repo;
   FakeIdGenerator id_generator;
-  policies::SessionPolicy session_policy{.refresh_token_ttl =
-                                             std::chrono::seconds{7200}};
+  auth::tests::FakeRuntimePolicyProvider policies;
   usecases::AuthenticationService authentication_service{
-      tx_manager,           user_repo,
-      sign_in_attempt_repo, password_hasher,
-      refresh_token_hasher, token_provider,
-      device_repo,          session_repo,
-      id_generator,         session_policy,
-  };
+      usecases::AuthenticationService::Dependencies{
+          .transactions = tx_manager,
+          .users = user_repo,
+          .attempts = sign_in_attempt_repo,
+          .passwords = password_hasher,
+          .refresh_token_hasher = refresh_token_hasher,
+          .tokens = token_provider,
+          .devices = device_repo,
+          .sessions = session_repo,
+          .ids = id_generator,
+          .policies = policies,
+      }};
   usecases::SessionService session_service{tx_manager, session_repo};
 };
 
@@ -100,16 +105,16 @@ UTEST(AuthenticationServiceSignIn,
 
   EXPECT_EQ(result.session_id, "session-id");
   EXPECT_EQ(result.refresh_token_max_age,
-            fixture.session_policy.refresh_token_ttl);
+            fixture.policies.current.session.refresh_token_ttl);
 
   const auto& session = fixture.session_repo.sessions.at("session-id");
   EXPECT_GE(session.expires_at,
-            before + fixture.session_policy.refresh_token_ttl);
+            before + fixture.policies.current.session.refresh_token_ttl);
   EXPECT_LE(session.expires_at,
-            after + fixture.session_policy.refresh_token_ttl);
+            after + fixture.policies.current.session.refresh_token_ttl);
 }
 
-UTEST(AuthenticationServiceSignIn, AllowsUnverifiedEmailWhenPolicyDisabled) {
+UTEST(AuthenticationServiceSignIn, ReadsOneFreshPolicySnapshotPerSignIn) {
   AuthenticationServiceFixture fixture;
 
   auto user = MakeUser("user-id", "hash:CurrentPass123!");
@@ -120,27 +125,21 @@ UTEST(AuthenticationServiceSignIn, AllowsUnverifiedEmailWhenPolicyDisabled) {
   fixture.id_generator.ids.push_back("session-id");
   fixture.id_generator.ids.push_back("family-id");
 
-  usecases::AuthenticationService service{
-      fixture.tx_manager,
-      fixture.user_repo,
-      fixture.sign_in_attempt_repo,
-      fixture.password_hasher,
-      fixture.refresh_token_hasher,
-      fixture.token_provider,
-      fixture.device_repo,
-      fixture.session_repo,
-      fixture.id_generator,
-      fixture.session_policy,
-      policies::SignInPolicy{.require_verified_email = false},
-  };
-
-  const auto result = service.SignIn(contracts::SignInCommand{
+  const contracts::SignInCommand command{
       .username = "unit_user",
       .email = std::nullopt,
       .phone = std::nullopt,
       .password = "CurrentPass123!",
-  });
+  };
 
+  EXPECT_THROW(fixture.authentication_service.SignIn(command),
+               errors::EmailNotVerified);
+  EXPECT_EQ(fixture.policies.read_count, 1);
+
+  fixture.policies.current.sign_in.require_verified_email = false;
+  const auto result = fixture.authentication_service.SignIn(command);
+
+  EXPECT_EQ(fixture.policies.read_count, 2);
   EXPECT_EQ(result.session_id, "session-id");
   EXPECT_TRUE(fixture.session_repo.sessions.contains("session-id"));
 }
@@ -441,7 +440,7 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   EXPECT_EQ(result.refresh_token, "refresh:new-session-id");
   EXPECT_EQ(result.session_id, "new-session-id");
   EXPECT_EQ(result.refresh_token_max_age,
-            fixture.session_policy.refresh_token_ttl);
+            fixture.policies.current.session.refresh_token_ttl);
 
   const auto& old_session = fixture.session_repo.sessions.at("old-session-id");
   ASSERT_TRUE(old_session.revoked_at.has_value());
@@ -463,9 +462,9 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   ASSERT_TRUE(replacement.user_agent.has_value());
   EXPECT_EQ(*replacement.user_agent, "new-agent");
   EXPECT_GE(replacement.expires_at,
-            before + fixture.session_policy.refresh_token_ttl);
+            before + fixture.policies.current.session.refresh_token_ttl);
   EXPECT_LE(replacement.expires_at,
-            after + fixture.session_policy.refresh_token_ttl);
+            after + fixture.policies.current.session.refresh_token_ttl);
 }
 
 UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
