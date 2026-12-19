@@ -1,7 +1,5 @@
 #include <auth/api/v0/handlers/password_reset_confirm_handler.hpp>
 
-#include <string>
-
 #include <userver/components/component_context.hpp>
 #include <userver/server/http/http_status.hpp>
 
@@ -15,14 +13,6 @@
 #include <auth/services/usecases/password_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
-namespace {
-
-bool IsValidEmailShape(const std::string& email) {
-  return !email.empty() && email.size() <= 320 &&
-         email.find('@') != std::string::npos;
-}
-
-}  // namespace
 
 PasswordResetConfirmHandler::PasswordResetConfirmHandler(
     const userver::components::ComponentConfig& config,
@@ -49,7 +39,7 @@ PasswordResetConfirmHandler::HandleRequestJsonThrow(const HttpRequest& request,
         "email, token and new_password are required");
   }
 
-  if (!IsValidEmailShape(*email)) {
+  if (!utils::IsValidEmailShape(*email)) {
     return utils::BadRequestResponse(request,
                                      "auth.password_reset.validation_failed",
                                      "invalid email format");

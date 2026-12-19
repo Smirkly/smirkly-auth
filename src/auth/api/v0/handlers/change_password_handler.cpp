@@ -1,30 +1,19 @@
 #include <auth/api/v0/handlers/change_password_handler.hpp>
 
-#include <chrono>
+#include <utility>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_response_cookie.hpp>
 #include <userver/server/http/http_status.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
+#include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/services/contracts/change_password.hpp>
 #include <auth/services/usecases/authentication_service.hpp>
 #include <auth/services/usecases/password_service.hpp>
-
-namespace {
-void ClearRefreshCookie(const userver::server::http::HttpRequest& request) {
-  request.GetHttpResponse().SetCookie(
-      userver::server::http::Cookie("refresh_token", "")
-          .SetHttpOnly()
-          .SetSecure()
-          .SetPath("/auth/v0/refresh")
-          .SetSameSite("Strict")
-          .SetMaxAge(std::chrono::seconds{0}));
-}
-}  // namespace
 
 namespace smirkly::auth::api::v0::handlers {
 ChangePasswordHandler::ChangePasswordHandler(
@@ -40,32 +29,24 @@ ChangePasswordHandler::ChangePasswordHandler(
 
 ChangePasswordHandler::Value ChangePasswordHandler::HandleRequestJsonThrow(
     const HttpRequest& request, const Value& body, RequestContext&) const {
-  const auto access_token = auth::ExtractBearerToken(request);
-  if (!access_token) {
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kUnauthorized);
-    return utils::ErrorResponse("auth.missing_access_token",
-                                "missing access token");
-  }
-
-  if (!body.HasMember("current_password") || !body.HasMember("new_password")) {
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kBadRequest);
-    return utils::ErrorResponse(
-        "auth.change_password.validation_failed",
-        "current_password and new_password are required");
-  }
-
-  const services::contracts::ChangePasswordCommand cmd{
-      .current_password = body["current_password"].As<std::string>(),
-      .new_password = body["new_password"].As<std::string>(),
-  };
-
   try {
+    const auto access_token = auth::RequireBearerToken(request);
+    auto current_password = utils::GetString(body, "current_password");
+    auto new_password = utils::GetString(body, "new_password");
+    if (!current_password || !new_password) {
+      return utils::BadRequestResponse(
+          request, "auth.change_password.validation_failed",
+          "current_password and new_password are required");
+    }
+
     const auto context =
-        authentication_service_.AuthenticateAccessToken(*access_token);
-    password_service_.ChangePassword(context, cmd);
-    ClearRefreshCookie(request);
+        authentication_service_.AuthenticateAccessToken(access_token);
+    password_service_.ChangePassword(
+        context, services::contracts::ChangePasswordCommand{
+                     .current_password = std::move(*current_password),
+                     .new_password = std::move(*new_password),
+                 });
+    auth::ClearRefreshCookie(request);
 
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kNoContent);

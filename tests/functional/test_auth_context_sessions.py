@@ -1,8 +1,18 @@
 from datetime import datetime, timedelta, timezone
+from http.cookies import SimpleCookie
 import uuid
 
 
 REFRESH_COOKIE_MAX_AGE_SECONDS = 2592000
+
+
+def _assert_refresh_cookie(response, *, cleared=False):
+    cookie = SimpleCookie(response.headers["Set-Cookie"])["refresh_token"]
+    assert bool(cookie.value) == (not cleared)
+    assert cookie["path"] == "/auth/v0/refresh"
+    assert cookie["secure"] and cookie["httponly"]
+    assert cookie["samesite"] == "Strict"
+    assert cookie["max-age"] == str(0 if cleared else REFRESH_COOKIE_MAX_AGE_SECONDS)
 
 
 async def _create_signed_in_user(service_client, pgsql):
@@ -35,10 +45,7 @@ async def _create_signed_in_user(service_client, pgsql):
         },
     )
     assert sign_in_response.status == 200
-    assert (
-        f"Max-Age={REFRESH_COOKIE_MAX_AGE_SECONDS}"
-        in sign_in_response.headers["Set-Cookie"]
-    )
+    _assert_refresh_cookie(sign_in_response)
 
     body = sign_in_response.json()
     return {
@@ -48,6 +55,31 @@ async def _create_signed_in_user(service_client, pgsql):
         "session_id": body["session_id"],
         "refresh_cookie": sign_in_response.headers["Set-Cookie"].split(";", 1)[0],
     }
+
+
+async def test_protected_routes_reject_missing_and_invalid_tokens(service_client):
+    change_password = {"current_password": "current", "new_password": "new"}
+    routes = [
+        (service_client.get, "/auth/v0/me", {}, False),
+        (service_client.get, "/auth/v0/sessions", {}, False),
+        (service_client.delete, f"/auth/v0/sessions/{uuid.uuid4()}", {}, False),
+        (service_client.delete, "/auth/v0/sessions", {}, True),
+        (service_client.post, "/auth/v0/logout", {}, True),
+        (service_client.post, "/auth/v0/change-password", {"json": change_password}, False),
+    ]
+    for send, path, kwargs, clear_cookie in routes:
+        for headers, code in [
+            ({}, "auth.missing_access_token"),
+            ({"Authorization": "Basic abc"}, "auth.missing_access_token"),
+            ({"Authorization": "Bearer invalid"}, "auth.invalid_access_token"),
+        ]:
+            response = await send(path, headers=headers, **kwargs)
+            assert response.status == 401
+            assert response.json()["code"] == code
+            if clear_cookie:
+                _assert_refresh_cookie(response, cleared=True)
+            else:
+                assert "Set-Cookie" not in response.headers
 
 
 async def test_me_returns_current_user(service_client, pgsql):
@@ -126,6 +158,13 @@ async def test_sessions_list_and_revoke_current_session(service_client, pgsql):
     assert me_after_revoke_response.status == 401
 
 
+async def test_refresh_requires_refresh_cookie(service_client):
+    response = await service_client.post("/auth/v0/refresh")
+    assert response.status == 401
+    assert response.json()["code"] == "auth.invalid_refresh_token"
+    assert "Set-Cookie" not in response.headers
+
+
 async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
 
@@ -140,11 +179,7 @@ async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
     new_session_id = refreshed["session_id"]
 
     assert new_session_id != account["session_id"]
-    assert refresh_response.headers["Set-Cookie"].startswith("refresh_token=")
-    assert (
-        f"Max-Age={REFRESH_COOKIE_MAX_AGE_SECONDS}"
-        in refresh_response.headers["Set-Cookie"]
-    )
+    _assert_refresh_cookie(refresh_response)
 
     old_access_response = await service_client.get(
         "/auth/v0/me",
@@ -181,8 +216,7 @@ async def test_logout_revokes_current_session_and_clears_refresh_cookie(service_
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert logout_response.status == 204
-    assert logout_response.headers["Set-Cookie"].startswith("refresh_token=")
-    assert "Max-Age=0" in logout_response.headers["Set-Cookie"]
+    _assert_refresh_cookie(logout_response, cleared=True)
 
     me_after_logout_response = await service_client.get(
         "/auth/v0/me",
@@ -215,6 +249,7 @@ async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert revoke_all_response.status == 204
+    _assert_refresh_cookie(revoke_all_response, cleared=True)
 
     first_me_response = await service_client.get(
         "/auth/v0/me",
@@ -227,6 +262,29 @@ async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
         headers={"Authorization": f"Bearer {second_access_token}"},
     )
     assert second_me_response.status == 401
+
+
+async def test_change_password_checks_body_before_authenticating_a_present_token(
+    service_client,
+):
+    path = "/auth/v0/change-password"
+    missing = await service_client.post(path, json={})
+    assert missing.status == 401
+    assert missing.json()["code"] == "auth.missing_access_token"
+
+    for payload in [
+        ["wrong shape"],
+        {"current_password": 42, "new_password": "new"},
+        {"current_password": "current", "new_password": False},
+    ]:
+        response = await service_client.post(
+            path,
+            headers={"Authorization": "Bearer invalid"},
+            json=payload,
+        )
+        assert response.status == 400
+        assert response.json()["code"] == "auth.change_password.validation_failed"
+        assert "Set-Cookie" not in response.headers
 
 
 async def test_change_password_revokes_sessions_and_accepts_new_password(service_client, pgsql):
@@ -242,7 +300,7 @@ async def test_change_password_revokes_sessions_and_accepts_new_password(service
         },
     )
     assert response.status == 204
-    assert "Max-Age=0" in response.headers["Set-Cookie"]
+    _assert_refresh_cookie(response, cleared=True)
 
     me_after_change_response = await service_client.get(
         "/auth/v0/me",

@@ -207,7 +207,7 @@ async def test_resend_email_verification_is_rate_limited(service_client):
     )
 
 
-async def test_wrong_json_field_types_use_stable_error_contract(service_client):
+async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(service_client):
     cases = [
         (
             "/auth/v0/sign-up",
@@ -256,5 +256,6 @@ async def test_wrong_json_field_types_use_stable_error_contract(service_client):
     ]
 
     for path, payload, expected_code in cases:
-        response = await service_client.post(path, json=payload)
-        _assert_error(response, 400, expected_code)
+        for body in (payload, ["wrong shape"]):
+            response = await service_client.post(path, json=body)
+            _assert_error(response, 400, expected_code)
