@@ -21,6 +21,9 @@ namespace smirkly::auth::tests {
 namespace auth = smirkly::auth;
 namespace contracts = auth::services::contracts;
 namespace domain = auth::domain::models;
+using auth::domain::SessionId;
+using auth::domain::TokenFamilyId;
+using auth::domain::UserId;
 namespace errors = auth::services::errors;
 namespace policies = auth::services::policies;
 namespace ports = auth::services::ports;
@@ -113,23 +116,23 @@ class FakeTokenHasher final : public ports::security::TokenHasher {
 class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
  public:
   [[nodiscard]] contracts::AuthTokens GenerateTokens(
-      std::string_view, std::string_view session_id,
-      std::string_view) const override {
+      const UserId&, const SessionId& session_id,
+      const TokenFamilyId&) const override {
     return {
-        .access_token = "access:" + std::string{session_id},
-        .refresh_token = "refresh:" + std::string{session_id},
+        .access_token = "access:" + session_id.Value(),
+        .refresh_token = "refresh:" + session_id.Value(),
     };
   }
 
   [[nodiscard]] std::string GenerateAccessToken(
-      std::string_view, std::string_view session_id) const override {
-    return "access:" + std::string{session_id};
+      const UserId&, const SessionId& session_id) const override {
+    return "access:" + session_id.Value();
   }
 
   [[nodiscard]] std::string GenerateRefreshToken(
-      std::string_view, std::string_view session_id,
-      std::string_view) const override {
-    return "refresh:" + std::string{session_id};
+      const UserId&, const SessionId& session_id,
+      const TokenFamilyId&) const override {
+    return "refresh:" + session_id.Value();
   }
 
   [[nodiscard]] ports::security::RefreshTokenClaims ParseRefreshToken(
@@ -169,20 +172,21 @@ inline domain::Session MakeSession(std::string id, std::string user_id,
                                    bool revoked = false) {
   const auto now = std::chrono::system_clock::now();
 
-  domain::Session session;
-  session.id = std::move(id);
-  session.user_id = std::move(user_id);
-  session.device_id = "device-id";
-  session.refresh_token_hash = std::move(refresh_token_hash);
-  session.ip = "127.0.0.1";
-  session.user_agent = "unit-test";
-  session.created_at = now;
-  session.last_used_at = now;
-  session.expires_at = now + std::chrono::hours{24};
-  session.revoked_at = revoked ? std::make_optional(now) : std::nullopt;
-  session.token_family_id = std::move(token_family_id);
-  session.is_active = !revoked;
-  return session;
+  return domain::Session{
+      .id = SessionId{std::move(id)},
+      .user_id = UserId{std::move(user_id)},
+      .device_id = "device-id",
+      .refresh_token_hash = std::move(refresh_token_hash),
+      .ip = "127.0.0.1",
+      .user_agent = "unit-test",
+      .created_at = now,
+      .last_used_at = now,
+      .expires_at = now + std::chrono::hours{24},
+      .revoked_at = revoked ? std::make_optional(now) : std::nullopt,
+      .token_family_id = TokenFamilyId{std::move(token_family_id)},
+      .replaced_by_session_id = std::nullopt,
+      .is_active = !revoked,
+  };
 }
 
 inline domain::User MakeUser(std::string id, std::string password_hash) {
@@ -216,31 +220,33 @@ class FakeSessionRepository final : public ports::SessionRepository {
  public:
   domain::Session Insert(ports::DbTransaction&,
                          const ports::NewSessionData& data) override {
-    domain::Session session;
-    session.id = data.id;
-    session.user_id = data.user_id;
-    session.device_id = data.device_id;
-    session.refresh_token_hash = data.refresh_token_hash;
-    session.ip = data.ip;
-    session.user_agent = data.user_agent;
-    session.created_at = std::chrono::system_clock::now();
-    session.last_used_at = session.created_at;
-    session.expires_at = data.expires_at;
-    session.revoked_at = std::nullopt;
-    session.token_family_id = data.token_family_id;
-    session.replaced_by_session_id = data.replaced_by_session_id;
-    session.is_active = true;
+    const auto now = std::chrono::system_clock::now();
+    domain::Session session{
+        .id = data.id,
+        .user_id = data.user_id,
+        .device_id = data.device_id,
+        .refresh_token_hash = data.refresh_token_hash,
+        .ip = data.ip,
+        .user_agent = data.user_agent,
+        .created_at = now,
+        .last_used_at = now,
+        .expires_at = data.expires_at,
+        .revoked_at = std::nullopt,
+        .token_family_id = data.token_family_id,
+        .replaced_by_session_id = data.replaced_by_session_id,
+        .is_active = true,
+    };
 
-    sessions[session.id] = session;
+    sessions.insert_or_assign(session.id.Value(), session);
     return session;
   }
 
   std::optional<domain::Session> FindById(
-      std::string_view session_id,
+      const SessionId& session_id,
       ports::ReadConsistency consistency) override {
     last_find_by_id_consistency = consistency;
     const auto& source = SessionsFor(consistency);
-    const auto it = source.find(std::string{session_id});
+    const auto it = source.find(session_id.Value());
     if (it == source.end()) {
       return std::nullopt;
     }
@@ -248,7 +254,7 @@ class FakeSessionRepository final : public ports::SessionRepository {
   }
 
   std::vector<domain::Session> ListActiveByUserId(
-      std::string_view user_id, ports::ReadConsistency consistency) override {
+      const UserId& user_id, ports::ReadConsistency consistency) override {
     last_list_consistency = consistency;
     const auto& source = SessionsFor(consistency);
     std::vector<domain::Session> result;
@@ -260,14 +266,14 @@ class FakeSessionRepository final : public ports::SessionRepository {
     return result;
   }
 
-  void Revoke(ports::DbTransaction&, std::string_view session_id) override {
-    sessions.at(std::string{session_id}).revoked_at =
+  void Revoke(ports::DbTransaction&, const SessionId& session_id) override {
+    sessions.at(session_id.Value()).revoked_at =
         std::chrono::system_clock::now();
   }
 
-  bool RevokeByUserId(ports::DbTransaction&, std::string_view session_id,
-                      std::string_view user_id) override {
-    auto& session = sessions.at(std::string{session_id});
+  bool RevokeByUserId(ports::DbTransaction&, const SessionId& session_id,
+                      const UserId& user_id) override {
+    auto& session = sessions.at(session_id.Value());
     if (session.user_id != user_id || session.revoked_at) {
       return false;
     }
@@ -276,7 +282,7 @@ class FakeSessionRepository final : public ports::SessionRepository {
   }
 
   void RevokeAllByUserId(ports::DbTransaction&,
-                         std::string_view user_id) override {
+                         const UserId& user_id) override {
     for (auto& [_, session] : sessions) {
       if (session.user_id == user_id && !session.revoked_at) {
         session.revoked_at = std::chrono::system_clock::now();
@@ -285,21 +291,21 @@ class FakeSessionRepository final : public ports::SessionRepository {
     }
   }
 
-  bool RevokeAndReplace(ports::DbTransaction&, std::string_view session_id,
-                        std::string_view replacement_session_id) override {
-    auto& session = sessions.at(std::string{session_id});
+  bool RevokeAndReplace(ports::DbTransaction&, const SessionId& session_id,
+                        const SessionId& replacement_session_id) override {
+    auto& session = sessions.at(session_id.Value());
     if (session.revoked_at) {
       return false;
     }
 
     session.revoked_at = std::chrono::system_clock::now();
-    session.replaced_by_session_id = std::string{replacement_session_id};
+    session.replaced_by_session_id = replacement_session_id;
     session.is_active = false;
     return true;
   }
 
-  void RevokeByTokenFamily(ports::DbTransaction&, std::string_view user_id,
-                           std::string_view token_family_id) override {
+  void RevokeByTokenFamily(ports::DbTransaction&, const UserId& user_id,
+                           const TokenFamilyId& token_family_id) override {
     for (auto& [_, session] : sessions) {
       if (session.user_id == user_id &&
           session.token_family_id == token_family_id && !session.revoked_at) {
@@ -310,10 +316,10 @@ class FakeSessionRepository final : public ports::SessionRepository {
   }
 
   void UpdateLastUsed(
-      ports::DbTransaction&, std::string_view session_id,
+      ports::DbTransaction&, const SessionId& session_id,
       std::chrono::system_clock::time_point last_used_at) override {
     ++update_last_used_count;
-    sessions.at(std::string{session_id}).last_used_at = last_used_at;
+    sessions.at(session_id.Value()).last_used_at = last_used_at;
   }
 
   std::map<std::string, domain::Session> sessions;

@@ -17,9 +17,9 @@ std::string ToIsoUtc(std::chrono::system_clock::time_point value) {
 
 userver::formats::json::Value ToSessionJson(
     const smirkly::auth::domain::models::Session& session,
-    std::string_view current_session_id) {
+    const smirkly::auth::domain::SessionId& current_session_id) {
   userver::formats::json::ValueBuilder builder;
-  builder["id"] = session.id;
+  builder["id"] = session.id.Value();
   if (session.device_id) {
     builder["device_id"] = *session.device_id;
   } else {

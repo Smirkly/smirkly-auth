@@ -19,8 +19,8 @@
 #include <userver/formats/json.hpp>
 #include <userver/utils/boost_uuid4.hpp>
 
-#include <auth/services/errors/refresh_errors.hpp>
 #include <auth/services/errors/access_token_errors.hpp>
+#include <auth/services/errors/refresh_errors.hpp>
 
 namespace smirkly::auth::infra::security::jwt {
 namespace {
@@ -39,9 +39,11 @@ std::chrono::system_clock::time_point Now() {
   return std::chrono::system_clock::now();
 }
 
-std::string CanonicalUuidString(std::string_view uuid) {
-  return USERVER_NAMESPACE::utils::ToString(
-      USERVER_NAMESPACE::utils::BoostUuidFromString(uuid));
+template <typename Id>
+Id ReadUuidClaim(const ::jwt::jwt_payload& payload, std::string_view name) {
+  const auto uuid = payload.get_claim_value<std::string>(std::string{name});
+  return Id{USERVER_NAMESPACE::utils::ToString(
+      USERVER_NAMESPACE::utils::BoostUuidFromString(uuid))};
 }
 
 std::string Base64UrlEncode(const std::vector<unsigned char>& bytes) {
@@ -180,8 +182,8 @@ JwtCppTokenProvider::JwtCppTokenProvider(JwtConfig config)
 }
 
 services::contracts::AuthTokens JwtCppTokenProvider::GenerateTokens(
-    std::string_view user_id, std::string_view session_id,
-    std::string_view token_family_id) const {
+    const domain::UserId& user_id, const domain::SessionId& session_id,
+    const domain::TokenFamilyId& token_family_id) const {
   return {
       .access_token = GenerateAccessToken(user_id, session_id),
       .refresh_token =
@@ -190,16 +192,16 @@ services::contracts::AuthTokens JwtCppTokenProvider::GenerateTokens(
 }
 
 std::string JwtCppTokenProvider::GenerateAccessToken(
-    std::string_view user_id, std::string_view session_id) const {
+    const domain::UserId& user_id, const domain::SessionId& session_id) const {
   return GenerateToken(user_id, session_id, std::nullopt, kAccessTokenType,
                        config_.access_ttl);
 }
 
 std::string JwtCppTokenProvider::GenerateRefreshToken(
-    std::string_view user_id, std::string_view session_id,
-    std::string_view token_family_id) const {
-  return GenerateToken(user_id, session_id, std::string(token_family_id),
-                       kRefreshTokenType, config_.refresh_ttl);
+    const domain::UserId& user_id, const domain::SessionId& session_id,
+    const domain::TokenFamilyId& token_family_id) const {
+  return GenerateToken(user_id, session_id, token_family_id, kRefreshTokenType,
+                       config_.refresh_ttl);
 }
 
 services::ports::security::RefreshTokenClaims
@@ -236,23 +238,17 @@ JwtCppTokenProvider::ParseRefreshToken(std::string_view refresh_token) const {
       throw services::errors::InvalidRefreshToken("invalid refresh token");
     }
 
-    const auto user_id = CanonicalUuidString(
-        decoded.payload().get_claim_value<std::string>(
-            std::string{kSubjectClaim}));
-    const auto session_id = CanonicalUuidString(
-        decoded.payload().get_claim_value<std::string>(
-            std::string{kSessionIdClaim}));
-
     services::ports::security::RefreshTokenClaims claims{
-        .user_id = user_id,
-        .session_id = session_id,
+        .user_id =
+            ReadUuidClaim<domain::UserId>(decoded.payload(), kSubjectClaim),
+        .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
+                                                       kSessionIdClaim),
         .token_family_id = std::nullopt,
     };
 
     try {
-      claims.token_family_id = CanonicalUuidString(
-          decoded.payload().get_claim_value<std::string>(
-              std::string{kTokenFamilyClaim}));
+      claims.token_family_id = ReadUuidClaim<domain::TokenFamilyId>(
+          decoded.payload(), kTokenFamilyClaim);
     } catch (const std::exception&) {
     }
 
@@ -298,14 +294,12 @@ JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
       throw services::errors::InvalidAccessToken("invalid access token");
     }
 
-    const auto user_id = CanonicalUuidString(
-        decoded.payload().get_claim_value<std::string>(
-            std::string{kSubjectClaim}));
-    const auto session_id = CanonicalUuidString(
-        decoded.payload().get_claim_value<std::string>(
-            std::string{kSessionIdClaim}));
-
-    return {.user_id = user_id, .session_id = session_id};
+    return {
+        .user_id =
+            ReadUuidClaim<domain::UserId>(decoded.payload(), kSubjectClaim),
+        .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
+                                                       kSessionIdClaim),
+    };
   } catch (const services::errors::InvalidAccessToken&) {
     throw;
   } catch (const std::exception&) {
@@ -318,22 +312,22 @@ const std::string& JwtCppTokenProvider::GetPublicJwksJson() const noexcept {
 }
 
 std::string JwtCppTokenProvider::GenerateToken(
-    std::string_view user_id, std::string_view session_id,
-    const std::optional<std::string>& token_family_id,
+    const domain::UserId& user_id, const domain::SessionId& session_id,
+    const std::optional<domain::TokenFamilyId>& token_family_id,
     std::string_view token_type, std::chrono::seconds ttl) const {
   const auto now = Now();
 
   ::jwt::jwt_object obj{::jwt::params::algorithm(std::string{kAlgorithm}),
                         ::jwt::params::secret(config_.private_key_pem),
                         ::jwt::params::payload({
-                            {"sub", std::string(user_id)},
-                            {"sid", std::string(session_id)},
+                            {"sub", user_id.Value()},
+                            {"sid", session_id.Value()},
                             {"type", std::string(token_type)},
                         })};
   obj.header().add_header(std::string{kKeyIdHeader}, config_.key_id);
 
   if (token_family_id) {
-    obj.add_claim("fam", *token_family_id);
+    obj.add_claim("fam", token_family_id->Value());
   }
 
   obj.add_claim("iss", config_.issuer)

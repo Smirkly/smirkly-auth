@@ -83,24 +83,30 @@ class MockSessionRepository : public ports::SessionRepository {
               (ports::DbTransaction&, const ports::NewSessionData&),
               (override));
   MOCK_METHOD((std::optional<domain::Session>), FindById,
-              (std::string_view, ports::ReadConsistency), (override));
+              (const auth::domain::SessionId&, ports::ReadConsistency),
+              (override));
   MOCK_METHOD((std::vector<domain::Session>), ListActiveByUserId,
-              (std::string_view, ports::ReadConsistency), (override));
-  MOCK_METHOD(void, Revoke, (ports::DbTransaction&, std::string_view),
+              (const auth::domain::UserId&, ports::ReadConsistency),
+              (override));
+  MOCK_METHOD(void, Revoke,
+              (ports::DbTransaction&, const auth::domain::SessionId&),
               (override));
   MOCK_METHOD(bool, RevokeByUserId,
-              (ports::DbTransaction&, std::string_view, std::string_view),
+              (ports::DbTransaction&, const auth::domain::SessionId&,
+               const auth::domain::UserId&),
               (override));
   MOCK_METHOD(void, RevokeAllByUserId,
-              (ports::DbTransaction&, std::string_view), (override));
+              (ports::DbTransaction&, const auth::domain::UserId&), (override));
   MOCK_METHOD(bool, RevokeAndReplace,
-              (ports::DbTransaction&, std::string_view, std::string_view),
+              (ports::DbTransaction&, const auth::domain::SessionId&,
+               const auth::domain::SessionId&),
               (override));
   MOCK_METHOD(void, RevokeByTokenFamily,
-              (ports::DbTransaction&, std::string_view, std::string_view),
+              (ports::DbTransaction&, const auth::domain::UserId&,
+               const auth::domain::TokenFamilyId&),
               (override));
   MOCK_METHOD(void, UpdateLastUsed,
-              (ports::DbTransaction&, std::string_view,
+              (ports::DbTransaction&, const auth::domain::SessionId&,
                std::chrono::system_clock::time_point),
               (override));
 };
@@ -238,8 +244,9 @@ UTEST(PasswordServiceChange, UsesStrongUserRead) {
   EXPECT_CALL(fixture.session_repo, RevokeAllByUserId(_, _)).Times(0);
 
   EXPECT_THROW(fixture.password_service.ChangePassword(
-                   contracts::AuthContext{.user_id = "user-id",
-                                          .session_id = "session-id"},
+                   contracts::AuthContext{
+                       .user_id = auth::domain::UserId{"user-id"},
+                       .session_id = auth::domain::SessionId{"session-id"}},
                    contracts::ChangePasswordCommand{
                        .current_password = "OldStrongPass123!",
                        .new_password = "AnotherStrongPass123!",
@@ -253,8 +260,9 @@ UTEST(PasswordServiceChange, RejectsOversizedCurrentPasswordBeforeUserRead) {
   EXPECT_CALL(fixture.password_hasher, Verify(_, _)).Times(0);
 
   EXPECT_THROW(fixture.password_service.ChangePassword(
-                   contracts::AuthContext{.user_id = "user-id",
-                                          .session_id = "session-id"},
+                   contracts::AuthContext{
+                       .user_id = auth::domain::UserId{"user-id"},
+                       .session_id = auth::domain::SessionId{"session-id"}},
                    contracts::ChangePasswordCommand{
                        .current_password = std::string(257, 'a'),
                        .new_password = "NewStrongPass123!",
@@ -277,10 +285,13 @@ UTEST(PasswordServiceChange, UpdatesHashAndRevokesAllSessions) {
       .WillOnce(Return("hash:NewStrongPass123!"));
   EXPECT_CALL(fixture.user_repo,
               UpdatePasswordHash(_, "user-id", "hash:NewStrongPass123!"));
-  EXPECT_CALL(fixture.session_repo, RevokeAllByUserId(_, "user-id"));
+  EXPECT_CALL(fixture.session_repo,
+              RevokeAllByUserId(_, auth::domain::UserId{"user-id"}));
 
   fixture.password_service.ChangePassword(
-      contracts::AuthContext{.user_id = "user-id", .session_id = "session-id"},
+      contracts::AuthContext{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"session-id"}},
       contracts::ChangePasswordCommand{
           .current_password = "CurrentPass123!",
           .new_password = "NewStrongPass123!",
@@ -367,7 +378,8 @@ UTEST(PasswordServiceReset, ConfirmUpdatesPasswordAndRevokesSessions) {
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.user_repo,
               UpdatePasswordHash(_, "user-id", "hash:NewStrongPass123!"));
-  EXPECT_CALL(fixture.session_repo, RevokeAllByUserId(_, "user-id"));
+  EXPECT_CALL(fixture.session_repo,
+              RevokeAllByUserId(_, auth::domain::UserId{"user-id"}));
 
   fixture.password_service.ConfirmReset(
       contracts::ConfirmPasswordResetCommand{

@@ -35,8 +35,8 @@ void PasswordService::ChangePassword(
     throw errors::ChangePasswordValidation(e.what());
   }
 
-  const auto user_opt =
-      deps_.users.FindById(context.user_id, ports::ReadConsistency::kStrong);
+  const auto user_opt = deps_.users.FindById(context.user_id.Value(),
+                                             ports::ReadConsistency::kStrong);
   if (!user_opt) {
     throw errors::AuthUserNotFound("user not found");
   }
@@ -51,7 +51,8 @@ void PasswordService::ChangePassword(
 
   const auto new_password_hash = deps_.passwords.Hash(cmd.new_password);
   auto tx = deps_.transactions.Begin("auth.change_password");
-  deps_.users.UpdatePasswordHash(*tx, context.user_id, new_password_hash);
+  deps_.users.UpdatePasswordHash(*tx, context.user_id.Value(),
+                                 new_password_hash);
   deps_.sessions.RevokeAllByUserId(*tx, context.user_id);
   tx->Commit();
 }
@@ -166,7 +167,7 @@ void PasswordService::ConfirmReset(
         "password reset token expired, exhausted, or already used");
   }
   deps_.users.UpdatePasswordHash(*tx, user_opt->id, new_password_hash);
-  deps_.sessions.RevokeAllByUserId(*tx, user_opt->id);
+  deps_.sessions.RevokeAllByUserId(*tx, domain::UserId{user_opt->id});
   tx->Commit();
 }
 

@@ -129,6 +129,20 @@ async def test_authenticated_request_updates_stale_session_last_used(
     assert after_request > before_request
 
 
+async def test_revoke_missing_session_returns_not_found(service_client, pgsql):
+    account = await _create_signed_in_user(service_client, pgsql)
+    headers = {"Authorization": f"Bearer {account['access_token']}"}
+
+    for session_id in ("not-a-uuid", str(uuid.uuid4())):
+        response = await service_client.delete(
+            f"/auth/v0/sessions/{session_id}", headers=headers,
+        )
+        assert response.status == 404
+        assert response.json()["code"] == "auth.session_not_found"
+
+    assert (await service_client.get("/auth/v0/me", headers=headers)).status == 200
+
+
 async def test_sessions_list_and_revoke_current_session(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
     headers = {"Authorization": f"Bearer {account['access_token']}"}

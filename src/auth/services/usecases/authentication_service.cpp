@@ -85,10 +85,11 @@ contracts::SignInResult AuthenticationService::SignIn(
     throw errors::EmailNotVerified("email is not verified");
   }
 
-  const std::string session_id = deps_.ids.Generate();
-  const std::string token_family_id = deps_.ids.Generate();
+  const domain::UserId subject{user.id};
+  const domain::SessionId session_id{deps_.ids.Generate()};
+  const domain::TokenFamilyId token_family_id{deps_.ids.Generate()};
   auto tokens =
-      deps_.tokens.GenerateTokens(user.id, session_id, token_family_id);
+      deps_.tokens.GenerateTokens(subject, session_id, token_family_id);
   auto refresh_token_hash =
       deps_.refresh_token_hasher.Hash(tokens.refresh_token);
 
@@ -96,7 +97,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   auto device = deps_.devices.Insert(*tx, new_device_data);
   auto new_session_data = factories::SessionFactory::CreateForSignIn(
-      session_id, user.id, device.id, std::move(refresh_token_hash),
+      session_id, subject, device.id, std::move(refresh_token_hash),
       token_family_id, meta, session_policy.refresh_token_ttl);
   domain::models::Session session =
       deps_.sessions.Insert(*tx, new_session_data);
@@ -155,7 +156,7 @@ contracts::RefreshResult AuthenticationService::Refresh(
     throw errors::InvalidRefreshToken("refresh token hash mismatch");
   }
 
-  const std::string new_session_id = deps_.ids.Generate();
+  const domain::SessionId new_session_id{deps_.ids.Generate()};
   auto tokens = deps_.tokens.GenerateTokens(session.user_id, new_session_id,
                                             session.token_family_id);
   auto new_refresh_token_hash =
@@ -209,8 +210,8 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
     throw errors::AuthSessionExpired("session expired");
   }
 
-  const auto user_opt =
-      deps_.users.FindById(claims.user_id, ports::ReadConsistency::kStrong);
+  const auto user_opt = deps_.users.FindById(claims.user_id.Value(),
+                                             ports::ReadConsistency::kStrong);
   if (!user_opt) {
     throw errors::AuthUserNotFound("user not found");
   }

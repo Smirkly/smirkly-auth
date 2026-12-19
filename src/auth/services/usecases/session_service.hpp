@@ -1,7 +1,6 @@
 #pragma once
 
-#include <string_view>
-
+#include <auth/domain/types/identifiers.hpp>
 #include <auth/services/contracts/auth_context.hpp>
 #include <auth/services/ports/repositories/session_repository.hpp>
 #include <auth/services/ports/uow/transaction_manager.hpp>
@@ -17,7 +16,7 @@ class SessionService final {
       const contracts::AuthContext& context) const;
 
   void RevokeSession(const contracts::AuthContext& context,
-                     std::string_view session_id);
+                     const domain::SessionId& session_id);
 
   void RevokeCurrentSession(const contracts::AuthContext& context);
 

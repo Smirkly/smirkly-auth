@@ -183,8 +183,8 @@ void IdentityService::ResendEmailVerification(
 
 contracts::MeResult IdentityService::GetCurrentUser(
     const contracts::AuthContext& context) const {
-  const auto user_opt =
-      deps_.users.FindById(context.user_id, ports::ReadConsistency::kStrong);
+  const auto user_opt = deps_.users.FindById(context.user_id.Value(),
+                                             ports::ReadConsistency::kStrong);
   if (!user_opt) {
     throw errors::AuthUserNotFound("user not found");
   }

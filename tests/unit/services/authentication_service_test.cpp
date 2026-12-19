@@ -103,7 +103,7 @@ UTEST(AuthenticationServiceSignIn,
       });
   const auto after = std::chrono::system_clock::now();
 
-  EXPECT_EQ(result.session_id, "session-id");
+  EXPECT_EQ(result.session_id.Value(), "session-id");
   EXPECT_EQ(result.refresh_token_max_age,
             fixture.policies.current.session.refresh_token_ttl);
 
@@ -140,7 +140,7 @@ UTEST(AuthenticationServiceSignIn, ReadsOneFreshPolicySnapshotPerSignIn) {
   const auto result = fixture.authentication_service.SignIn(command);
 
   EXPECT_EQ(fixture.policies.read_count, 2);
-  EXPECT_EQ(result.session_id, "session-id");
+  EXPECT_EQ(result.session_id.Value(), "session-id");
   EXPECT_TRUE(fixture.session_repo.sessions.contains("session-id"));
 }
 
@@ -297,14 +297,15 @@ UTEST(AuthenticationServiceConsistency,
   fixture.session_repo.replica_sessions.emplace("current-session-id",
                                                 active_session);
   fixture.token_provider.access_claims.emplace(
-      "access-current", ports::security::AccessTokenClaims{
-                            .user_id = "user-id",
-                            .session_id = "current-session-id",
-                        });
+      "access-current",
+      ports::security::AccessTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"current-session-id"},
+      });
 
   fixture.session_service.RevokeCurrentSession(contracts::AuthContext{
-      .user_id = "user-id",
-      .session_id = "current-session-id",
+      .user_id = auth::domain::UserId{"user-id"},
+      .session_id = auth::domain::SessionId{"current-session-id"},
   });
 
   ASSERT_TRUE(fixture.session_repo.sessions.at("current-session-id")
@@ -333,18 +334,19 @@ UTEST(AuthenticationServiceSessionActivity,
   session.last_used_at = stale_last_used;
   fixture.session_repo.sessions.emplace("current-session-id", session);
   fixture.token_provider.access_claims.emplace(
-      "access-current", ports::security::AccessTokenClaims{
-                            .user_id = "user-id",
-                            .session_id = "current-session-id",
-                        });
+      "access-current",
+      ports::security::AccessTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"current-session-id"},
+      });
 
   const auto before = std::chrono::system_clock::now();
   const auto context =
       fixture.authentication_service.AuthenticateAccessToken("access-current");
   const auto after = std::chrono::system_clock::now();
 
-  EXPECT_EQ(context.user_id, "user-id");
-  EXPECT_EQ(context.session_id, "current-session-id");
+  EXPECT_EQ(context.user_id.Value(), "user-id");
+  EXPECT_EQ(context.session_id.Value(), "current-session-id");
   EXPECT_EQ(fixture.session_repo.update_last_used_count, 1);
   EXPECT_EQ(fixture.tx_manager.begin_count, 1);
 
@@ -368,16 +370,17 @@ UTEST(AuthenticationServiceSessionActivity,
   session.last_used_at = fresh_last_used;
   fixture.session_repo.sessions.emplace("current-session-id", session);
   fixture.token_provider.access_claims.emplace(
-      "access-current", ports::security::AccessTokenClaims{
-                            .user_id = "user-id",
-                            .session_id = "current-session-id",
-                        });
+      "access-current",
+      ports::security::AccessTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"current-session-id"},
+      });
 
   const auto context =
       fixture.authentication_service.AuthenticateAccessToken("access-current");
 
-  EXPECT_EQ(context.user_id, "user-id");
-  EXPECT_EQ(context.session_id, "current-session-id");
+  EXPECT_EQ(context.user_id.Value(), "user-id");
+  EXPECT_EQ(context.session_id.Value(), "current-session-id");
   EXPECT_EQ(fixture.session_repo.update_last_used_count, 0);
   EXPECT_EQ(fixture.tx_manager.begin_count, 0);
   EXPECT_EQ(fixture.session_repo.sessions.at("current-session-id").last_used_at,
@@ -389,11 +392,12 @@ UTEST(AuthenticationServiceConsistency,
   AuthenticationServiceFixture fixture;
   fixture.id_generator.ids.push_back("replacement-session-id");
   fixture.token_provider.refresh_claims.emplace(
-      "refresh-old", ports::security::RefreshTokenClaims{
-                         .user_id = "user-id",
-                         .session_id = "old-session-id",
-                         .token_family_id = "family-id",
-                     });
+      "refresh-old",
+      ports::security::RefreshTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"old-session-id"},
+          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
+      });
 
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
@@ -421,11 +425,12 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   AuthenticationServiceFixture fixture;
   fixture.id_generator.ids.push_back("new-session-id");
   fixture.token_provider.refresh_claims.emplace(
-      "refresh-old", ports::security::RefreshTokenClaims{
-                         .user_id = "user-id",
-                         .session_id = "old-session-id",
-                         .token_family_id = "family-id",
-                     });
+      "refresh-old",
+      ports::security::RefreshTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"old-session-id"},
+          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
+      });
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
                                     "token-hash:refresh-old"));
@@ -438,18 +443,18 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
 
   EXPECT_EQ(result.access_token, "access:new-session-id");
   EXPECT_EQ(result.refresh_token, "refresh:new-session-id");
-  EXPECT_EQ(result.session_id, "new-session-id");
+  EXPECT_EQ(result.session_id.Value(), "new-session-id");
   EXPECT_EQ(result.refresh_token_max_age,
             fixture.policies.current.session.refresh_token_ttl);
 
   const auto& old_session = fixture.session_repo.sessions.at("old-session-id");
   ASSERT_TRUE(old_session.revoked_at.has_value());
   ASSERT_TRUE(old_session.replaced_by_session_id.has_value());
-  EXPECT_EQ(*old_session.replaced_by_session_id, "new-session-id");
+  EXPECT_EQ(old_session.replaced_by_session_id->Value(), "new-session-id");
 
   const auto& replacement = fixture.session_repo.sessions.at("new-session-id");
-  EXPECT_EQ(replacement.user_id, "user-id");
-  EXPECT_EQ(replacement.token_family_id, "family-id");
+  EXPECT_EQ(replacement.user_id.Value(), "user-id");
+  EXPECT_EQ(replacement.token_family_id.Value(), "family-id");
   EXPECT_EQ(replacement.refresh_token_hash,
             "token-hash:refresh:new-session-id");
   EXPECT_EQ(fixture.refresh_token_hasher.verify_count, 1);
@@ -470,11 +475,12 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
 UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
   AuthenticationServiceFixture fixture;
   fixture.token_provider.refresh_claims.emplace(
-      "refresh-old", ports::security::RefreshTokenClaims{
-                         .user_id = "user-id",
-                         .session_id = "old-session-id",
-                         .token_family_id = "family-id",
-                     });
+      "refresh-old",
+      ports::security::RefreshTokenClaims{
+          .user_id = auth::domain::UserId{"user-id"},
+          .session_id = auth::domain::SessionId{"old-session-id"},
+          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
+      });
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
                                     "token-hash:refresh-old", true));
