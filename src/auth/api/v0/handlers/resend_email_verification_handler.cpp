@@ -1,9 +1,7 @@
 #include <auth/api/v0/handlers/resend_email_verification_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_status.hpp>
 
-#include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/application/services/identity_service.hpp>
@@ -15,7 +13,8 @@ namespace smirkly::auth::api::v0::handlers {
 ResendEmailVerificationHandler::ResendEmailVerificationHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context,
+                      utils::AuthErrorContext::kResendEmailVerification),
       identity_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetIdentityService()),
@@ -23,9 +22,8 @@ ResendEmailVerificationHandler::ResendEmailVerificationHandler(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
               .GetRequestMetaExtractor()) {}
 
-ResendEmailVerificationHandler::Value
-ResendEmailVerificationHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value& body, RequestContext&) const {
+ResendEmailVerificationHandler::Value ResendEmailVerificationHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
   const auto email = utils::GetString(body, "email");
 
   if (!email || email->empty()) {
@@ -40,17 +38,10 @@ ResendEmailVerificationHandler::HandleRequestJsonThrow(
         "invalid email format");
   }
 
-  try {
-    identity_service_.ResendEmailVerification(
-        application::contracts::ResendEmailVerificationCommand{.email = *email},
-        request_meta_extractor_.Extract(request));
-  } catch (const application::errors::AuthError& e) {
-    return utils::AuthErrorResponse(
-        request, e, utils::AuthErrorContext::kResendEmailVerification);
-  }
+  identity_service_.ResendEmailVerification(
+      application::contracts::ResendEmailVerificationCommand{.email = *email},
+      request_meta_extractor_.Extract(request));
 
-  request.GetHttpResponse().SetStatus(
-      userver::server::http::HttpStatus::kNoContent);
-  return {};
+  return NoContent(request);
 }
 }  // namespace smirkly::auth::api::v0::handlers

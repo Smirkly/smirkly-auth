@@ -4,9 +4,7 @@
 #include <cctype>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_status.hpp>
 
-#include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/application/errors/verify_email_errors.hpp>
@@ -20,7 +18,7 @@ namespace smirkly::auth::api::v0::handlers {
 VerifyEmailHandler::VerifyEmailHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context, utils::AuthErrorContext::kVerifyEmail),
       identity_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetIdentityService()),
@@ -28,8 +26,8 @@ VerifyEmailHandler::VerifyEmailHandler(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
               .GetRequestMetaExtractor()) {}
 
-VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value& body, RequestContext&) const {
+VerifyEmailHandler::Value VerifyEmailHandler::Handle(const HttpRequest& request,
+                                                     const Value& body) const {
   const auto email = utils::GetString(body, "email");
   const auto code = utils::GetString(body, "code");
 
@@ -61,16 +59,9 @@ VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
     identity_service_.VerifyEmail(cmd,
                                   request_meta_extractor_.Extract(request));
   } catch (const application::errors::AlreadyVerified&) {
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kNoContent);
-    return {};
-  } catch (const application::errors::AuthError& e) {
-    return utils::AuthErrorResponse(request, e,
-                                    utils::AuthErrorContext::kVerifyEmail);
+    return NoContent(request);
   }
 
-  request.GetHttpResponse().SetStatus(
-      userver::server::http::HttpStatus::kNoContent);
-  return {};
+  return NoContent(request);
 }
 }  // namespace smirkly::auth::api::v0::handlers

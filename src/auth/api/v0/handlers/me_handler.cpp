@@ -12,7 +12,7 @@
 namespace smirkly::auth::api::v0::handlers {
 MeHandler::MeHandler(const userver::components::ComponentConfig& config,
                      const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       authentication_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetAuthenticationService()),
@@ -20,21 +20,18 @@ MeHandler::MeHandler(const userver::components::ComponentConfig& config,
           context.FindComponent<components::AuthApplicationComponent>()
               .GetIdentityService()) {}
 
-MeHandler::Value MeHandler::HandleRequestJsonThrow(const HttpRequest& request,
-                                                   const Value&,
-                                                   RequestContext&) const {
-  return auth::WithAccessContext(
-      request, authentication_service_, [&](const auto& context) -> Value {
-        const auto result = identity_service_.GetCurrentUser(context);
-        const auto user_dto = mapping::ToUserDto(result.user);
+MeHandler::Value MeHandler::Handle(const HttpRequest& request,
+                                   const Value&) const {
+  const auto context =
+      auth::RequireAccessContext(request, authentication_service_);
+  const auto result = identity_service_.GetCurrentUser(context);
+  const auto user_dto = mapping::ToUserDto(result.user);
 
-        userver::formats::json::ValueBuilder response;
-        response["user"] = user_dto.ToJson();
-        response["session_id"] = result.session_id.Value();
+  userver::formats::json::ValueBuilder response;
+  response["user"] = user_dto.ToJson();
+  response["session_id"] = result.session_id.Value();
 
-        request.GetHttpResponse().SetStatus(
-            userver::server::http::HttpStatus::kOk);
-        return response.ExtractValue();
-      });
+  request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
+  return response.ExtractValue();
 }
 }  // namespace smirkly::auth::api::v0::handlers

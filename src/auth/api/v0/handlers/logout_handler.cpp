@@ -1,7 +1,6 @@
 #include <auth/api/v0/handlers/logout_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_status.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/auth/refresh_cookie.hpp>
@@ -12,7 +11,7 @@ namespace smirkly::auth::api::v0::handlers {
 LogoutHandler::LogoutHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       authentication_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetAuthenticationService()),
@@ -20,17 +19,14 @@ LogoutHandler::LogoutHandler(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetSessionService()) {}
 
-LogoutHandler::Value LogoutHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value&, RequestContext&) const {
+LogoutHandler::Value LogoutHandler::Handle(const HttpRequest& request,
+                                           const Value&) const {
   auth::ClearRefreshCookie(request);
 
-  return auth::WithAccessContext(
-      request, authentication_service_, [&](const auto& context) -> Value {
-        session_service_.RevokeCurrentSession(context);
+  const auto context =
+      auth::RequireAccessContext(request, authentication_service_);
+  session_service_.RevokeCurrentSession(context);
 
-        request.GetHttpResponse().SetStatus(
-            userver::server::http::HttpStatus::kNoContent);
-        return {};
-      });
+  return NoContent(request);
 }
 }  // namespace smirkly::auth::api::v0::handlers

@@ -4,7 +4,6 @@
 #include <string_view>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_status.hpp>
 #include <userver/utils/boost_uuid4.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
@@ -29,7 +28,7 @@ domain::SessionId ParseSessionId(std::string_view value) {
 SessionRevokeHandler::SessionRevokeHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       authentication_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetAuthenticationService()),
@@ -37,16 +36,13 @@ SessionRevokeHandler::SessionRevokeHandler(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetSessionService()) {}
 
-SessionRevokeHandler::Value SessionRevokeHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value&, RequestContext&) const {
-  return auth::WithAccessContext(
-      request, authentication_service_, [&](const auto& context) -> Value {
-        session_service_.RevokeSession(
-            context, ParseSessionId(request.GetPathArg("session_id")));
+SessionRevokeHandler::Value SessionRevokeHandler::Handle(
+    const HttpRequest& request, const Value&) const {
+  const auto context =
+      auth::RequireAccessContext(request, authentication_service_);
+  session_service_.RevokeSession(
+      context, ParseSessionId(request.GetPathArg("session_id")));
 
-        request.GetHttpResponse().SetStatus(
-            userver::server::http::HttpStatus::kNoContent);
-        return {};
-      });
+  return NoContent(request);
 }
 }  // namespace smirkly::auth::api::v0::handlers
