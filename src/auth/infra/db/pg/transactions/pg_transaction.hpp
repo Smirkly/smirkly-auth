@@ -27,9 +27,6 @@ class PgTransaction final : public services::ports::DbTransaction {
 
   USERVER_NAMESPACE::storages::postgres::Transaction& Native() noexcept;
 
-  const USERVER_NAMESPACE::storages::postgres::Transaction& Native()
-      const noexcept;
-
  private:
   USERVER_NAMESPACE::storages::postgres::Transaction tx_;
   bool committed_;

@@ -23,9 +23,4 @@ USERVER_NAMESPACE::storages::postgres::Transaction&
 PgTransaction::Native() noexcept {
   return tx_;
 }
-
-const USERVER_NAMESPACE::storages::postgres::Transaction&
-PgTransaction::Native() const noexcept {
-  return tx_;
-}
 }  // namespace smirkly::auth::infra::db::pg
