@@ -1,10 +1,9 @@
 #include <auth/api/v0/handlers/sign_in_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/http/common_headers.hpp>
-#include <userver/server/handlers/exceptions.hpp>
-#include <userver/server/http/http_response_cookie.hpp>
+#include <userver/server/http/http_status.hpp>
 
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/dto/sign_in_request.hpp>
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
@@ -65,14 +64,8 @@ SignInHandler::Value SignInHandler::HandleRequestJsonThrow(
     response["session_id"] = result.session_id;
     response["tokens"]["access_token"] = result.tokens.access_token;
 
-    request.GetHttpResponse().SetCookie(
-        userver::server::http::Cookie("refresh_token",
-                                      result.tokens.refresh_token)
-            .SetHttpOnly()
-            .SetSecure()
-            .SetPath("/auth/v0/refresh")
-            .SetSameSite("Strict")
-            .SetMaxAge(result.refresh_token_max_age));
+    auth::SetRefreshCookie(request, result.tokens.refresh_token,
+                           result.refresh_token_max_age);
 
     request.GetHttpResponse().SetHeader(std::string_view{"X-Service-Name"},
                                         std::string{"smirkly-auth"});

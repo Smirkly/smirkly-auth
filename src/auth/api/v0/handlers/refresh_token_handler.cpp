@@ -1,12 +1,10 @@
 #include <auth/api/v0/handlers/refresh_token_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/http/common_headers.hpp>
-#include <userver/server/handlers/exceptions.hpp>
-#include <userver/server/http/http_response_cookie.hpp>
+#include <userver/server/http/http_status.hpp>
 
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
-#include <auth/api/v0/utils/json_error.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
 #include <auth/infra/http/request_meta_extractor.hpp>
@@ -27,28 +25,13 @@ RefreshHandler::RefreshHandler(
 RefreshHandler::Value RefreshHandler::HandleRequestJsonThrow(
     const HttpRequest& request, const Value&, RequestContext&) const {
   try {
-    const auto refresh_token = request.GetCookie("refresh_token");
-    if (refresh_token.empty()) {
-      request.GetHttpResponse().SetStatus(
-          userver::server::http::HttpStatus::kUnauthorized);
-      return utils::ErrorResponse("auth.invalid_refresh_token",
-                                  "invalid refresh token");
-    }
+    const services::contracts::RefreshCommand cmd{
+        .refresh_token = auth::GetRefreshCookie(request)};
+    const auto result = authentication_service_.Refresh(
+        cmd, request_meta_extractor_.Extract(request));
 
-    const auto meta = request_meta_extractor_.Extract(request);
-
-    const services::contracts::RefreshCommand cmd = {
-        .refresh_token = std::string{refresh_token}};
-
-    const auto result = authentication_service_.Refresh(cmd, meta);
-
-    request.GetHttpResponse().SetCookie(
-        userver::server::http::Cookie("refresh_token", result.refresh_token)
-            .SetHttpOnly()
-            .SetSecure()
-            .SetPath("/auth/v0/refresh")
-            .SetSameSite("Strict")
-            .SetMaxAge(result.refresh_token_max_age));
+    auth::SetRefreshCookie(request, result.refresh_token,
+                           result.refresh_token_max_age);
 
     userver::formats::json::ValueBuilder response;
     response["tokens"]["access_token"] = result.access_token;
