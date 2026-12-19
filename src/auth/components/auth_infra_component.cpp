@@ -47,7 +47,6 @@ struct AuthInfraComponent::Impl {
   explicit Impl(const userver::storages::postgres::ClusterPtr& pg_cluster)
       : device_repo(pg_cluster),
         session_repo(pg_cluster),
-        email_outbox_repo(pg_cluster),
         email_verification_repo(pg_cluster),
         sign_in_attempt_repo(pg_cluster),
         password_reset_repo(pg_cluster),
