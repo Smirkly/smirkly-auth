@@ -1,9 +1,7 @@
 #include <auth/api/v0/handlers/password_reset_confirm_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/server/http/http_status.hpp>
 
-#include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/application/contracts/password_reset.hpp>
@@ -17,7 +15,7 @@ namespace smirkly::auth::api::v0::handlers {
 PasswordResetConfirmHandler::PasswordResetConfirmHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       password_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetPasswordService()),
@@ -25,10 +23,8 @@ PasswordResetConfirmHandler::PasswordResetConfirmHandler(
           context.FindComponent<components::AuthHttpComponent>()
               .GetRequestMetaExtractor()) {}
 
-PasswordResetConfirmHandler::Value
-PasswordResetConfirmHandler::HandleRequestJsonThrow(const HttpRequest& request,
-                                                    const Value& body,
-                                                    RequestContext&) const {
+PasswordResetConfirmHandler::Value PasswordResetConfirmHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
   const auto email = utils::GetString(body, "email");
   const auto token = utils::GetString(body, "token");
   const auto new_password = utils::GetString(body, "new_password");
@@ -50,21 +46,15 @@ PasswordResetConfirmHandler::HandleRequestJsonThrow(const HttpRequest& request,
                                      "invalid token format");
   }
 
-  try {
-    password_service_.ConfirmReset(
-        application::contracts::ConfirmPasswordResetCommand{
-            .email = *email,
-            .token = *token,
-            .new_password = *new_password,
-        },
-        request_meta_extractor_.Extract(request));
-  } catch (const application::errors::AuthError& e) {
-    return utils::AuthErrorResponse(request, e);
-  }
+  password_service_.ConfirmReset(
+      application::contracts::ConfirmPasswordResetCommand{
+          .email = *email,
+          .token = *token,
+          .new_password = *new_password,
+      },
+      request_meta_extractor_.Extract(request));
 
-  request.GetHttpResponse().SetStatus(
-      userver::server::http::HttpStatus::kNoContent);
-  return {};
+  return NoContent(request);
 }
 
 }  // namespace smirkly::auth::api::v0::handlers

@@ -51,7 +51,7 @@ namespace smirkly::auth::api::v0::handlers {
 SessionsHandler::SessionsHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       authentication_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetAuthenticationService()),
@@ -59,24 +59,22 @@ SessionsHandler::SessionsHandler(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetSessionService()) {}
 
-SessionsHandler::Value SessionsHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value&, RequestContext&) const {
-  return auth::WithAccessContext(
-      request, authentication_service_, [&](const auto& context) -> Value {
-        const auto result = session_service_.ListSessions(context);
+SessionsHandler::Value SessionsHandler::Handle(const HttpRequest& request,
+                                               const Value&) const {
+  const auto context =
+      auth::RequireAccessContext(request, authentication_service_);
+  const auto result = session_service_.ListSessions(context);
 
-        userver::formats::json::ValueBuilder sessions(
-            userver::formats::json::Type::kArray);
-        for (const auto& session : result.sessions) {
-          sessions.PushBack(ToSessionJson(session, context.session_id));
-        }
+  userver::formats::json::ValueBuilder sessions(
+      userver::formats::json::Type::kArray);
+  for (const auto& session : result.sessions) {
+    sessions.PushBack(ToSessionJson(session, context.session_id));
+  }
 
-        userver::formats::json::ValueBuilder response;
-        response["sessions"] = sessions.ExtractValue();
+  userver::formats::json::ValueBuilder response;
+  response["sessions"] = sessions.ExtractValue();
 
-        request.GetHttpResponse().SetStatus(
-            userver::server::http::HttpStatus::kOk);
-        return response.ExtractValue();
-      });
+  request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
+  return response.ExtractValue();
 }
 }  // namespace smirkly::auth::api::v0::handlers

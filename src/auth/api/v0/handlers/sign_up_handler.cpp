@@ -5,7 +5,6 @@
 
 #include <auth/api/v0/dto/sign_up_request.hpp>
 #include <auth/api/v0/mapping/dto_mappers.hpp>
-#include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/application/services/identity_service.hpp>
 #include <auth/components/auth_application_component.hpp>
@@ -16,7 +15,7 @@ namespace smirkly::auth::api::v0::handlers {
 SignUpHandler::SignUpHandler(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
-    : HttpHandlerJsonBase(config, context),
+    : AuthJsonHandler(config, context),
       identity_service_(
           context.FindComponent<components::AuthApplicationComponent>()
               .GetIdentityService()),
@@ -24,8 +23,8 @@ SignUpHandler::SignUpHandler(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
               .GetRequestMetaExtractor()) {}
 
-SignUpHandler::Value SignUpHandler::HandleRequestJsonThrow(
-    const HttpRequest& request, const Value& body, RequestContext&) const {
+SignUpHandler::Value SignUpHandler::Handle(const HttpRequest& request,
+                                           const Value& body) const {
   api::v0::dto::SignUpRequest sign_up_dto;
   try {
     sign_up_dto = api::v0::dto::SignUpRequest::FromJson(body);
@@ -37,18 +36,14 @@ SignUpHandler::Value SignUpHandler::HandleRequestJsonThrow(
   auto sign_up_cmd = mapping::ToCommand(sign_up_dto);
   const auto meta = request_meta_extractor_.Extract(request);
 
-  try {
-    auto result = identity_service_.SignUp(sign_up_cmd, meta);
-    auto user_dto = mapping::ToUserDto(result.user);
+  auto result = identity_service_.SignUp(sign_up_cmd, meta);
+  auto user_dto = mapping::ToUserDto(result.user);
 
-    userver::formats::json::ValueBuilder builder;
-    builder["user"] = user_dto.ToJson();
+  userver::formats::json::ValueBuilder builder;
+  builder["user"] = user_dto.ToJson();
 
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kCreated);
-    return builder.ExtractValue();
-  } catch (const application::errors::AuthError& e) {
-    return utils::AuthErrorResponse(request, e);
-  }
+  request.GetHttpResponse().SetStatus(
+      userver::server::http::HttpStatus::kCreated);
+  return builder.ExtractValue();
 }
-};  // namespace smirkly::auth::api::v0::handlers
+}  // namespace smirkly::auth::api::v0::handlers
