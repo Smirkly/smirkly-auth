@@ -50,13 +50,13 @@
                 <tr>
                   <td>Local process</td>
                   <td><code>configs/static_config.yaml</code></td>
-                  <td><code>configs/config_vars.yaml</code></td>
+                  <td><code>configs/config_vars.yaml</code> and <code>configs/secrets/secdist.json</code></td>
                   <td>Manual development and API poking.</td>
                 </tr>
                 <tr>
                   <td>Dev Docker profile</td>
                   <td><code>configs/static_config.yaml</code></td>
-                  <td><code>configs/config_vars.docker.yaml</code>, copied from example</td>
+                  <td><code>configs/config_vars.docker.yaml</code> and <code>configs/secrets/secdist.json</code></td>
                   <td>Containerized development with source mounted.</td>
                 </tr>
                 <tr>
@@ -87,14 +87,14 @@ python3 -c "import yaml; yaml.safe_load(open('openapi/auth-v0.yaml'))"</code></p
           <h2>Database Migrations</h2>
           <ul>
             <li>Run the migration job before starting a service version that depends on new schema.</li>
-            <li>Keep <code>MIGRATE_DATABASE_URL</code> and service <code>postgres-dbconnection</code> pointed at the same database; both should come from the deployment secret/config source.</li>
+            <li>Supply <code>MIGRATE_DATABASE_URL</code> separately to the migration job. It must target the same database as the DSN in <code>secdist.json</code>.</li>
             <li>Do not run application schema from Postgres init scripts in production; use versioned migrations.</li>
             <li>For local databases created before migration tracking, recreate the volume or baseline it manually after checking schema state.</li>
           </ul>
           <pre><code>docker compose --profile dev run --rm smirkly-migrate-dev
 
 SMIRKLY_CONFIG_VARS_PATH=/etc/smirkly-auth/config_vars.yaml \
-SMIRKLY_SECRETS_PATH=/run/secrets/smirkly-auth \
+SMIRKLY_SECRETS_PATH=/etc/smirkly-auth/secrets \
 docker compose --profile prod up --build -d smirkly-auth</code></pre>
 
           <h2>Production Container Rules</h2>
@@ -102,7 +102,8 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
             <li>Use the release image and <code>configs/static_config.prod.yaml</code>.</li>
             <li>Run the application as the image's unprivileged <code>smirkly-auth</code> user.</li>
             <li>Mount writable persistent storage at <code>/var/cache/smirkly-auth</code> for the dynamic-config fallback cache.</li>
-            <li>Mount JWT keys and generated runtime config at deploy time through <code>SMIRKLY_SECRETS_PATH</code> and <code>SMIRKLY_CONFIG_VARS_PATH</code>.</li>
+            <li>Mount <code>secdist.json</code> and the JWT PEM files read-only. The service runs as UID <code>10001</code> and must be able to read them before startup.</li>
+            <li>In standalone Compose, set <code>AUTH_SECDIST_PATH</code> to <code>/app/configs/secrets/secdist.json</code>. For an <a href="configuration.html#openbao">OpenBao Agent deployment</a>, use the paths visible in its read-only output mount.</li>
             <li>Build release images with <code>SMIRKLY_AUTH_ENABLE_TEST_CONTROL=OFF</code>; keep tests-control and fake-mode endpoints out of production.</li>
             <li>Expose the service only through TLS-terminating ingress or a private service mesh.</li>
             <li>Set resource limits so userver congestion control reflects real CPU constraints.</li>
@@ -114,10 +115,11 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
           <h2>Rollout Sequence</h2>
           <ol>
             <li>Build and test the release candidate.</li>
-            <li>Generate environment-specific <code>config_vars.yaml</code> from the secret store and expose it through <code>SMIRKLY_CONFIG_VARS_PATH</code>. Use <code>configs/config_vars.prod.example.yaml</code> only as a tracked shape example.</li>
+            <li>Prepare runtime YAML from <code>configs/config_vars.prod.example.yaml</code>. For Compose, set <code>SMIRKLY_CONFIG_VARS_PATH</code> to the host file and <code>SMIRKLY_SECRETS_PATH</code> to the host secrets directory.</li>
+            <li>Render the <a href="configuration.html#secdist">required secdist file</a> and check both PEM paths. For upgrades, <a href="configuration.html#secdist-migration">preserve both existing peppers</a>.</li>
             <li>Seed or update config-service with validated auth/outbox dynamic config values.</li>
             <li>Run migrations once per database.</li>
-            <li>Start the new service version with <code>static_config.prod.yaml</code>.</li>
+            <li>Start the new service version with <code>static_config.prod.yaml</code>. Coordinate a restart across instances for secret changes. The service loads secrets only at startup.</li>
             <li>Check JWKS, sign-up, sign-in, refresh, logout, and email verification smoke tests.</li>
             <li>Watch logs, SMTP outbox backlog, DB errors, latency, and 4xx/5xx rate for the rollout window.</li>
           </ol>

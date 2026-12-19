@@ -50,12 +50,31 @@ POSTGRES_USER=smirkly_auth
 POSTGRES_PASSWORD=smirkly_auth
 MIGRATE_DATABASE_URL=postgres://smirkly_auth:smirkly_auth@smirkly-postgres:5432/smirkly_auth?sslmode=disable</code></pre>
 
-          <p>Copy the tracked example to local <code>configs/config_vars.yaml</code>. Keep the copied file untracked because it may contain secrets.</p>
-          <pre><code>cp configs/config_vars.docker.example.yaml configs/config_vars.yaml
-# If the service binary runs on the host instead of Compose, use localhost in postgres-dbconnection.</code></pre>
+          <h2>Runtime Files</h2>
           <p>
-            <code>configs/config_vars.docker.yaml</code> is ignored local runtime configuration for the dev Compose profile.
-            You may put real local SMTP credentials there, but never into tracked example files.
+            For an existing installation, follow the <a href="configuration.html#secdist-migration">migration guide</a>
+            to preserve your keys and peppers. For a fresh install, create the runtime YAML for your environment
+            and a local userver secdist file. Both development and production require this JSON file at startup.
+          </p>
+          <pre><code># For Compose or the devcontainer
+cp configs/config_vars.docker.example.yaml configs/config_vars.docker.yaml
+
+# For a process running directly on the host
+cp configs/config_vars.docker.example.yaml configs/config_vars.yaml
+
+# Required in both cases
+mkdir -p configs/secrets
+install -m 600 configs/secdist.example.json configs/secrets/secdist.json</code></pre>
+          <p>
+            Check that <code>AUTH_SECDIST_PATH</code> points to <code>./configs/secrets/secdist.json</code>
+            and that the service user can read the file. The directory is ignored by Git.
+            Check the PostgreSQL DSN in the <a href="configuration.html#secdist">secdist file</a> against your
+            local database settings. Use host <code>smirkly-postgres</code> inside Compose or
+            <code>localhost</code> with the published PostgreSQL port when running on the host.
+          </p>
+          <p>
+            Put your local SMTP app password in <code>auth.smtp_password</code> in
+            <code>secdist.json</code>. Configure the other SMTP settings in runtime YAML.
           </p>
           <p>
             For Gmail-based local testing, use an app password, port <code>465</code>, and
@@ -67,17 +86,19 @@ MIGRATE_DATABASE_URL=postgres://smirkly_auth:smirkly_auth@smirkly-postgres:5432/
 AUTH_SMTP_PORT: 465
 AUTH_SMTP_TLS_MODE: tls
 AUTH_SMTP_USERNAME: your-account@gmail.com
-AUTH_SMTP_APP_PASSWORD: "&lt;gmail-app-password&gt;"
 AUTH_SMTP_FROM_EMAIL: your-account@gmail.com
 AUTH_SMTP_FROM_NAME: "Smirkly"</code></pre>
           <p>
-            Restart the running service after changing <code>AUTH_SMTP_*</code>. Rebuild only when
-            source code changed.
+            Restart the service after changing SMTP settings or the secdist file.
+            The running process does not reload credentials automatically.
           </p>
 
           <h2>JWT Keys</h2>
-          <pre><code>mkdir -p configs/secrets
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+          <p>
+            Generate a key pair for a fresh installation. Check that <code>AUTH_JWT_PRIVATE_KEY_PATH</code>
+            and <code>AUTH_JWT_PUBLIC_KEY_PATH</code> point to the matching PEM files.
+          </p>
+          <pre><code>openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
   -out configs/secrets/auth_jwt_private.pem
 openssl rsa -in configs/secrets/auth_jwt_private.pem \
   -pubout -out configs/secrets/auth_jwt_public.pem
@@ -98,19 +119,14 @@ make build-debug
 make test-debug</code></pre>
 
           <h2>Docker</h2>
-          <pre><code>cp configs/config_vars.docker.example.yaml configs/config_vars.docker.yaml
-docker compose --profile dev up --build smirkly-auth-dev
-docker compose --profile dev run --rm smirkly-migrate-dev
-docker compose exec smirkly-auth-dev cmake --build build-debug --parallel --target smirkly-auth
-docker compose restart smirkly-auth-dev
-
-SMIRKLY_CONFIG_VARS_PATH=/etc/smirkly-auth/config_vars.yaml \
-SMIRKLY_SECRETS_PATH=/run/secrets/smirkly-auth \
-docker compose --profile prod up --build -d smirkly-auth</code></pre>
+          <pre><code>docker compose --profile dev up --build smirkly-auth-dev</code></pre>
           <p>
-            The dev profile mounts the source tree and keeps <code>build-debug</code> in a Docker volume.
-            The prod profile builds release app and migration images, runs without mounting source code, and should receive runtime config and secrets from outside the repository.
+            The dev profile mounts the source tree, applies migrations and builds the service
+            in a Docker volume. It mounts <code>configs/config_vars.docker.yaml</code> as
+            <code>/workspace/configs/config_vars.yaml</code>.
+            See <a href="deployment.html">Deployment</a> for production mounts and startup checks.
           </p>
+
           <p>
             Compose uses the host's native platform by default. On Apple Silicon, if the userver base image has no
             <code>linux/arm64</code> build, run with

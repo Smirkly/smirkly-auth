@@ -44,6 +44,12 @@
           </ul>
 
           <h2>Secrets</h2>
+          <p>
+            Mount <a href="configuration.html#secdist">secdist.json</a> and the PEM files read-only.
+            Keep OpenBao credentials with the agent. The service reads the rendered files at startup.
+            Coordinate a restart after rotation and <a href="configuration.html#secdist-migration">preserve
+            existing peppers</a> when changing only the delivery mechanism.
+          </p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -60,13 +66,23 @@
                   <td>Scheduled rotation, suspected exposure, or signing key compromise.</td>
                 </tr>
                 <tr>
+                  <td>Refresh token pepper</td>
+                  <td><code>auth.refresh_token_pepper</code> in secdist.</td>
+                  <td>Suspected exposure or planned invalidation of refresh and password reset tokens.</td>
+                </tr>
+                <tr>
+                  <td>Verification code pepper</td>
+                  <td><code>auth.verification_code_pepper</code> in secdist.</td>
+                  <td>Suspected exposure or planned invalidation of active email codes.</td>
+                </tr>
+                <tr>
                   <td>SMTP password</td>
-                  <td>Secret store or deployment-time generated config.</td>
+                  <td><code>auth.smtp_password</code> in secdist.</td>
                   <td>Any exposure in chat, logs, screenshots, local files, or git history.</td>
                 </tr>
                 <tr>
                   <td>Database password</td>
-                  <td>Secret store and database role manager.</td>
+                  <td>PostgreSQL DSN in secdist. Supply migration credentials separately.</td>
                   <td>Staff offboarding, exposure, or periodic credential rotation.</td>
                 </tr>
               </tbody>
@@ -109,7 +125,7 @@
 
           <h2>Logging Rules</h2>
           <ul>
-            <li>Do not log passwords, refresh tokens, raw cookies, refresh token pepper, JWT private keys, SMTP credentials, or verification codes.</li>
+            <li>Do not log passwords, refresh tokens, raw cookies, peppers, JWT private keys, SMTP credentials, database DSNs, or verification codes.</li>
             <li>Use correlation ids for SMTP outbox jobs and auth errors.</li>
             <li>Keep production log level at <code>info</code> unless debugging an active incident in a controlled window.</li>
           </ul>
