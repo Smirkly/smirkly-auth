@@ -37,17 +37,7 @@ struct AuthApplicationComponent::Impl final {
         runtime_policy_provider(
             context.FindComponent<userver::components::DynamicConfig>()
                 .GetSource(),
-            services::policies::AuthRuntimePolicies{
-                .session =
-                    services::policies::SessionPolicy{
-                        .refresh_token_ttl = security.GetRefreshTokenTtl(),
-                    },
-                .sign_up = services::policies::SignUpRateLimitPolicy{},
-                .sign_in = services::policies::SignInPolicy{},
-                .email_verification =
-                    services::policies::EmailVerificationPolicy{},
-                .password_reset = services::policies::PasswordResetPolicy{},
-            }),
+            security.GetRefreshTokenTtl()),
         identity_service(
             infra.GetTransactionManager(), infra.GetUserRepository(),
             infra.GetEmailOutboxRepository(),
