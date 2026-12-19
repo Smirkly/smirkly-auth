@@ -259,3 +259,22 @@ async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(servi
         for body in (payload, ["wrong shape"]):
             response = await service_client.post(path, json=body)
             _assert_error(response, 400, expected_code)
+
+
+async def test_invalid_request_bodies_keep_v0_errors(service_client):
+    credentials = {"username": "missing_contact", "password": "StrongPass123!"}
+    for path, payload, code in [
+        ("sign-up", credentials, "sign_up.validation_failed"),
+        ("sign-up", [], "sign_up.validation_failed"),
+        ("sign-up", {"email": "test@example.com"}, "sign_up.validation_failed"),
+        (
+            "sign-up",
+            {**credentials, "email": "test@example.com", "phone": None},
+            "sign_up.validation_failed",
+        ),
+        ("sign-in", [], "auth.sign_in.validation_failed"),
+        ("sign-in", {"username": "no_password"}, "auth.sign_in.validation_failed"),
+    ]:
+        response = await service_client.post(f"/auth/v0/{path}", json=payload)
+        _assert_error(response, 400, code)
+        assert response.json()["message"] == "invalid request body"

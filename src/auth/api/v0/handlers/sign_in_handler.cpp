@@ -8,6 +8,7 @@
 #include <auth/api/v0/dto/sign_in_request.hpp>
 #include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
+#include <auth/api/v0/utils/json_request.hpp>
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
@@ -27,15 +28,13 @@ SignInHandler::SignInHandler(
 
 SignInHandler::Value SignInHandler::Handle(const HttpRequest& request,
                                            const Value& body) const {
-  dto::SignInRequest dto;
-  try {
-    dto = body.As<dto::SignInRequest>();
-  } catch (const std::exception&) {
+  const auto input = utils::TryParseRequest<dto::SignInRequest>(body);
+  if (!input) {
     return utils::BadRequestResponse(request, "auth.sign_in.validation_failed",
                                      "invalid request body");
   }
 
-  const auto cmd = mapping::ToCommand(dto);
+  const auto cmd = mapping::ToCommand(*input);
   const auto meta = request_meta_extractor_.Extract(request);
 
   const auto result = authentication_service_.SignIn(cmd, meta);

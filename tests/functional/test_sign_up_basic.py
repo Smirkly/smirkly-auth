@@ -25,6 +25,23 @@ async def test_sign_up_basic(service_client):
     assert body["user"]["is_phone_verified"] is False
 
 
+async def test_sign_up_with_phone_only(service_client):
+    response = await service_client.post(
+        "/auth/v0/sign-up",
+        json={
+            "username": "phone_user",
+            "phone": "+1 (202) 555-0123",
+            "password": "StrongPass123!",
+        },
+    )
+
+    assert response.status == 201
+    user = response.json()["user"]
+    assert user["phone"] == "+12025550123"
+    assert user["is_phone_verified"] is False
+    assert "email" not in user
+
+
 async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
     suffix = uuid.uuid4().hex[:12]
     email = f"verify-{suffix}@example.com"
@@ -72,6 +89,13 @@ async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
         json={"email": email, "code": code},
     )
     assert verify_response.status == 204
+
+    repeated = await service_client.post(
+        "/auth/v0/verify-email",
+        json={"email": email, "code": code},
+    )
+    assert repeated.status == 204
+    assert repeated.content == b""
 
     cursor.execute(
         "SELECT is_email_verified FROM users WHERE id = %s::uuid",
