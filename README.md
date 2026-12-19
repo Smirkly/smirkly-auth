@@ -32,7 +32,14 @@ Initialize the Git submodules after cloning the repository:
 git submodule update --init --recursive
 ```
 
-For a new devcontainer, create both runtime files before opening the project.
+For CLion with OpenBao, use the [OpenBao Dev Container](.devcontainer/README.md#clion-with-openbao)
+and the shared **Auth (Dev Container)** run configuration. It starts its own
+PostgreSQL, migrations, Mailpit and OpenBao Agent. This mode requires a
+sibling `smirkly-platform` checkout and skips the local secret setup below.
+
+### Standalone development
+
+For a standalone devcontainer, create both runtime files before opening the project.
 Existing installations should follow [the migration steps](#upgrading-an-existing-installation)
 to preserve their keys and peppers.
 
@@ -58,7 +65,22 @@ openssl rsa -in configs/secrets/auth_jwt_private.pem -pubout \
 chmod 600 configs/secrets/auth_jwt_private.pem
 ```
 
-Open `.devcontainer/devcontainer.json` with CLion Remote Development. The
+To run without an IDE, use the dev profile from the repository root. On
+Apple Silicon, include `docker-compose.linux-amd64.yml` in `COMPOSE_FILE`
+alongside `docker-compose.yml` to select the pinned builder architecture.
+
+```bash
+docker compose --profile dev up --build --wait smirkly-auth-dev
+curl -i http://localhost:8080/ping
+docker compose --profile dev stop
+```
+
+The first build can take several minutes. Use
+`docker compose --profile dev logs -f smirkly-auth-dev` to follow it.
+The standalone image and CMake build volume are separate from the native IDE
+workspace. Stop the standalone service before opening another mode on port 8080.
+
+For a native IDE build, open `.devcontainer/devcontainer.json` with CLion Remote Development. The
 devcontainer starts PostgreSQL and applies the migrations automatically.
 
 Build and run the tests inside the devcontainer:

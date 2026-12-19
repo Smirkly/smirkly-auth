@@ -61,18 +61,27 @@ services:
     image: ${SMIRKLY_AUTH_DEV_IMAGE:-smirkly-auth:dev}
     container_name: smirkly-auth-dev
     working_dir: /workspace
+    environment:
+      USERVER_ENABLE_STACK_USAGE_MONITOR: "0"
+      CMAKE_BUILD_PARALLEL_LEVEL: ${SMIRKLY_AUTH_BUILD_JOBS:-4}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/health/ready"]
+      start_period: 30m
+      interval: 5s
+      timeout: 3s
+      retries: 5
     volumes:
       - .:/workspace
-      - auth-build-debug:/workspace/build-debug
+      - auth-build-debug-amd64:/workspace/build-debug
       - auth-ccache:/workspace/.ccache
       - ./configs/config_vars.docker.yaml:/workspace/configs/config_vars.yaml:ro
     command:
       - bash
-      - -lc
+      - -ec
       - |
         cmake --preset debug
-        cmake --build build-debug --parallel --target smirkly-auth
-        ./build-debug/smirkly-auth --config ./configs/static_config.yaml
+        cmake --build build-debug --target smirkly-auth
+        exec ./build-debug/smirkly-auth --config ./configs/static_config.yaml
 
   smirkly-migrate:
     profiles:
@@ -106,7 +115,7 @@ services:
 
 volumes:
   pgdata:
-  auth-build-debug:
+  auth-build-debug-amd64:
   auth-build-release:
   auth-ccache:
   auth-dynamic-config:

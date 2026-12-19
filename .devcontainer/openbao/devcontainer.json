@@ -1,0 +1,13 @@
+{
+  "name": "smirkly-auth (OpenBao)",
+  "dockerComposeFile": "../../docker-compose.devcontainer-openbao.yml",
+  "service": "smirkly-auth-workspace",
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "overrideCommand": false,
+  "remoteUser": "developer",
+  "containerUser": "developer",
+  "updateRemoteUserUID": false,
+  "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/openbao/initialize.sh"],
+  "postCreateCommand": "git config --global --replace-all safe.directory /workspace"
+}
