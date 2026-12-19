@@ -19,11 +19,9 @@ dynamic-config-server-url: http://localhost:8083/
 dynamic-config-service-name: smirkly-auth
 dynamic-config-update-interval: 5s
 dynamic-config-full-update-interval: 1m
-postgres-dbconnection: postgresql://smirkly_auth:smirkly_auth@localhost:5432/smirkly_auth
 
+# tests/functional/conftest.py supplies AUTH_SECDIST_PATH for the local test database.
 AUTH_JWT_AUDIENCE: smirkly-api
 AUTH_JWT_KEY_ID: smirkly-auth-testing-rs256
 AUTH_JWT_PRIVATE_KEY_PATH: ./third_party/cpp-jwt/examples/rsa_256/jwtRS256.key
 AUTH_JWT_PUBLIC_KEY_PATH: ./third_party/cpp-jwt/examples/rsa_256/jwtRS256.key.pub
-AUTH_REFRESH_TOKEN_PEPPER: testing-refresh-token-pepper
-AUTH_VERIFICATION_CODE_PEPPER: testing-verification-code-pepper

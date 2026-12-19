@@ -7,6 +7,7 @@
 #include <random>
 #include <sstream>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace smirkly::auth::infrastructure::messaging {
@@ -111,8 +112,9 @@ smtp::Rfc822Message BuildPlaintextRfc822(std::string_view from_email,
 }  // namespace
 
 SmtpEmailSender::SmtpEmailSender(smtp::SmtpConfig smtp_config,
+                                 const common::strings::SecretString& password,
                                  std::string from_email, std::string from_name)
-    : client_(std::move(smtp_config)),
+    : client_(std::move(smtp_config), password),
       from_email_(std::move(from_email)),
       from_name_(std::move(from_name)) {}
 

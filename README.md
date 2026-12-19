@@ -32,16 +32,25 @@ Initialize the Git submodules after cloning the repository:
 git submodule update --init --recursive
 ```
 
-Create the local runtime config before opening the devcontainer:
+For a new devcontainer, create both runtime files before opening the project.
+Existing installations should follow [the migration steps](#upgrading-an-existing-installation)
+to preserve their keys and peppers.
 
 ```bash
 cp configs/config_vars.docker.example.yaml configs/config_vars.docker.yaml
+mkdir -p configs/secrets
+install -m 600 configs/secdist.example.json configs/secrets/secdist.json
 ```
 
-Generate an RSA key pair for access-token signing:
+Development and production both require a userver secdist JSON file. The
+`AUTH_SECDIST_PATH` setting in the YAML points to that file. Keep the local
+copy under the ignored `configs/secrets/` directory. The example contains
+development values only. Check that the database DSN matches your local
+PostgreSQL instance.
+
+Generate an RSA key pair for a new installation.
 
 ```bash
-mkdir -p configs/secrets
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
   -out configs/secrets/auth_jwt_private.pem
 openssl rsa -in configs/secrets/auth_jwt_private.pem -pubout \
@@ -78,10 +87,10 @@ Refresh tokens are stored in an HttpOnly cookie and only their HMAC hashes are
 persisted in PostgreSQL. Refresh rotates the token; reuse of an old token
 revokes the affected session.
 
-`AUTH_REFRESH_TOKEN_PEPPER`, `AUTH_VERIFICATION_CODE_PEPPER`, and the JWT
-private key are secrets. Do not commit them. Changing the refresh-token pepper
-invalidates existing sessions. Changing the verification-code pepper
-invalidates active email verification codes.
+Keep the two peppers independent. Changing `auth.refresh_token_pepper`
+invalidates existing refresh tokens and outstanding password reset tokens.
+Changing `auth.verification_code_pepper` invalidates active email verification
+codes.
 
 Passwords are hashed with Argon2id. Authentication and recovery flows use shared
 PostgreSQL rate limits, and password-reset requests do not reveal whether an
@@ -103,16 +112,53 @@ Sign-up stores the verification code and an email outbox job in the same
 PostgreSQL transaction. The background worker sends queued emails through SMTP
 and retries temporary failures.
 
-Replace the `AUTH_SMTP_*` placeholders in `configs/config_vars.docker.yaml`
-when testing email verification or password recovery. Do not commit SMTP
-credentials.
+Set the SMTP host, port, TLS mode, username and sender in the runtime YAML.
+Set `auth.smtp_password` in the local secdist file when testing delivery.
+
+## Local OpenBao integration
+
+Use the [platform stack](https://github.com/Smirkly/smirkly-platform) with
+OpenBao Agent and a secdist-aware auth configuration. From the platform
+checkout, run `make test-auth-e2e` to exercise the API, PostgreSQL and SMTP
+with the generated credentials. Use the same key pair and peppers when
+upgrading a stack with existing sessions.
 
 ## Production
 
-`configs/config_vars.prod.example.yaml` documents the production runtime
-configuration. Supply the real config, JWT keys, database credentials, SMTP
-credentials, and refresh-token pepper through the deployment secret store.
+Start with `configs/config_vars.prod.example.yaml`. The standalone Compose
+profile mounts `SMIRKLY_SECRETS_PATH` read-only at `/app/configs/secrets`.
+Set `AUTH_SECDIST_PATH` to `/app/configs/secrets/secdist.json` and configure
+`AUTH_JWT_PRIVATE_KEY_PATH` and `AUTH_JWT_PUBLIC_KEY_PATH` for the matching
+PEM files.
+
+With OpenBao Agent, mount the rendered `secdist.json` and
+`jwt_private_key.pem` read-only at `/run/secrets/smirkly-auth`. Point the
+secdist and private key settings at those files and supply the matching public
+PEM separately. Make all three files readable by UID `10001`. Only the agent
+needs OpenBao credentials. Keep secrets out of Git and the image.
 
 The monitor listener and `/service/*` handlers are operational endpoints and
 must not be exposed to the public internet. Runtime rate limits and outbox
 policy are provided through userver dynamic config.
+
+## Upgrading an existing installation
+
+1. Prepare `secdist.json` using [the example](configs/secdist.example.json).
+   Copy the existing values exactly, including both peppers.
+
+   | Previous YAML setting | JSON field |
+   | --- | --- |
+   | `AUTH_REFRESH_TOKEN_PEPPER` | `auth.refresh_token_pepper` |
+   | `AUTH_VERIFICATION_CODE_PEPPER` | `auth.verification_code_pepper` |
+   | `AUTH_SMTP_APP_PASSWORD` | `auth.smtp_password` |
+   | `postgres-dbconnection` | `postgresql_settings.databases.smirkly_auth[0].hosts[0]` |
+
+2. Keep `shard_number` at `0` for this database. Supply `MIGRATE_DATABASE_URL`
+   separately to the migration job for the same database.
+3. Set `AUTH_SECDIST_PATH` in the runtime YAML and remove the four old settings.
+   Keep the existing JWT key pair and key ID. Check both PEM paths inside the
+   service container.
+4. Make the files available before startup and restart all instances together.
+   The service reads credentials at startup. Updating the files alone does not
+   reload them. Verify readiness, refresh an existing test session and check
+   email delivery.

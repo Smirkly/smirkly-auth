@@ -3,12 +3,14 @@
 #include <string>
 
 #include <auth/infrastructure/messaging/smtp/curl_smtp_client.hpp>
+#include <common/strings/secret_string.hpp>
 
 namespace smirkly::auth::infrastructure::messaging {
 class SmtpEmailSender final {
  public:
-  SmtpEmailSender(smtp::SmtpConfig smtp_config, std::string from_email,
-                  std::string from_name = {});
+  SmtpEmailSender(smtp::SmtpConfig smtp_config,
+                  const common::strings::SecretString& password,
+                  std::string from_email, std::string from_name = {});
 
   smtp::SmtpSendResult SendPlaintext(const std::string& to_email,
                                      const std::string& subject,

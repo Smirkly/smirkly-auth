@@ -58,8 +58,8 @@ curl -v --connect-timeout 10 smtp://smtp.gmail.com:587</code></pre>
           <ol>
             <li>Check that sign-up returned <code>201</code> and the user email is correct.</li>
             <li>Inspect <code>email_outbox</code> for status, attempt count, and latest error.</li>
-            <li>Check SMTP host, port, TLS mode, username, password, and provider account restrictions.</li>
-            <li>Use the resend endpoint after fixing SMTP config.</li>
+            <li>Check the SMTP host, port, TLS mode and username in YAML. Confirm that <code>auth.smtp_password</code> in secdist matches the relay account.</li>
+            <li>Restart the service after fixing SMTP settings, then use the resend endpoint.</li>
           </ol>
           <pre><code>docker compose exec -T smirkly-postgres   psql -U smirkly_auth -d smirkly_auth   -c "SELECT id, to_email, status, attempts, next_attempt_at, locked_until, left(coalesce(last_error, ''), 300) AS last_error, created_at, updated_at FROM email_outbox ORDER BY created_at DESC LIMIT 10;"
 
@@ -74,7 +74,7 @@ curl -i -X POST http://localhost:8080/auth/v0/verify-email/resend   -H 'Content-
 
           <h2>Config Changed But Behavior Did Not</h2>
           <ul>
-            <li>If only <code>config_vars.yaml</code> changed, restart the running process or container.</li>
+            <li>Changes to <code>config_vars.yaml</code>, <code>secdist.json</code> or the PEM files require a coordinated restart. The service does not reload these files automatically.</li>
             <li>If C++ source, SQL query files, or CMake source lists changed, rebuild the target and restart.</li>
             <li>If migrations changed, run the migration job before the service version that depends on them.</li>
           </ul>
@@ -83,20 +83,18 @@ curl -i -X POST http://localhost:8080/auth/v0/verify-email/resend   -H 'Content-
 
           <h2>Production Config Mount Check</h2>
           <ol>
-            <li>Confirm <code>SMIRKLY_CONFIG_VARS_PATH</code> points to a generated <code>config_vars.yaml</code> outside the repository.</li>
-            <li>Confirm <code>SMIRKLY_SECRETS_PATH</code> points to a read-only directory with JWT key files.</li>
-            <li>Confirm tracked example files such as <code>configs/config_vars.docker.example.yaml</code> contain only demo credentials.</li>
-            <li>Restart the service after changing mounted config or secrets.</li>
+            <li>For standalone Compose, check the host file <code>SMIRKLY_CONFIG_VARS_PATH</code> and directory <code>SMIRKLY_SECRETS_PATH</code>. The latter mounts at <code>/app/configs/secrets</code>.</li>
+            <li>For <a href="configuration.html#openbao">OpenBao Agent</a>, check that the agent rendered <code>secdist.json</code> and <code>jwt_private_key.pem</code> before the service started.</li>
+            <li>Check <code>AUTH_SECDIST_PATH</code>, <code>AUTH_JWT_PRIVATE_KEY_PATH</code> and <code>AUTH_JWT_PUBLIC_KEY_PATH</code> from inside the service container. Confirm UID <code>10001</code> can read the files without printing their contents.</li>
+            <li>Check the <a href="configuration.html#secdist">JSON structure</a>, database alias and shard number. Keep both peppers unchanged during migration.</li>
+            <li>After a coordinated restart, check the private readiness endpoint and verify a test sign-in, token refresh and email delivery.</li>
           </ol>
-          <pre><code>SMIRKLY_CONFIG_VARS_PATH=/etc/smirkly-auth/config_vars.yaml \
-SMIRKLY_SECRETS_PATH=/run/secrets/smirkly-auth \
-docker compose --profile prod config</code></pre>
 
           <h2>Secret Exposure</h2>
           <ol>
             <li>Revoke or rotate the exposed credential at the provider.</li>
-            <li>Update the deployment secret source.</li>
-            <li>Restart service instances using that secret.</li>
+            <li>Update the deployment secret source and verify the replacement files are ready.</li>
+            <li>Restart all affected instances together. See the <a href="security.html">rotation impact</a> for each pepper.</li>
             <li>Search git history, logs, screenshots, docs, and issue comments for the old value.</li>
             <li>Audit provider access logs if available.</li>
           </ol>

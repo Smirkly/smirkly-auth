@@ -37,11 +37,10 @@
 
           <h2>Configuration Model</h2>
           <p>
-            The service has three configuration layers: static userver component configuration, startup/runtime
-            variables, and userver dynamic config. Static configuration defines which components,
-            task processors, listeners, handlers, and config-service clients exist. Runtime variables provide environment-specific values
-            such as ports, database URLs, JWT keys, SMTP credentials, and config-service endpoints. Dynamic config controls runtime policy
-            such as auth limits and outbox retry behavior.
+            Static YAML defines the userver components, listeners, and task processors.
+            Runtime YAML supplies deployment settings such as ports, SMTP host, and file paths.
+            The service reads credentials from a userver secdist JSON file and JWT keys from PEM files
+            at startup. Dynamic config controls rate limits and outbox retry behavior while the service runs.
           </p>
           <div class="table-wrap">
             <table>
@@ -66,17 +65,17 @@
                 <tr>
                   <td><code>configs/config_vars.yaml</code></td>
                   <td>Runtime values loaded by the static config.</td>
-                  <td>Ignored locally; generate or mount it from a secret store in production.</td>
+                  <td>Mount the environment's YAML read-only. Keep credential values out of this file.</td>
                 </tr>
                 <tr>
                   <td><code>configs/config_vars.docker.example.yaml</code></td>
-                  <td>Tracked example that documents the runtime config shape.</td>
-                  <td>Keep demo-safe; copy it as a starting point, never as a production secret source.</td>
+                  <td>Copy to <code>configs/config_vars.docker.yaml</code> for Compose development.</td>
+                  <td>Use <code>configs/config_vars.prod.example.yaml</code> for production settings.</td>
                 </tr>
                 <tr>
-                  <td><code>configs/config_vars.docker.yaml</code></td>
-                  <td>Ignored local Docker/devcontainer runtime values.</td>
-                  <td>Create it from the tracked example; local real credentials may live here because it is not committed.</td>
+                  <td><code>configs/secdist.example.json</code></td>
+                  <td>Copy to the ignored <code>configs/secrets/secdist.json</code> for local development.</td>
+                  <td>Render a separate file for each environment and mount it read-only.</td>
                 </tr>
                 <tr>
                   <td><code>.env</code></td>
@@ -87,23 +86,104 @@
             </table>
           </div>
 
-          <h2>Secret Delivery Model</h2>
+          <h2 id="secdist">Secrets at Startup</h2>
           <p>
-            Production should treat the Docker image as immutable and secret-free. The compose defaults point at ignored local prod-style paths for manual smoke runs, while the deploy layer reads a secret source
-            such as a platform secret store, Vault, Yandex Lockbox, Kubernetes Secret, or Docker secret, renders
-            <code>config_vars.yaml</code>, and mounts it read-only into the container. JWT key files are mounted through
-            a separate secrets directory referenced by <code>AUTH_JWT_PRIVATE_KEY_PATH</code> and
-            <code>AUTH_JWT_PUBLIC_KEY_PATH</code>.
+            Both development and production require <code>AUTH_SECDIST_PATH</code> in the runtime YAML.
+            Set it to the path visible to the service. The file must exist and be readable before startup.
+            The following example shows the JSON structure. Replace every placeholder before deployment.
           </p>
-          <pre><code>SMIRKLY_CONFIG_VARS_PATH=/etc/smirkly-auth/config_vars.yaml \
-SMIRKLY_SECRETS_PATH=/run/secrets/smirkly-auth \
-docker compose --profile prod up --build -d smirkly-auth</code></pre>
+          <pre><code>{
+  "auth": {
+    "refresh_token_pepper": "&lt;refresh-token-pepper&gt;",
+    "verification_code_pepper": "&lt;verification-code-pepper&gt;",
+    "smtp_password": "&lt;smtp-app-password&gt;"
+  },
+  "postgresql_settings": {
+    "databases": {
+      "smirkly_auth": [
+        {
+          "shard_number": 0,
+          "hosts": ["&lt;postgresql-dsn&gt;"]
+        }
+      ]
+    }
+  }
+}</code></pre>
           <p>
-            SMTP passwords, database passwords, migration database URLs, refresh token pepper, and JWT private keys must not be committed, baked into the image,
-            or stored in tracked demo configs. Changing these values requires regenerating the mounted config or secret
-            and restarting the service instances.
+            All three <code>auth</code> fields must be nonempty strings. A missing value, a blank string,
+            or a template that renders <code>&lt;no value&gt;</code> prevents startup.
+            Use a complete PostgreSQL connection string for the first entry in <code>hosts</code>.
+            Keep the userver database alias <code>smirkly_auth</code> and shard number <code>0</code>.
+            Supply <code>MIGRATE_DATABASE_URL</code> separately to the migration job for the same database.
+            Keep both JWT keys in separate PEM files.
           </p>
 
+          <h3>Standalone Compose</h3>
+          <p>
+            The production profile mounts the host file <code>SMIRKLY_CONFIG_VARS_PATH</code> at
+            <code>/app/configs/config_vars.yaml</code> and the host directory <code>SMIRKLY_SECRETS_PATH</code>
+            at <code>/app/configs/secrets</code>. Both mounts are read-only.
+            Use the following paths in the production YAML when the files have the example names.
+          </p>
+          <pre><code>AUTH_SECDIST_PATH: /app/configs/secrets/secdist.json
+AUTH_JWT_PRIVATE_KEY_PATH: /app/configs/secrets/auth_jwt_private.pem
+AUTH_JWT_PUBLIC_KEY_PATH: /app/configs/secrets/auth_jwt_public.pem</code></pre>
+
+          <h3 id="openbao">OpenBao Agent</h3>
+          <p>
+            OpenBao Agent renders <code>secdist.json</code> and <code>jwt_private_key.pem</code> before
+            the service starts. Mount its output directory read-only in the service container at
+            <code>/run/secrets/smirkly-auth</code>. Only the agent needs OpenBao credentials.
+            Set the following two paths in the runtime YAML and set <code>AUTH_JWT_PUBLIC_KEY_PATH</code>
+            to the matching public PEM supplied separately.
+          </p>
+          <pre><code>AUTH_SECDIST_PATH: /run/secrets/smirkly-auth/secdist.json
+AUTH_JWT_PRIVATE_KEY_PATH: /run/secrets/smirkly-auth/jwt_private_key.pem</code></pre>
+          <p>
+            Give the production service user (UID <code>10001</code>) read access to all three files
+            and traversal access to their directories. The service does not reload secrets automatically.
+            Coordinate a restart of all instances after the new files are ready.
+          </p>
+
+          <h3 id="secdist-migration">Migrating Existing Installations</h3>
+          <p>
+            Copy the existing values from runtime YAML into the corresponding fields in the JSON file.
+            Preserve both peppers exactly. Changing the refresh pepper invalidates existing refresh tokens
+            and pending password reset tokens. Changing the verification pepper invalidates active email codes.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Old YAML setting</th>
+                  <th>Field in secdist.json</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>AUTH_REFRESH_TOKEN_PEPPER</code></td>
+                  <td><code>auth.refresh_token_pepper</code></td>
+                </tr>
+                <tr>
+                  <td><code>AUTH_VERIFICATION_CODE_PEPPER</code></td>
+                  <td><code>auth.verification_code_pepper</code></td>
+                </tr>
+                <tr>
+                  <td><code>AUTH_SMTP_APP_PASSWORD</code></td>
+                  <td><code>auth.smtp_password</code></td>
+                </tr>
+                <tr>
+                  <td><code>postgres-dbconnection</code></td>
+                  <td><code>postgresql_settings.databases.smirkly_auth[0].hosts[0]</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ol>
+            <li>Set <code>AUTH_SECDIST_PATH</code> and remove the four old settings from the new runtime YAML.</li>
+            <li>Keep the original signing key pair and <code>AUTH_JWT_KEY_ID</code>. Check the two PEM paths from inside the service container.</li>
+            <li>Deploy the new binary with the matching files. Restart all instances and check readiness, refresh of an existing test session, and email delivery.</li>
+          </ol>
 
           <h2>Dynamic Config</h2>
           <p>
@@ -138,7 +218,7 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
           <p>
             Do not put secrets, DSNs, JWT private keys, SMTP credentials, listener ports, config-service endpoints, or task processor thread
             counts into the auth/outbox dynamic config keys. Those values shape the process or contain secret material and require deploy-time
-            configuration plus rolling restart. In production, <code>dynamic-config-updates-enabled</code> should be true,
+            configuration and a coordinated restart. In production, <code>dynamic-config-updates-enabled</code> should be true,
             <code>dynamic-config-cache-path</code> should be writable and persistent, and config updates should be monitored through userver metrics.
           </p>
           <p>
@@ -208,9 +288,9 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
                   <td>Private monitor listener port for <code>/health/live</code>, <code>/health/ready</code>, and <code>/service/*</code>. Restrict at network level.</td>
                 </tr>
                 <tr>
-                  <td><code>postgres-dbconnection</code></td>
+                  <td><code>AUTH_SECDIST_PATH</code></td>
                   <td>Yes</td>
-                  <td>Postgres DSN used by the service. Keep aligned with migration DSN for the same environment.</td>
+                  <td>Path to the <a href="#secdist">userver secdist file</a> in the service filesystem.</td>
                 </tr>
                 <tr>
                   <td><code>AUTH_JWT_AUDIENCE</code></td>
@@ -232,24 +312,14 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
                   <td>Yes</td>
                   <td>Path to the RSA public key served through JWKS.</td>
                 </tr>
-                <tr>
-                  <td><code>AUTH_REFRESH_TOKEN_PEPPER</code></td>
-                  <td>Yes</td>
-                  <td>Secret pepper for HMAC-SHA256 refresh token hashes. Rotate only through a planned session invalidation or migration.</td>
-                </tr>
-                <tr>
-                  <td><code>AUTH_VERIFICATION_CODE_PEPPER</code></td>
-                  <td>Yes</td>
-                  <td>Dedicated HMAC-SHA256 pepper for email verification codes. Rotating it invalidates active verification codes.</td>
-                </tr>
               </tbody>
             </table>
           </div>
 
           <h2>SMTP Variables</h2>
           <p>
-            Email verification depends on the outbox worker and the SMTP variables below. Values are provider-specific,
-            so production should use the provider documentation and a secret store, not copied local credentials.
+            Set the following SMTP options in runtime YAML. The outbox worker reads the relay password
+            from <code>auth.smtp_password</code> in the secdist file.
           </p>
           <div class="table-wrap">
             <table>
@@ -282,11 +352,6 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
                   <td>Use provider-issued credentials with the narrowest available scope.</td>
                 </tr>
                 <tr>
-                  <td><code>AUTH_SMTP_APP_PASSWORD</code></td>
-                  <td><code>&lt;secret&gt;</code></td>
-                  <td>Never commit it. Rotate immediately after exposure in chat, logs, screenshots, or git.</td>
-                </tr>
-                <tr>
                   <td><code>AUTH_SMTP_FROM_EMAIL</code></td>
                   <td><code>no-reply@example.com</code></td>
                   <td>Must be authorized by provider policy and aligned with SPF, DKIM, and DMARC.</td>
@@ -303,7 +368,6 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
 AUTH_SMTP_PORT: 465
 AUTH_SMTP_TLS_MODE: tls
 AUTH_SMTP_USERNAME: your-account@gmail.com
-AUTH_SMTP_APP_PASSWORD: "&lt;gmail-app-password&gt;"
 AUTH_SMTP_FROM_EMAIL: your-account@gmail.com
 AUTH_SMTP_FROM_NAME: "Smirkly"</code></pre>
 
@@ -317,7 +381,7 @@ AUTH_SMTP_FROM_NAME: "Smirkly"</code></pre>
           <h2>Change Rules</h2>
           <ul>
             <li>Changing source code requires a rebuild and service restart.</li>
-            <li>Changing <code>config_vars.yaml</code> requires a service restart, not a rebuild.</li>
+            <li>Coordinate a service restart after changing runtime YAML, secdist JSON, or PEM files.</li>
             <li>Changing migrations requires running the migration job before the new service version starts.</li>
             <li>Changing JWT keys requires a planned rotation window and downstream JWKS cache awareness.</li>
           </ul>

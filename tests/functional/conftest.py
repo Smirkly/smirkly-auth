@@ -1,3 +1,8 @@
+import json
+from pathlib import Path
+import secrets
+from tempfile import NamedTemporaryFile
+
 import pytest
 from testsuite.databases.pgsql import discover
 
@@ -12,6 +17,38 @@ USERVER_CONFIG_HOOKS = [
     "disable_email_outbox_worker",
     "auth_dynamic_config_defaults",
 ]
+
+
+@pytest.fixture(scope="session")
+def service_secdist_path(service_tmpdir, pgsql_local):
+    document = {
+        "auth": {
+            "refresh_token_pepper": secrets.token_urlsafe(32),
+            "verification_code_pepper": secrets.token_urlsafe(32),
+            "smtp_password": secrets.token_urlsafe(32),
+        },
+        "postgresql_settings": {
+            "databases": {
+                "smirkly_auth": [
+                    {"shard_number": 0, "hosts": [pgsql_local["auth"].get_uri()]},
+                ],
+            },
+        },
+    }
+    with NamedTemporaryFile(mode="w", dir=service_tmpdir, suffix=".json") as config:
+        json.dump(document, config)
+        config.flush()
+        yield Path(config.name)
+
+
+@pytest.fixture(scope="session")
+def userver_config_secdist(service_secdist_path):
+    # Exercise the same config variable as production. The default testsuite
+    # hook replaces the component's config field before variable resolution.
+    def patch_config(_config_yaml, config_vars):
+        config_vars["AUTH_SECDIST_PATH"] = str(service_secdist_path)
+
+    return patch_config
 
 
 @pytest.fixture(scope="session")

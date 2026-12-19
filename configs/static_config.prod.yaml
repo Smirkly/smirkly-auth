@@ -35,8 +35,17 @@ components_manager:
 
     components:
 
+        default-secdist-provider:
+            config: $AUTH_SECDIST_PATH
+            format: json
+            missing-ok: false
+            blocking-task-processor: fs-task-processor
+
+        secdist:
+            update-period: 0s
+
         postgres-auth:
-            dbconnection: $postgres-dbconnection
+            dbalias: smirkly_auth
             blocking_task_processor: fs-task-processor
             sync-start: true
 
@@ -50,8 +59,6 @@ components_manager:
 
         auth-security:
             password_reset_token_bytes: 32
-            refresh-token-pepper: $AUTH_REFRESH_TOKEN_PEPPER
-            verification-code-pepper: $AUTH_VERIFICATION_CODE_PEPPER
             password-hashing:
                 task-processor: password-hashing-task-processor
                 argon2id:
@@ -83,7 +90,6 @@ components_manager:
                 port: $AUTH_SMTP_PORT
                 tls_mode: $AUTH_SMTP_TLS_MODE
                 username: $AUTH_SMTP_USERNAME
-                app_password: $AUTH_SMTP_APP_PASSWORD
                 from_email: $AUTH_SMTP_FROM_EMAIL
                 from_name: $AUTH_SMTP_FROM_NAME
                 connect_timeout_ms: 20000

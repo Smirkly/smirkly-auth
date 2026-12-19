@@ -40,7 +40,6 @@ EmailOutboxWorkerConfig ParseEmailOutboxWorkerConfig(
   out.smtp.tls_mode =
       ParseTlsMode(smtp["tls_mode"].As<std::string>("starttls"));
   out.smtp.username = smtp["username"].As<std::string>();
-  out.smtp.app_password = smtp["app_password"].As<std::string>();
   out.smtp.connect_timeout_ms =
       std::chrono::milliseconds{smtp["connect_timeout_ms"].As<int>(20000)};
   out.smtp.timeout_ms =

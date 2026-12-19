@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include <common/strings/secret_string.hpp>
+
 namespace smirkly::auth::infrastructure::messaging::smtp {
 enum class TlsMode { kNone, kStartTls, kTls };
 
@@ -14,7 +16,6 @@ struct SmtpConfig {
   std::uint16_t port{587};
   TlsMode tls_mode{TlsMode::kStartTls};
   std::string username;
-  std::string app_password;
   std::chrono::milliseconds connect_timeout_ms{20000};
   std::chrono::milliseconds timeout_ms{30000};
 };
@@ -43,7 +44,8 @@ struct Rfc822Message {
 
 class CurlSmtpClient final {
  public:
-  explicit CurlSmtpClient(SmtpConfig config);
+  CurlSmtpClient(SmtpConfig config,
+                 const common::strings::SecretString& password);
 
   ~CurlSmtpClient();
 

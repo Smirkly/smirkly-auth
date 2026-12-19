@@ -35,6 +35,7 @@ dynamic_config.json
 configs/dynamic_config/*.local.json
 configs/dynamic_config/*.prod.json
 configs/secrets/
+**/secdist.json
 
 logs/
 *.log
