@@ -5,10 +5,7 @@
 
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/auth/refresh_cookie.hpp>
-#include <auth/api/v0/utils/auth_error_mapper.hpp>
-#include <auth/api/v0/utils/json_error.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/usecases/authentication_service.hpp>
 #include <auth/services/usecases/session_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -27,24 +24,13 @@ LogoutHandler::Value LogoutHandler::HandleRequestJsonThrow(
     const HttpRequest& request, const Value&, RequestContext&) const {
   auth::ClearRefreshCookie(request);
 
-  const auto access_token = auth::ExtractBearerToken(request);
-  if (!access_token) {
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kUnauthorized);
-    return utils::ErrorResponse("auth.missing_access_token",
-                                "missing access token");
-  }
+  return auth::WithAccessContext(
+      request, authentication_service_, [&](const auto& context) -> Value {
+        session_service_.RevokeCurrentSession(context);
 
-  try {
-    const auto context =
-        authentication_service_.AuthenticateAccessToken(*access_token);
-    session_service_.RevokeCurrentSession(context);
-
-    request.GetHttpResponse().SetStatus(
-        userver::server::http::HttpStatus::kNoContent);
-    return {};
-  } catch (const services::errors::AuthError& e) {
-    return utils::AuthErrorResponse(request, e);
-  }
+        request.GetHttpResponse().SetStatus(
+            userver::server::http::HttpStatus::kNoContent);
+        return {};
+      });
 }
 }  // namespace smirkly::auth::api::v0::handlers

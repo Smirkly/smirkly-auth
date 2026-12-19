@@ -1,7 +1,5 @@
 #include <auth/api/v0/handlers/resend_email_verification_handler.hpp>
 
-#include <string>
-
 #include <userver/components/component_context.hpp>
 #include <userver/server/http/http_status.hpp>
 
@@ -36,7 +34,7 @@ ResendEmailVerificationHandler::HandleRequestJsonThrow(
         "email is required");
   }
 
-  if (email->size() > 320 || email->find('@') == std::string::npos) {
+  if (!utils::IsValidEmailShape(*email)) {
     return utils::BadRequestResponse(
         request, "auth.resend_email_verification.validation_failed",
         "invalid email format");

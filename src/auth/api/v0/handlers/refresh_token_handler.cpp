@@ -1,6 +1,7 @@
 #include <auth/api/v0/handlers/refresh_token_handler.hpp>
 
 #include <userver/components/component_context.hpp>
+#include <userver/formats/json/value_builder.hpp>
 #include <userver/server/http/http_status.hpp>
 
 #include <auth/api/v0/auth/refresh_cookie.hpp>

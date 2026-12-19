@@ -11,7 +11,7 @@ namespace smirkly::auth::api::v0::utils {
 
 [[nodiscard]] inline std::optional<std::string> GetString(
     const userver::formats::json::Value& body, std::string_view member) {
-  if (!body.HasMember(member)) {
+  if (!body.IsObject() || !body.HasMember(member)) {
     return std::nullopt;
   }
 
@@ -20,6 +20,11 @@ namespace smirkly::auth::api::v0::utils {
   } catch (const userver::formats::json::Exception&) {
     return std::nullopt;
   }
+}
+
+[[nodiscard]] inline bool IsValidEmailShape(std::string_view email) {
+  return !email.empty() && email.size() <= 320 &&
+         email.find('@') != std::string_view::npos;
 }
 
 }  // namespace smirkly::auth::api::v0::utils

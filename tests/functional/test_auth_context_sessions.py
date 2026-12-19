@@ -57,6 +57,31 @@ async def _create_signed_in_user(service_client, pgsql):
     }
 
 
+async def test_protected_routes_reject_missing_and_invalid_tokens(service_client):
+    change_password = {"current_password": "current", "new_password": "new"}
+    routes = [
+        (service_client.get, "/auth/v0/me", {}, False),
+        (service_client.get, "/auth/v0/sessions", {}, False),
+        (service_client.delete, f"/auth/v0/sessions/{uuid.uuid4()}", {}, False),
+        (service_client.delete, "/auth/v0/sessions", {}, True),
+        (service_client.post, "/auth/v0/logout", {}, True),
+        (service_client.post, "/auth/v0/change-password", {"json": change_password}, False),
+    ]
+    for send, path, kwargs, clear_cookie in routes:
+        for headers, code in [
+            ({}, "auth.missing_access_token"),
+            ({"Authorization": "Basic abc"}, "auth.missing_access_token"),
+            ({"Authorization": "Bearer invalid"}, "auth.invalid_access_token"),
+        ]:
+            response = await send(path, headers=headers, **kwargs)
+            assert response.status == 401
+            assert response.json()["code"] == code
+            if clear_cookie:
+                _assert_refresh_cookie(response, cleared=True)
+            else:
+                assert "Set-Cookie" not in response.headers
+
+
 async def test_me_returns_current_user(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
 
@@ -237,6 +262,29 @@ async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
         headers={"Authorization": f"Bearer {second_access_token}"},
     )
     assert second_me_response.status == 401
+
+
+async def test_change_password_checks_body_before_authenticating_a_present_token(
+    service_client,
+):
+    path = "/auth/v0/change-password"
+    missing = await service_client.post(path, json={})
+    assert missing.status == 401
+    assert missing.json()["code"] == "auth.missing_access_token"
+
+    for payload in [
+        ["wrong shape"],
+        {"current_password": 42, "new_password": "new"},
+        {"current_password": "current", "new_password": False},
+    ]:
+        response = await service_client.post(
+            path,
+            headers={"Authorization": "Bearer invalid"},
+            json=payload,
+        )
+        assert response.status == 400
+        assert response.json()["code"] == "auth.change_password.validation_failed"
+        assert "Set-Cookie" not in response.headers
 
 
 async def test_change_password_revokes_sessions_and_accepts_new_password(service_client, pgsql):

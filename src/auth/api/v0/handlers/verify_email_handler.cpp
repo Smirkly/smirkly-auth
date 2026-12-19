@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <string>
-#include <string_view>
 
 #include <userver/components/component_context.hpp>
 #include <userver/server/http/http_status.hpp>
@@ -41,7 +39,7 @@ VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
                                      "email and code are required");
   }
 
-  if (email->size() > 320 || email->find('@') == std::string::npos) {
+  if (!utils::IsValidEmailShape(*email)) {
     return utils::BadRequestResponse(
         request, "auth.verify_email.validation_failed", "invalid email format");
   }
