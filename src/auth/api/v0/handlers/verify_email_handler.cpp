@@ -11,7 +11,7 @@
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 #include <auth/application/errors/verify_email_errors.hpp>
 #include <auth/application/policies/verification_code_policy.hpp>
 #include <auth/application/services/identity_service.hpp>

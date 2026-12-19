@@ -4,7 +4,7 @@
 #include <userver/server/http/http_request.hpp>
 #include <userver/server/http/http_response.hpp>
 
-namespace smirkly::auth::infra::http {
+namespace smirkly::auth::infrastructure::http {
 class RequestMetaExtractor;
 }
 
@@ -26,6 +26,6 @@ class VerifyEmailHandler final
 
  private:
   application::services::IdentityService& identity_service_;
-  smirkly::auth::infra::http::RequestMetaExtractor& request_meta_extractor_;
+  smirkly::auth::infrastructure::http::RequestMetaExtractor& request_meta_extractor_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

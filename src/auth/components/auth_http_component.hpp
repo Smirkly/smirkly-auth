@@ -5,7 +5,7 @@
 
 #include <userver/components/loggable_component_base.hpp>
 
-namespace smirkly::auth::infra::http {
+namespace smirkly::auth::infrastructure::http {
     class RequestMetaExtractor;
 }
 
@@ -21,9 +21,9 @@ namespace smirkly::auth::components {
 
         static userver::yaml_config::Schema GetStaticConfigSchema();
 
-        infra::http::RequestMetaExtractor &GetRequestMetaExtractor() noexcept;
+        infrastructure::http::RequestMetaExtractor &GetRequestMetaExtractor() noexcept;
 
-        const infra::http::RequestMetaExtractor &GetRequestMetaExtractor() const noexcept;
+        const infrastructure::http::RequestMetaExtractor &GetRequestMetaExtractor() const noexcept;
 
     private:
         struct Impl;

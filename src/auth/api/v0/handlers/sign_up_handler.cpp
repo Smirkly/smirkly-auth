@@ -9,7 +9,7 @@
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 #include <auth/application/services/identity_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {

@@ -12,24 +12,24 @@
 #include <auth/components/auth_infra_component.hpp>
 #include <auth/config/email_outbox_worker_config.hpp>
 #include <auth/config/runtime_config_providers.hpp>
-#include <auth/infra/messaging/smtp/smtp_email_sender.hpp>
-#include <auth/infra/observability/userver_email_outbox_metrics.hpp>
-#include <auth/infra/providers/email/log_email_verification_sender.hpp>
-#include <auth/infra/providers/email/smtp_email_verification_sender.hpp>
-#include <auth/infra/workers/email_outbox_processor.hpp>
+#include <auth/infrastructure/messaging/smtp/smtp_email_sender.hpp>
+#include <auth/infrastructure/observability/userver_email_outbox_metrics.hpp>
+#include <auth/infrastructure/providers/email/log_email_verification_sender.hpp>
+#include <auth/infrastructure/providers/email/smtp_email_verification_sender.hpp>
+#include <auth/infrastructure/workers/email_outbox_processor.hpp>
 
 namespace smirkly::auth::components {
 struct EmailOutboxWorkerComponent::Impl {
   AuthInfraComponent& infra;
   config::EmailOutboxWorkerConfig worker_config;
   config::DynamicConfigEmailOutboxRuntimeConfigProvider runtime_config_provider;
-  infra::observability::UserverEmailOutboxMetrics metrics;
+  infrastructure::observability::UserverEmailOutboxMetrics metrics;
 
-  std::unique_ptr<infra::providers::email::SmtpEmailVerificationSender>
+  std::unique_ptr<infrastructure::providers::email::SmtpEmailVerificationSender>
       smtp_verification_sender;
-  std::unique_ptr<infra::providers::email::LogEmailVerificationSender>
+  std::unique_ptr<infrastructure::providers::email::LogEmailVerificationSender>
       verification_sender;
-  std::unique_ptr<infra::workers::EmailOutboxProcessor> processor;
+  std::unique_ptr<infrastructure::workers::EmailOutboxProcessor> processor;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx)
@@ -48,16 +48,16 @@ struct EmailOutboxWorkerComponent::Impl {
     auto& tp = ctx.GetTaskProcessor(worker_config.task_processor_name);
 
     smtp_verification_sender =
-        std::make_unique<infra::providers::email::SmtpEmailVerificationSender>(
-            std::make_unique<infra::messaging::SmtpEmailSender>(
+        std::make_unique<infrastructure::providers::email::SmtpEmailVerificationSender>(
+            std::make_unique<infrastructure::messaging::SmtpEmailSender>(
                 worker_config.smtp, worker_config.from_email,
                 worker_config.from_name));
 
     verification_sender =
-        std::make_unique<infra::providers::email::LogEmailVerificationSender>(
+        std::make_unique<infrastructure::providers::email::LogEmailVerificationSender>(
             *smtp_verification_sender);
 
-    processor = std::make_unique<infra::workers::EmailOutboxProcessor>(
+    processor = std::make_unique<infrastructure::workers::EmailOutboxProcessor>(
         infra.GetTransactionManager(), infra.GetEmailOutboxRepository(),
         *verification_sender, tp, worker_config.worker, runtime_config_provider,
         metrics);

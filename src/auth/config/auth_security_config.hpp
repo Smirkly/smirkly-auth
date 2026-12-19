@@ -6,8 +6,8 @@
 
 #include <userver/components/component_config.hpp>
 
-#include <auth/infra/security/jwt/jwt_cpp_token_provider.hpp>
-#include <auth/infra/security/password/argon2id_password_hasher.hpp>
+#include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
+#include <auth/infrastructure/security/password/argon2id_password_hasher.hpp>
 
 namespace smirkly::auth::config {
 
@@ -23,7 +23,7 @@ struct JwtSettings {
 
 struct PasswordHashingSettings {
   std::string task_processor_name{"password-hashing-task-processor"};
-  infra::security::Argon2idParams argon2id;
+  infrastructure::security::Argon2idParams argon2id;
 };
 
 struct AuthSecuritySettings {
@@ -37,6 +37,6 @@ struct AuthSecuritySettings {
 AuthSecuritySettings ParseAuthSecuritySettings(
     const userver::components::ComponentConfig& cfg);
 
-infra::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings);
+infrastructure::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings);
 
 }  // namespace smirkly::auth::config

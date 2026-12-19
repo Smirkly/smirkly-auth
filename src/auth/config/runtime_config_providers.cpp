@@ -30,7 +30,7 @@ DynamicConfigEmailOutboxRuntimeConfigProvider::
         userver::dynamic_config::Source source)
     : source_(std::move(source)) {}
 
-infra::workers::EmailOutboxRuntimeConfig
+infrastructure::workers::EmailOutboxRuntimeConfig
 DynamicConfigEmailOutboxRuntimeConfigProvider::Get() const {
   const auto snapshot = source_.GetSnapshot();
   return snapshot[kEmailOutboxRuntimeConfig];

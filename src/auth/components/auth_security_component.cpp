@@ -7,27 +7,27 @@
 #include <userver/yaml_config/merge_schemas.hpp>
 
 #include <auth/config/auth_security_config.hpp>
-#include <auth/infra/ids/uuid_generator.hpp>
-#include <auth/infra/security/jwt/jwt_cpp_token_provider.hpp>
-#include <auth/infra/security/password/argon2id_password_hasher.hpp>
-#include <auth/infra/security/password/task_processor_password_hasher.hpp>
-#include <auth/infra/security/token/hmac_sha256_token_hasher.hpp>
-#include <auth/infra/security/token/random_token_generator.hpp>
-#include <auth/infra/security/verification/hmac_sha256_verification_code_hasher.hpp>
-#include <auth/infra/security/verification/random_verification_code_generator.hpp>
+#include <auth/infrastructure/ids/uuid_generator.hpp>
+#include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
+#include <auth/infrastructure/security/password/argon2id_password_hasher.hpp>
+#include <auth/infrastructure/security/password/task_processor_password_hasher.hpp>
+#include <auth/infrastructure/security/token/hmac_sha256_token_hasher.hpp>
+#include <auth/infrastructure/security/token/random_token_generator.hpp>
+#include <auth/infrastructure/security/verification/hmac_sha256_verification_code_hasher.hpp>
+#include <auth/infrastructure/security/verification/random_verification_code_generator.hpp>
 #include <auth/application/policies/verification_code_policy.hpp>
 
 namespace smirkly::auth::components {
 
 struct AuthSecurityComponent::Impl {
   config::AuthSecuritySettings settings;
-  infra::security::jwt::JwtCppTokenProvider token_provider;
-  infra::security::TaskProcessorPasswordHasher password_hasher;
-  infra::security::HmacSha256TokenHasher refresh_token_hasher;
-  infra::security::HmacSha256VerificationCodeHasher verification_code_hasher;
-  infra::security::RandomVerificationCodeGenerator code_generator;
-  infra::security::RandomTokenGenerator password_reset_token_generator;
-  infra::ids::UuidGenerator uuid_generator;
+  infrastructure::security::jwt::JwtCppTokenProvider token_provider;
+  infrastructure::security::TaskProcessorPasswordHasher password_hasher;
+  infrastructure::security::HmacSha256TokenHasher refresh_token_hasher;
+  infrastructure::security::HmacSha256VerificationCodeHasher verification_code_hasher;
+  infrastructure::security::RandomVerificationCodeGenerator code_generator;
+  infrastructure::security::RandomTokenGenerator password_reset_token_generator;
+  infrastructure::ids::UuidGenerator uuid_generator;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx)
@@ -35,7 +35,7 @@ struct AuthSecurityComponent::Impl {
         token_provider(config::LoadJwtConfig(settings.jwt)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
-            std::make_unique<infra::security::Argon2idPasswordHasher>(
+            std::make_unique<infrastructure::security::Argon2idPasswordHasher>(
                 settings.password_hashing.argon2id)),
         refresh_token_hasher(settings.refresh_token_pepper),
         verification_code_hasher(settings.verification_code_pepper),

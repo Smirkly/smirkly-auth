@@ -7,15 +7,15 @@
 #include <userver/storages/postgres/component.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
-#include <auth/infra/db/pg/repositories/postgres_device_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_email_outbox_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_email_verification_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_password_reset_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_session_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_sign_in_attempt_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_sign_up_attempt_repository.hpp>
-#include <auth/infra/db/pg/repositories/postgres_user_repository.hpp>
-#include <auth/infra/db/pg/transactions/postgres_transaction_manager.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_device_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_email_outbox_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_email_verification_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_password_reset_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_session_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_sign_in_attempt_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_sign_up_attempt_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_user_repository.hpp>
+#include <auth/infrastructure/postgres/transactions/postgres_transaction_manager.hpp>
 
 namespace smirkly::auth::components {
 namespace {
@@ -30,15 +30,15 @@ userver::storages::postgres::ClusterPtr GetPostgresCluster(
 }  // namespace
 
 struct AuthInfraComponent::Impl {
-  infra::db::pg::PostgresDeviceRepository device_repo;
-  infra::db::pg::PostgresSessionRepository session_repo;
-  infra::db::pg::PostgresEmailOutboxRepository email_outbox_repo;
-  infra::db::pg::PostgresEmailVerificationRepository email_verification_repo;
-  infra::db::pg::PostgresSignUpAttemptRepository sign_up_attempt_repo;
-  infra::db::pg::PostgresSignInAttemptRepository sign_in_attempt_repo;
-  infra::db::pg::PostgresPasswordResetRepository password_reset_repo;
-  infra::db::pg::PostgresUserRepository user_repo;
-  infra::db::pg::PgTransactionManager transaction_manager;
+  infrastructure::postgres::PostgresDeviceRepository device_repo;
+  infrastructure::postgres::PostgresSessionRepository session_repo;
+  infrastructure::postgres::PostgresEmailOutboxRepository email_outbox_repo;
+  infrastructure::postgres::PostgresEmailVerificationRepository email_verification_repo;
+  infrastructure::postgres::PostgresSignUpAttemptRepository sign_up_attempt_repo;
+  infrastructure::postgres::PostgresSignInAttemptRepository sign_in_attempt_repo;
+  infrastructure::postgres::PostgresPasswordResetRepository password_reset_repo;
+  infrastructure::postgres::PostgresUserRepository user_repo;
+  infrastructure::postgres::PgTransactionManager transaction_manager;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx)

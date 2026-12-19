@@ -9,10 +9,10 @@
 namespace smirkly::auth::config {
 namespace {
 
-infra::messaging::smtp::TlsMode ParseTlsMode(std::string_view value) {
-  if (value == "none") return infra::messaging::smtp::TlsMode::kNone;
-  if (value == "starttls") return infra::messaging::smtp::TlsMode::kStartTls;
-  if (value == "tls") return infra::messaging::smtp::TlsMode::kTls;
+infrastructure::messaging::smtp::TlsMode ParseTlsMode(std::string_view value) {
+  if (value == "none") return infrastructure::messaging::smtp::TlsMode::kNone;
+  if (value == "starttls") return infrastructure::messaging::smtp::TlsMode::kStartTls;
+  if (value == "tls") return infrastructure::messaging::smtp::TlsMode::kTls;
   throw std::runtime_error("invalid smtp.tls_mode: " + std::string{value});
 }
 

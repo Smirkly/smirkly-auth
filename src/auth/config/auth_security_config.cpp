@@ -54,12 +54,12 @@ AuthSecuritySettings ParseAuthSecuritySettings(
   AuthSecuritySettings settings;
   const auto& password_hashing = cfg["password-hashing"];
   const auto& argon2id = password_hashing["argon2id"];
-  const infra::security::Argon2idParams defaults;
+  const infrastructure::security::Argon2idParams defaults;
   settings.password_hashing = PasswordHashingSettings{
       .task_processor_name = password_hashing["task-processor"].As<std::string>(
           "password-hashing-task-processor"),
       .argon2id =
-          infra::security::Argon2idParams{
+          infrastructure::security::Argon2idParams{
               .time_cost =
                   ParseUint32(argon2id, "time-cost", defaults.time_cost),
               .memory_cost_kib = ParseUint32(argon2id, "memory-cost-kib",
@@ -103,8 +103,8 @@ AuthSecuritySettings ParseAuthSecuritySettings(
   return settings;
 }
 
-infra::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings) {
-  return infra::security::jwt::JwtConfig{
+infrastructure::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings) {
+  return infrastructure::security::jwt::JwtConfig{
       .private_key_pem = ReadTextFile(settings.private_key_path),
       .public_key_pem = ReadTextFile(settings.public_key_path),
       .key_id = settings.key_id,

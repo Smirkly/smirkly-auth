@@ -1,0 +1,28 @@
+#pragma once
+
+#include <string>
+
+#include <auth/infrastructure/messaging/smtp/curl_smtp_client.hpp>
+
+namespace smirkly::auth::infrastructure::messaging {
+class SmtpEmailSender final {
+ public:
+  SmtpEmailSender(smtp::SmtpConfig smtp_config, std::string from_email,
+                  std::string from_name = {});
+
+  smtp::SmtpSendResult SendPlaintext(const std::string& to_email,
+                                     const std::string& subject,
+                                     const std::string& body);
+
+  smtp::SmtpSendResult SendVerificationCode(const std::string& to_email,
+                                            const std::string& code);
+
+  smtp::SmtpSendResult SendPasswordResetToken(const std::string& to_email,
+                                              const std::string& token);
+
+ private:
+  smtp::CurlSmtpClient client_;
+  std::string from_email_;
+  std::string from_name_;
+};
+}  // namespace smirkly::auth::infrastructure::messaging

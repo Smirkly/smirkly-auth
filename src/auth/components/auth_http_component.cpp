@@ -5,11 +5,11 @@
 #include <userver/yaml_config/merge_schemas.hpp>
 
 #include <auth/config/auth_http_config.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::components {
 struct AuthHttpComponent::Impl final {
-  infra::http::RequestMetaExtractor request_meta_extractor;
+  infrastructure::http::RequestMetaExtractor request_meta_extractor;
 
   explicit Impl(const userver::components::ComponentConfig& cfg)
       : request_meta_extractor(config::ParseClientIpExtractorConfig(cfg)) {}
@@ -44,12 +44,12 @@ properties:
 )");
 }
 
-infra::http::RequestMetaExtractor&
+infrastructure::http::RequestMetaExtractor&
 AuthHttpComponent::GetRequestMetaExtractor() noexcept {
   return impl_->request_meta_extractor;
 }
 
-const infra::http::RequestMetaExtractor&
+const infrastructure::http::RequestMetaExtractor&
 AuthHttpComponent::GetRequestMetaExtractor() const noexcept {
   return impl_->request_meta_extractor;
 }

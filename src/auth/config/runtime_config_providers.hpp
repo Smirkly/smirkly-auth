@@ -4,7 +4,7 @@
 
 #include <userver/dynamic_config/source.hpp>
 
-#include <auth/infra/workers/email_outbox_runtime_config_provider.hpp>
+#include <auth/infrastructure/workers/email_outbox_runtime_config_provider.hpp>
 #include <auth/application/ports/config/auth_runtime_policy_provider.hpp>
 
 namespace smirkly::auth::config {
@@ -24,12 +24,12 @@ class DynamicConfigAuthRuntimePolicyProvider final
 };
 
 class DynamicConfigEmailOutboxRuntimeConfigProvider final
-    : public infra::workers::EmailOutboxRuntimeConfigProvider {
+    : public infrastructure::workers::EmailOutboxRuntimeConfigProvider {
  public:
   explicit DynamicConfigEmailOutboxRuntimeConfigProvider(
       userver::dynamic_config::Source source);
 
-  [[nodiscard]] infra::workers::EmailOutboxRuntimeConfig Get() const override;
+  [[nodiscard]] infrastructure::workers::EmailOutboxRuntimeConfig Get() const override;
 
  private:
   userver::dynamic_config::Source source_;

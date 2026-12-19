@@ -128,7 +128,7 @@ AuthRuntimePolicies Parse(const userver::formats::json::Value& value,
 
 }  // namespace application::policies
 
-namespace infra::workers {
+namespace infrastructure::workers {
 
 EmailOutboxRuntimeConfig Parse(
     const userver::formats::json::Value& value,
@@ -153,7 +153,7 @@ EmailOutboxRuntimeConfig Parse(
   return config;
 }
 
-}  // namespace infra::workers
+}  // namespace infrastructure::workers
 
 namespace config {
 

@@ -1,0 +1,1 @@
+#include <auth/infrastructure/postgres/types/user_pg.hpp>

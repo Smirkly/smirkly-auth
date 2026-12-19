@@ -8,7 +8,7 @@
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/infra/http/request_meta_extractor.hpp>
+#include <auth/infrastructure/http/request_meta_extractor.hpp>
 #include <auth/application/contracts/password_reset.hpp>
 #include <auth/application/services/password_service.hpp>
 
