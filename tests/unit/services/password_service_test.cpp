@@ -65,20 +65,14 @@ class MockUserRepository : public ports::UserRepository {
               (std::string_view, ports::ReadConsistency), (override));
   MOCK_METHOD(domain::User, Insert,
               (ports::DbTransaction&, const ports::NewUserData&), (override));
-  MOCK_METHOD(domain::User, Insert, (const ports::NewUserData&), (override));
   MOCK_METHOD(void, SetEmailVerified,
               (ports::DbTransaction&, std::string_view, bool), (override));
-  MOCK_METHOD(void, SetEmailVerified, (std::string_view, bool), (override));
   MOCK_METHOD(void, SetPhoneVerified,
               (ports::DbTransaction&, std::string_view, bool), (override));
-  MOCK_METHOD(void, SetPhoneVerified, (std::string_view, bool), (override));
   MOCK_METHOD(void, SoftDelete, (ports::DbTransaction&, std::string_view),
               (override));
-  MOCK_METHOD(void, SoftDelete, (std::string_view), (override));
   MOCK_METHOD(void, UpdatePasswordHash,
               (ports::DbTransaction&, std::string_view, std::string_view),
-              (override));
-  MOCK_METHOD(void, UpdatePasswordHash, (std::string_view, std::string_view),
               (override));
 };
 
@@ -114,7 +108,6 @@ class MockEmailOutboxRepository : public ports::EmailOutboxRepository {
  public:
   MOCK_METHOD(void, Insert, (ports::DbTransaction&, const ports::EnqueueEmail&),
               (override));
-  MOCK_METHOD(void, Insert, (const ports::EnqueueEmail&), (override));
   MOCK_METHOD((std::vector<ports::EmailOutboxEntry>), ClaimBatch,
               (ports::DbTransaction&, std::size_t,
                std::chrono::system_clock::time_point, std::chrono::seconds,

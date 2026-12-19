@@ -1,8 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,8 +34,6 @@ class EmailOutboxRepository {
   virtual ~EmailOutboxRepository() = default;
 
   virtual void Insert(DbTransaction& tx, const EnqueueEmail& msg) = 0;
-
-  virtual void Insert(const EnqueueEmail& msg) = 0;
 
   virtual std::vector<EmailOutboxEntry> ClaimBatch(
       DbTransaction& tx, std::size_t batch_size,

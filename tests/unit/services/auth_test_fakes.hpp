@@ -384,36 +384,6 @@ class FakeUserRepository final : public ports::UserRepository {
   }
   [[nodiscard]] domain::User Insert(ports::DbTransaction&,
                                     const ports::NewUserData& data) override {
-    return InsertUser(data);
-  }
-  [[nodiscard]] domain::User Insert(const ports::NewUserData& data) override {
-    return InsertUser(data);
-  }
-  void SetEmailVerified(ports::DbTransaction&, std::string_view,
-                        bool) override {}
-  void SetEmailVerified(std::string_view, bool) override {}
-  void SetPhoneVerified(ports::DbTransaction&, std::string_view,
-                        bool) override {}
-  void SetPhoneVerified(std::string_view, bool) override {}
-  void SoftDelete(ports::DbTransaction&, std::string_view) override {}
-  void SoftDelete(std::string_view) override {}
-  void UpdatePasswordHash(ports::DbTransaction&, std::string_view user_id,
-                          std::string_view new_password_hash) override {
-    users.at(std::string{user_id}).password = std::string{new_password_hash};
-  }
-  void UpdatePasswordHash(std::string_view user_id,
-                          std::string_view new_password_hash) override {
-    users.at(std::string{user_id}).password = std::string{new_password_hash};
-  }
-
-  std::map<std::string, domain::User> users;
-  std::map<std::string, domain::User> replica_users;
-  std::string next_insert_id{"inserted-user-id"};
-  ports::ReadConsistency last_find_consistency{
-      ports::ReadConsistency::kEventual};
-
- private:
-  domain::User InsertUser(const ports::NewUserData& data) {
     const auto now = std::chrono::system_clock::now();
     domain::User user{
         .id = next_insert_id,
@@ -430,7 +400,23 @@ class FakeUserRepository final : public ports::UserRepository {
     users[user.id] = user;
     return user;
   }
+  void SetEmailVerified(ports::DbTransaction&, std::string_view,
+                        bool) override {}
+  void SetPhoneVerified(ports::DbTransaction&, std::string_view,
+                        bool) override {}
+  void SoftDelete(ports::DbTransaction&, std::string_view) override {}
+  void UpdatePasswordHash(ports::DbTransaction&, std::string_view user_id,
+                          std::string_view new_password_hash) override {
+    users.at(std::string{user_id}).password = std::string{new_password_hash};
+  }
 
+  std::map<std::string, domain::User> users;
+  std::map<std::string, domain::User> replica_users;
+  std::string next_insert_id{"inserted-user-id"};
+  ports::ReadConsistency last_find_consistency{
+      ports::ReadConsistency::kEventual};
+
+ private:
   [[nodiscard]] const std::map<std::string, domain::User>& UsersFor(
       ports::ReadConsistency consistency) const {
     if (consistency == ports::ReadConsistency::kEventual &&
@@ -444,10 +430,6 @@ class FakeUserRepository final : public ports::UserRepository {
 class UnusedEmailOutboxRepository final : public ports::EmailOutboxRepository {
  public:
   void Insert(ports::DbTransaction&, const ports::EnqueueEmail& job) override {
-    ++insert_count;
-    last_job = job;
-  }
-  void Insert(const ports::EnqueueEmail& job) override {
     ++insert_count;
     last_job = job;
   }
