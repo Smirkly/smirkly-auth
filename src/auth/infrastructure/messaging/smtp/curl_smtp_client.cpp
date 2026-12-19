@@ -123,15 +123,18 @@ SmtpSendResult MapCurlError(CURLcode code, const char* errbuf) {
 }  // namespace
 
 struct CurlSmtpClient::Impl {
-  explicit Impl(SmtpConfig cfg) : cfg_(std::move(cfg)) {
+  Impl(SmtpConfig cfg, const common::strings::SecretString& password)
+      : cfg_(std::move(cfg)), password_(password) {
     EnsureCurlGlobalInit();
   }
 
   SmtpConfig cfg_;
+  common::strings::SecretString password_;
 };
 
-CurlSmtpClient::CurlSmtpClient(SmtpConfig config)
-    : impl_(std::make_unique<Impl>(std::move(config))) {}
+CurlSmtpClient::CurlSmtpClient(SmtpConfig config,
+                               const common::strings::SecretString& password)
+    : impl_(std::make_unique<Impl>(std::move(config), password)) {}
 
 CurlSmtpClient::~CurlSmtpClient() = default;
 
@@ -148,8 +151,8 @@ SmtpSendResult CurlSmtpClient::Send(const std::string& mail_from,
   if (impl_->cfg_.username.empty()) {
     return {false, false, SmtpErrorKind::kAuth, "SMTP username is empty"};
   }
-  if (impl_->cfg_.app_password.empty()) {
-    return {false, false, SmtpErrorKind::kAuth, "SMTP app_password is empty"};
+  if (impl_->password_.GetUnderlying().empty()) {
+    return {false, false, SmtpErrorKind::kAuth, "SMTP password is empty"};
   }
   if (rcpt_to.empty()) {
     return {false, false, SmtpErrorKind::kProtocol, "No recipients"};
@@ -175,7 +178,8 @@ SmtpSendResult CurlSmtpClient::Send(const std::string& mail_from,
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
 
   curl_easy_setopt(curl, CURLOPT_USERNAME, impl_->cfg_.username.c_str());
-  curl_easy_setopt(curl, CURLOPT_PASSWORD, impl_->cfg_.app_password.c_str());
+  curl_easy_setopt(curl, CURLOPT_PASSWORD,
+                   impl_->password_.GetUnderlying().c_str());
 
   const long use_ssl = (impl_->cfg_.tls_mode == TlsMode::kNone)
                            ? CURLUSESSL_NONE

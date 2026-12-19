@@ -19,6 +19,10 @@ compile_commands.json
 *.env.*
 configs/config_vars.yaml
 configs/secrets/
+**/secdist.json
+configs/config_vars.local.yaml
+configs/config_vars.docker.yaml
+configs/config_vars.prod.yaml
 
 logs/
 *.log

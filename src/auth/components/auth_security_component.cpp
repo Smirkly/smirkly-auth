@@ -4,9 +4,11 @@
 
 #include <userver/components/component_config.hpp>
 #include <userver/components/component_context.hpp>
+#include <userver/storages/secdist/component.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
 #include <auth/application/policies/verification_code_policy.hpp>
+#include <auth/config/auth_secrets.hpp>
 #include <auth/config/auth_security_config.hpp>
 #include <auth/infrastructure/ids/uuid_generator.hpp>
 #include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
@@ -31,15 +33,17 @@ struct AuthSecurityComponent::Impl {
   infrastructure::ids::UuidGenerator uuid_generator;
 
   Impl(const userver::components::ComponentConfig& cfg,
-       const userver::components::ComponentContext& ctx)
+       const userver::components::ComponentContext& ctx,
+       const config::AuthSecrets& secrets)
       : settings(config::ParseAuthSecuritySettings(cfg)),
         token_provider(config::LoadJwtConfig(settings.jwt)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
             std::make_unique<infrastructure::security::Argon2idPasswordHasher>(
                 settings.password_hashing.argon2id)),
-        refresh_token_hasher(settings.refresh_token_pepper),
-        verification_code_hasher(settings.verification_code_pepper),
+        refresh_token_hasher(secrets.RefreshTokenPepper().GetUnderlying()),
+        verification_code_hasher(
+            secrets.VerificationCodePepper().GetUnderlying()),
         code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
         uuid_generator() {}
@@ -49,7 +53,11 @@ AuthSecurityComponent::AuthSecurityComponent(
     const userver::components::ComponentConfig& cfg,
     const userver::components::ComponentContext& ctx)
     : userver::components::LoggableComponentBase(cfg, ctx),
-      impl_(std::make_unique<Impl>(cfg, ctx)) {}
+      impl_(std::make_unique<Impl>(
+          cfg, ctx,
+          ctx.FindComponent<userver::components::Secdist>()
+              .Get()
+              .Get<config::AuthSecrets>())) {}
 
 AuthSecurityComponent::~AuthSecurityComponent() = default;
 
@@ -103,12 +111,6 @@ properties:
             minimum: 4
             maximum: 1024
             default: 32
-  refresh-token-pepper:
-    type: string
-    description: Secret pepper used to HMAC refresh/reset tokens before storing them
-  verification-code-pepper:
-    type: string
-    description: Dedicated secret pepper used to HMAC email verification codes
   password_reset_token_bytes:
     type: integer
     description: Random byte length for generated password reset tokens

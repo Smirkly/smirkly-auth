@@ -35,10 +35,10 @@ bool HasPrefix(std::string_view value, std::string_view prefix) noexcept {
 
 HmacSha256TokenHasher::HmacSha256TokenHasher(std::string pepper)
     : pepper_(std::move(pepper)) {
-  if (pepper_.empty()) {
+  if (pepper_.GetUnderlying().empty()) {
     throw std::runtime_error("HMAC pepper must not be empty");
   }
-  if (pepper_.size() >
+  if (pepper_.GetUnderlying().size() >
       static_cast<std::size_t>(std::numeric_limits<int>::max())) {
     throw std::runtime_error("HMAC pepper is too large");
   }
@@ -48,8 +48,9 @@ std::string HmacSha256TokenHasher::Hash(std::string_view token) const {
   std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
   unsigned int digest_size = 0;
 
+  const auto& pepper = pepper_.GetUnderlying();
   const auto* result =
-      HMAC(EVP_sha256(), pepper_.data(), static_cast<int>(pepper_.size()),
+      HMAC(EVP_sha256(), pepper.data(), static_cast<int>(pepper.size()),
            reinterpret_cast<const unsigned char*>(token.data()), token.size(),
            digest.data(), &digest_size);
   if (result == nullptr) {

@@ -19,6 +19,8 @@
 #include <userver/server/handlers/tests_control.hpp>
 #endif
 #include <userver/storages/postgres/component.hpp>
+#include <userver/storages/secdist/component.hpp>
+#include <userver/storages/secdist/provider_component.hpp>
 #include <userver/testsuite/testsuite_support.hpp>
 #include <userver/utils/daemon_run.hpp>
 
@@ -68,6 +70,8 @@ int main(int argc, char* argv[]) {
           .Append<userver::server::handlers::TestsControl>()
 #endif
           .Append<userver::congestion_control::Component>()
+          .Append<userver::components::DefaultSecdistProvider>()
+          .Append<userver::components::Secdist>()
           .Append<smirkly::auth::components::AuthInfraComponent>()
           .Append<smirkly::auth::components::AuthHttpComponent>()
           .Append<smirkly::auth::components::AuthSecurityComponent>()

@@ -3,6 +3,7 @@
 #include <string>
 
 #include <auth/application/ports/security/token_hasher.hpp>
+#include <common/strings/secret_string.hpp>
 
 namespace smirkly::auth::infrastructure::security {
 class HmacSha256TokenHasher final
@@ -16,6 +17,6 @@ class HmacSha256TokenHasher final
                             std::string_view hash) const override;
 
  private:
-  std::string pepper_;
+  common::strings::SecretString pepper_;
 };
 }  // namespace smirkly::auth::infrastructure::security

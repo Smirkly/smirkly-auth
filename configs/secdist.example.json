@@ -1,0 +1,17 @@
+{
+  "auth": {
+    "refresh_token_pepper": "local-dev-refresh-token-pepper-change-me",
+    "verification_code_pepper": "local-dev-verification-code-pepper-change-me",
+    "smtp_password": "local-dev-password"
+  },
+  "postgresql_settings": {
+    "databases": {
+      "smirkly_auth": [
+        {
+          "shard_number": 0,
+          "hosts": ["postgresql://smirkly_auth:smirkly_auth@smirkly-postgres:5432/smirkly_auth"]
+        }
+      ]
+    }
+  }
+}

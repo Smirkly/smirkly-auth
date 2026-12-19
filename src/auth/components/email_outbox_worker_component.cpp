@@ -1,15 +1,18 @@
 #include <auth/components/email_outbox_worker_component.hpp>
 
 #include <memory>
+#include <utility>
 
 #include <userver/components/component_config.hpp>
 #include <userver/components/component_context.hpp>
 #include <userver/components/statistics_storage.hpp>
 #include <userver/dynamic_config/storage/component.hpp>
 #include <userver/logging/log.hpp>
+#include <userver/storages/secdist/component.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
 #include <auth/components/auth_infra_component.hpp>
+#include <auth/config/auth_secrets.hpp>
 #include <auth/config/email_outbox_worker_config.hpp>
 #include <auth/config/runtime_config_providers.hpp>
 #include <auth/infrastructure/messaging/smtp/smtp_email_sender.hpp>
@@ -21,7 +24,6 @@
 namespace smirkly::auth::components {
 struct EmailOutboxWorkerComponent::Impl {
   AuthInfraComponent& infra;
-  config::EmailOutboxWorkerConfig worker_config;
   config::DynamicConfigEmailOutboxRuntimeConfigProvider runtime_config_provider;
   infrastructure::observability::UserverEmailOutboxMetrics metrics;
 
@@ -34,24 +36,28 @@ struct EmailOutboxWorkerComponent::Impl {
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx)
       : infra(ctx.FindComponent<AuthInfraComponent>(AuthInfraComponent::kName)),
-        worker_config(config::ParseEmailOutboxWorkerConfig(cfg)),
         runtime_config_provider(
             ctx.FindComponent<userver::components::DynamicConfig>()
                 .GetSource()),
         metrics(ctx.FindComponent<userver::components::StatisticsStorage>()
                     .GetMetricsStorage()) {
+    auto worker_config = config::ParseEmailOutboxWorkerConfig(cfg);
     if (!worker_config.enabled) {
       LOG_INFO() << "EmailOutboxWorkerComponent disabled by config";
       return;
     }
 
     auto& tp = ctx.GetTaskProcessor(worker_config.task_processor_name);
+    const auto& secrets = ctx.FindComponent<userver::components::Secdist>()
+                              .Get()
+                              .Get<config::AuthSecrets>();
 
     smtp_verification_sender = std::make_unique<
         infrastructure::providers::email::SmtpEmailVerificationSender>(
         std::make_unique<infrastructure::messaging::SmtpEmailSender>(
-            worker_config.smtp, worker_config.from_email,
-            worker_config.from_name));
+            std::move(worker_config.smtp), secrets.SmtpPassword(),
+            std::move(worker_config.from_email),
+            std::move(worker_config.from_name)));
 
     verification_sender = std::make_unique<
         infrastructure::providers::email::LogEmailVerificationSender>(
@@ -135,9 +141,6 @@ properties:
       username:
         type: string
         description: SMTP username
-      app_password:
-        type: string
-        description: SMTP app password
       from_email:
         type: string
         description: RFC5322 From address

@@ -5,6 +5,9 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
+
+#include <auth/config/auth_secrets.hpp>
 
 namespace smirkly::auth::config {
 namespace {
@@ -17,7 +20,11 @@ std::string ReadTextFile(const std::string& path) {
 
   std::ostringstream buffer;
   buffer << input.rdbuf();
-  return buffer.str();
+  auto key = std::move(buffer).str();
+  if (!IsValidSecretValue(key)) {
+    throw std::runtime_error("invalid JWT key file: " + path);
+  }
+  return key;
 }
 
 std::size_t ParseSize(const userver::components::ComponentConfig& cfg,
@@ -78,15 +85,6 @@ AuthSecuritySettings ParseAuthSecuritySettings(
   }
   settings.password_reset_token_bytes =
       ParseSize(cfg, "password_reset_token_bytes", 32);
-  settings.refresh_token_pepper = cfg["refresh-token-pepper"].As<std::string>();
-  if (settings.refresh_token_pepper.empty()) {
-    throw std::runtime_error("refresh-token-pepper must not be empty");
-  }
-  settings.verification_code_pepper =
-      cfg["verification-code-pepper"].As<std::string>();
-  if (settings.verification_code_pepper.empty()) {
-    throw std::runtime_error("verification-code-pepper must not be empty");
-  }
   settings.jwt = JwtSettings{
       .private_key_path = jwt["private-key-path"].As<std::string>(),
       .public_key_path = jwt["public-key-path"].As<std::string>(),
