@@ -1,0 +1,82 @@
+name: smirkly-auth-openbao
+
+# Reuse the platform's pinned images, bootstrap and Agent templates. The IDE
+# starts the auth executable, so no standalone auth or chat container is needed.
+services:
+  openbao:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: openbao
+    ports: !reset []
+
+  openbao-volume-init:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: openbao-volume-init
+
+  openbao-bootstrap:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: openbao-bootstrap
+
+  openbao-agent-auth:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: openbao-agent-auth
+
+  smirkly-postgres:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: smirkly-postgres
+    ports: !reset []
+
+  smirkly-migrate-devcontainer:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: smirkly-auth-migrate
+    build: !reset null
+    image: ${SMIRKLY_MIGRATE_DEV_IMAGE:-migrate/migrate:v4.19.1}
+    volumes:
+      - ./migrations:/migrations:ro
+
+  mailpit:
+    extends:
+      file: ../smirkly-platform/compose.yaml
+      service: mailpit
+    ports: !override
+      - "127.0.0.1:${AUTH_IDE_MAILPIT_PORT:-18025}:8025"
+
+  smirkly-auth-workspace:
+    extends:
+      file: docker-compose.devcontainer.yml
+      service: smirkly-auth-workspace
+    # initialize.sh builds the native workspace image on the host.
+    build: !reset null
+    container_name: smirkly-auth-openbao-workspace
+    depends_on:
+      openbao-agent-auth:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    networks:
+      - backend
+    ports:
+      - "127.0.0.1:${SMIRKLY_AUTH_PORT:-8080}:8080"
+    volumes:
+      - ../smirkly-platform/.local/auth/config_vars.secdist.yaml:/workspace/configs/config_vars.yaml:ro
+      - ../smirkly-platform/.local/auth/secrets/auth_jwt_public.pem:/app/configs/secrets/auth_jwt_public.pem:ro
+      - openbao-auth-secrets:/run/secrets/smirkly-auth:ro
+      - type: tmpfs
+        target: /workspace/configs/secrets
+
+networks:
+  backend:
+  secrets:
+
+volumes:
+  postgres-data:
+  openbao-auth-approle:
+  openbao-auth-secrets:
+  auth-build-debug:
+  auth-build-release:
+  auth-ccache:

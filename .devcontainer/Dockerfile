@@ -42,6 +42,12 @@ RUN install -d -o developer -g developer \
         /.jbdevcontainer/runtime \
     && chmod 0700 /.jbdevcontainer/runtime
 
+# The OpenBao Agent renders files for the production auth group. Keep this
+# membership when the IDE starts a new process as developer.
+RUN groupadd --system --gid 10001 smirkly-auth \
+    && usermod --append --groups smirkly-auth developer \
+    && install -d -o developer -g developer /var/cache/smirkly-auth
+
 WORKDIR /workspace
 
 ENV HOME=/home/developer \
