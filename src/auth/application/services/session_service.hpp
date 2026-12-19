@@ -1,9 +1,9 @@
 #pragma once
 
-#include <auth/domain/types/identifiers.hpp>
 #include <auth/application/contracts/auth_context.hpp>
 #include <auth/application/ports/repositories/session_repository.hpp>
 #include <auth/application/ports/uow/transaction_manager.hpp>
+#include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::application::services {
 

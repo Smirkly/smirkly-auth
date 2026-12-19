@@ -37,6 +37,7 @@ struct AuthSecuritySettings {
 AuthSecuritySettings ParseAuthSecuritySettings(
     const userver::components::ComponentConfig& cfg);
 
-infrastructure::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings);
+infrastructure::security::jwt::JwtConfig LoadJwtConfig(
+    const JwtSettings& settings);
 
 }  // namespace smirkly::auth::config

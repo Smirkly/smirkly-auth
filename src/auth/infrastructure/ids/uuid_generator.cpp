@@ -4,10 +4,9 @@
 
 namespace smirkly::auth::infrastructure::ids {
 
-    std::string UuidGenerator::Generate() {
-        return USERVER_NAMESPACE::utils::ToString(
-            USERVER_NAMESPACE::utils::generators::GenerateBoostUuid()
-        );
-    }
-
+std::string UuidGenerator::Generate() {
+  return USERVER_NAMESPACE::utils::ToString(
+      USERVER_NAMESPACE::utils::generators::GenerateBoostUuid());
 }
+
+}  // namespace smirkly::auth::infrastructure::ids

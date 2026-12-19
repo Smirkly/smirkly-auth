@@ -1,7 +1,7 @@
 #pragma once
 
-#include <auth/domain/entities/user.hpp>
 #include <auth/application/ports/notifications/email_verification_sender.hpp>
+#include <auth/domain/entities/user.hpp>
 
 namespace smirkly::auth::infrastructure::providers::email {
 class LogEmailVerificationSender final

@@ -4,9 +4,9 @@
 #include <string>
 #include <string_view>
 
-#include <auth/domain/entities/user.hpp>
 #include <auth/application/ports/repositories/read_consistency.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
+#include <auth/domain/entities/user.hpp>
 
 namespace smirkly::auth::application::ports {
 struct NewUserData {

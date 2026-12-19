@@ -4,7 +4,7 @@
 #include <auth/infrastructure/postgres/types/device_pg.hpp>
 
 namespace smirkly::auth::infrastructure::postgres::mappers {
-    domain::entities::Device ToDomain(const types::DevicePg &r);
+domain::entities::Device ToDomain(const types::DevicePg& r);
 
-    std::string ToPg(domain::entities::DeviceType type);
-}
+std::string ToPg(domain::entities::DeviceType type);
+}  // namespace smirkly::auth::infrastructure::postgres::mappers

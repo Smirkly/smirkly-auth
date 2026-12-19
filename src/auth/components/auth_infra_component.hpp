@@ -35,7 +35,8 @@ class AuthInfraComponent final
 
   const application::ports::UserRepository& GetUserRepository() const noexcept;
 
-  application::ports::EmailOutboxRepository& GetEmailOutboxRepository() noexcept;
+  application::ports::EmailOutboxRepository&
+  GetEmailOutboxRepository() noexcept;
 
   const application::ports::EmailOutboxRepository& GetEmailOutboxRepository()
       const noexcept;
@@ -49,24 +50,25 @@ class AuthInfraComponent final
   application::ports::SignUpAttemptRepository&
   GetSignUpAttemptRepository() noexcept;
 
-  const application::ports::SignUpAttemptRepository& GetSignUpAttemptRepository()
-      const noexcept;
+  const application::ports::SignUpAttemptRepository&
+  GetSignUpAttemptRepository() const noexcept;
 
   application::ports::SignInAttemptRepository&
   GetSignInAttemptRepository() noexcept;
 
-  const application::ports::SignInAttemptRepository& GetSignInAttemptRepository()
-      const noexcept;
+  const application::ports::SignInAttemptRepository&
+  GetSignInAttemptRepository() const noexcept;
 
   application::ports::PasswordResetRepository&
   GetPasswordResetRepository() noexcept;
 
-  const application::ports::PasswordResetRepository& GetPasswordResetRepository()
-      const noexcept;
+  const application::ports::PasswordResetRepository&
+  GetPasswordResetRepository() const noexcept;
 
   application::ports::DeviceRepository& GetDeviceRepository() noexcept;
 
-  const application::ports::DeviceRepository& GetDeviceRepository() const noexcept;
+  const application::ports::DeviceRepository& GetDeviceRepository()
+      const noexcept;
 
   application::ports::SessionRepository& GetSessionRepository() noexcept;
 

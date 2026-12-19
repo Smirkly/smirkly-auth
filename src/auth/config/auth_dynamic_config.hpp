@@ -4,8 +4,8 @@
 #include <userver/formats/json/value.hpp>
 #include <userver/formats/parse/to.hpp>
 
-#include <auth/infrastructure/workers/email_outbox_runtime_config.hpp>
 #include <auth/application/policies/auth_runtime_policies.hpp>
+#include <auth/infrastructure/workers/email_outbox_runtime_config.hpp>
 
 namespace smirkly::auth::application::policies {
 
@@ -25,7 +25,8 @@ EmailOutboxRuntimeConfig Parse(
 namespace smirkly::auth::config {
 
 using AuthRuntimeConfig = application::policies::AuthRuntimePolicies;
-using EmailOutboxRuntimeConfig = infrastructure::workers::EmailOutboxRuntimeConfig;
+using EmailOutboxRuntimeConfig =
+    infrastructure::workers::EmailOutboxRuntimeConfig;
 
 extern const userver::dynamic_config::Key<AuthRuntimeConfig> kAuthRuntimeConfig;
 

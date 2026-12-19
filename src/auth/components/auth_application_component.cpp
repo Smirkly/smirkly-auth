@@ -7,13 +7,13 @@
 #include <userver/dynamic_config/storage/component.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
-#include <auth/components/auth_infra_component.hpp>
-#include <auth/components/auth_security_component.hpp>
-#include <auth/config/runtime_config_providers.hpp>
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/application/services/identity_service.hpp>
 #include <auth/application/services/password_service.hpp>
 #include <auth/application/services/session_service.hpp>
+#include <auth/components/auth_infra_component.hpp>
+#include <auth/components/auth_security_component.hpp>
+#include <auth/config/runtime_config_providers.hpp>
 
 namespace smirkly::auth::components {
 

@@ -10,10 +10,10 @@
 #include <auth/api/v0/utils/auth_error_mapper.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
-#include <auth/components/auth_application_component.hpp>
 #include <auth/application/contracts/change_password.hpp>
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/application/services/password_service.hpp>
+#include <auth/components/auth_application_component.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 ChangePasswordHandler::ChangePasswordHandler(

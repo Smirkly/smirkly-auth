@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include <auth/infrastructure/security/token/hmac_sha256_token_hasher.hpp>
 #include <auth/application/ports/security/verification_code_hasher.hpp>
+#include <auth/infrastructure/security/token/hmac_sha256_token_hasher.hpp>
 
 namespace smirkly::auth::infrastructure::security {
 

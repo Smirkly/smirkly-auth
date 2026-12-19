@@ -38,7 +38,8 @@ class AuthSecurityComponent final
 
   static userver::yaml_config::Schema GetStaticConfigSchema();
 
-  application::ports::security::JwtTokenProvider& GetJwtTokenProvider() noexcept;
+  application::ports::security::JwtTokenProvider&
+  GetJwtTokenProvider() noexcept;
 
   const application::ports::security::JwtTokenProvider& GetJwtTokenProvider()
       const noexcept;
@@ -72,7 +73,8 @@ class AuthSecurityComponent final
 
   application::ports::support::IdGenerator& GetIdGenerator() noexcept;
 
-  const application::ports::support::IdGenerator& GetIdGenerator() const noexcept;
+  const application::ports::support::IdGenerator& GetIdGenerator()
+      const noexcept;
 
   const std::string& GetPublicJwksJson() const noexcept;
 

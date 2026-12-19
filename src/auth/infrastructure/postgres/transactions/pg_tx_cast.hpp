@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include <auth/infrastructure/postgres/transactions/pg_transaction.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
+#include <auth/infrastructure/postgres/transactions/pg_transaction.hpp>
 
 namespace smirkly::auth::infrastructure::postgres {
 

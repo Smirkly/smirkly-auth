@@ -7,26 +7,28 @@
 #include <auth/application/ports/repositories/device_repository.hpp>
 
 USERVER_NAMESPACE_BEGIN
-    namespace storages::postgres {
-        class Cluster;
-        using ClusterPtr = std::shared_ptr<Cluster>;
-    }
+namespace storages::postgres {
+class Cluster;
+using ClusterPtr = std::shared_ptr<Cluster>;
+}  // namespace storages::postgres
 
 USERVER_NAMESPACE_END
 
 namespace smirkly::auth::infrastructure::postgres {
-    class PostgresDeviceRepository final : public application::ports::DeviceRepository {
-    public:
-        explicit PostgresDeviceRepository(USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
+class PostgresDeviceRepository final
+    : public application::ports::DeviceRepository {
+ public:
+  explicit PostgresDeviceRepository(
+      USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
 
-        domain::entities::Device Insert(
-            application::ports::DbTransaction &tx,
-            const application::ports::NewDeviceData &data
-        ) override;
+  domain::entities::Device Insert(
+      application::ports::DbTransaction& tx,
+      const application::ports::NewDeviceData& data) override;
 
-        std::optional<domain::entities::Device> FindById(std::string_view device_id) override;
+  std::optional<domain::entities::Device> FindById(
+      std::string_view device_id) override;
 
-    private:
-        USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;
-    };
-}
+ private:
+  USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;
+};
+}  // namespace smirkly::auth::infrastructure::postgres

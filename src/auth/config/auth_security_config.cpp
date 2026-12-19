@@ -103,7 +103,8 @@ AuthSecuritySettings ParseAuthSecuritySettings(
   return settings;
 }
 
-infrastructure::security::jwt::JwtConfig LoadJwtConfig(const JwtSettings& settings) {
+infrastructure::security::jwt::JwtConfig LoadJwtConfig(
+    const JwtSettings& settings) {
   return infrastructure::security::jwt::JwtConfig{
       .private_key_pem = ReadTextFile(settings.private_key_path),
       .public_key_pem = ReadTextFile(settings.public_key_path),

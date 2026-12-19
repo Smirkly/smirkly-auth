@@ -5,5 +5,6 @@
 #include "auth/application/ports/repositories/email_verification_repository.hpp"
 
 namespace smirkly::auth::infrastructure::postgres::mappers {
-    application::ports::EmailVerification ToDomain(const types::EmailVerificationPg &r);
+application::ports::EmailVerification ToDomain(
+    const types::EmailVerificationPg& r);
 }

@@ -6,8 +6,8 @@
 #include <userver/utils/datetime.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
-#include <auth/components/auth_application_component.hpp>
 #include <auth/application/services/session_service.hpp>
+#include <auth/components/auth_application_component.hpp>
 
 namespace {
 std::string ToIsoUtc(std::chrono::system_clock::time_point value) {

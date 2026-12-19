@@ -27,7 +27,8 @@ class PostgresPasswordResetRepository final
       std::string_view user_id, std::chrono::system_clock::time_point now,
       std::size_t max_attempts) override;
 
-  bool MarkUsed(application::ports::DbTransaction& tx, std::string_view reset_id,
+  bool MarkUsed(application::ports::DbTransaction& tx,
+                std::string_view reset_id,
                 std::chrono::system_clock::time_point used_at,
                 std::size_t max_attempts) override;
 

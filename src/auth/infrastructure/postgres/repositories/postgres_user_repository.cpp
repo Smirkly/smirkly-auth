@@ -5,10 +5,10 @@
 #include <userver/storages/postgres/cluster.hpp>
 #include <userver/storages/postgres/io/row_types.hpp>
 
+#include <auth/application/errors/sign_up_errors.hpp>
 #include <auth/infrastructure/postgres/mappers/user_mapper.hpp>
 #include <auth/infrastructure/postgres/transactions/pg_tx_cast.hpp>
 #include <auth/infrastructure/postgres/types/user_pg.hpp>
-#include <auth/application/errors/sign_up_errors.hpp>
 #include <smirkly::auth/sql_queries.hpp>
 
 namespace smirkly::auth::infrastructure::postgres {

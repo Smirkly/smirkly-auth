@@ -4,12 +4,12 @@
 #include <string>
 #include <string_view>
 
-#include <auth/domain/value_objects/email.hpp>
-#include <auth/domain/value_objects/phone.hpp>
-#include <auth/domain/value_objects/username.hpp>
 #include <auth/application/contracts/sign_up.hpp>
 #include <auth/application/policies/sign_up_policy.hpp>
 #include <auth/application/validation/password_validator.hpp>
+#include <auth/domain/value_objects/email.hpp>
+#include <auth/domain/value_objects/phone.hpp>
+#include <auth/domain/value_objects/username.hpp>
 
 namespace smirkly::auth::application::validation {
 struct NormalizedSignUpInput final {

@@ -6,6 +6,7 @@
 #include <userver/components/component_context.hpp>
 #include <userver/yaml_config/merge_schemas.hpp>
 
+#include <auth/application/policies/verification_code_policy.hpp>
 #include <auth/config/auth_security_config.hpp>
 #include <auth/infrastructure/ids/uuid_generator.hpp>
 #include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
@@ -15,7 +16,6 @@
 #include <auth/infrastructure/security/token/random_token_generator.hpp>
 #include <auth/infrastructure/security/verification/hmac_sha256_verification_code_hasher.hpp>
 #include <auth/infrastructure/security/verification/random_verification_code_generator.hpp>
-#include <auth/application/policies/verification_code_policy.hpp>
 
 namespace smirkly::auth::components {
 
@@ -24,7 +24,8 @@ struct AuthSecurityComponent::Impl {
   infrastructure::security::jwt::JwtCppTokenProvider token_provider;
   infrastructure::security::TaskProcessorPasswordHasher password_hasher;
   infrastructure::security::HmacSha256TokenHasher refresh_token_hasher;
-  infrastructure::security::HmacSha256VerificationCodeHasher verification_code_hasher;
+  infrastructure::security::HmacSha256VerificationCodeHasher
+      verification_code_hasher;
   infrastructure::security::RandomVerificationCodeGenerator code_generator;
   infrastructure::security::RandomTokenGenerator password_reset_token_generator;
   infrastructure::ids::UuidGenerator uuid_generator;

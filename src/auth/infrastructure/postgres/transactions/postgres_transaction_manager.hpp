@@ -7,7 +7,8 @@
 #include <auth/application/ports/uow/transaction_manager.hpp>
 
 namespace smirkly::auth::infrastructure::postgres {
-class PgTransactionManager final : public application::ports::TransactionManager {
+class PgTransactionManager final
+    : public application::ports::TransactionManager {
  public:
   explicit PgTransactionManager(
       USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);

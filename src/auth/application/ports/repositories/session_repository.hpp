@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include <auth/domain/entities/session.hpp>
-#include <auth/domain/types/identifiers.hpp>
 #include <auth/application/ports/repositories/read_consistency.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
+#include <auth/domain/entities/session.hpp>
+#include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::application::ports {
 struct NewSessionData final {
@@ -28,7 +28,7 @@ class SessionRepository {
   virtual ~SessionRepository() = default;
 
   virtual domain::entities::Session Insert(DbTransaction& tx,
-                                         const NewSessionData& data) = 0;
+                                           const NewSessionData& data) = 0;
 
   virtual std::optional<domain::entities::Session> FindById(
       const domain::SessionId& session_id,

@@ -47,15 +47,15 @@ struct EmailOutboxWorkerComponent::Impl {
 
     auto& tp = ctx.GetTaskProcessor(worker_config.task_processor_name);
 
-    smtp_verification_sender =
-        std::make_unique<infrastructure::providers::email::SmtpEmailVerificationSender>(
-            std::make_unique<infrastructure::messaging::SmtpEmailSender>(
-                worker_config.smtp, worker_config.from_email,
-                worker_config.from_name));
+    smtp_verification_sender = std::make_unique<
+        infrastructure::providers::email::SmtpEmailVerificationSender>(
+        std::make_unique<infrastructure::messaging::SmtpEmailSender>(
+            worker_config.smtp, worker_config.from_email,
+            worker_config.from_name));
 
-    verification_sender =
-        std::make_unique<infrastructure::providers::email::LogEmailVerificationSender>(
-            *smtp_verification_sender);
+    verification_sender = std::make_unique<
+        infrastructure::providers::email::LogEmailVerificationSender>(
+        *smtp_verification_sender);
 
     processor = std::make_unique<infrastructure::workers::EmailOutboxProcessor>(
         infra.GetTransactionManager(), infra.GetEmailOutboxRepository(),

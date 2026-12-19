@@ -21,7 +21,7 @@ class PostgresSessionRepository final : public ports::SessionRepository {
       USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
 
   domain::entities::Session Insert(ports::DbTransaction& tx,
-                                 const ports::NewSessionData& data) override;
+                                   const ports::NewSessionData& data) override;
 
   std::optional<domain::entities::Session> FindById(
       const domain::SessionId& session_id,

@@ -7,14 +7,14 @@
 #include <userver/logging/log.hpp>
 #include <userver/utils/fast_scope_guard.hpp>
 
-#include <auth/infrastructure/workers/email_outbox_processor.hpp>
-#include <auth/infrastructure/workers/email_outbox_retry_policy.hpp>
 #include <auth/application/ports/notifications/email_verification_sender.hpp>
 #include <auth/application/ports/observability/email_outbox_metrics.hpp>
 #include <auth/application/ports/repositories/email_outbox_repository.hpp>
 #include <auth/application/ports/repositories/user_repository.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
 #include <auth/application/ports/uow/transaction_manager.hpp>
+#include <auth/infrastructure/workers/email_outbox_processor.hpp>
+#include <auth/infrastructure/workers/email_outbox_retry_policy.hpp>
 
 namespace smirkly::auth::infrastructure::workers {
 EmailOutboxProcessor::EmailOutboxProcessor(
@@ -130,8 +130,8 @@ void EmailOutboxProcessor::Tick() {
       tx->Commit();
 
       if (persisted) {
-        metrics_.RecordDeliveryOutcome(
-            application::ports::observability::EmailOutboxDeliveryOutcome::kSent);
+        metrics_.RecordDeliveryOutcome(application::ports::observability::
+                                           EmailOutboxDeliveryOutcome::kSent);
         LOG_INFO() << "EmailOutboxProcessor: marked sent job_id=" << job.id;
       } else {
         metrics_.RecordDeliveryOutcome(
@@ -150,7 +150,8 @@ void EmailOutboxProcessor::Tick() {
 
         bool retryable = true;
         if (const auto* delivery_error =
-                dynamic_cast<const application::ports::EmailDeliveryError*>(&e)) {
+                dynamic_cast<const application::ports::EmailDeliveryError*>(
+                    &e)) {
           retryable = delivery_error->IsRetryable();
         }
 

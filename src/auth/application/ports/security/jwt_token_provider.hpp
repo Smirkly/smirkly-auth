@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include <auth/domain/types/identifiers.hpp>
 #include <auth/application/contracts/auth_tokens.hpp>
+#include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::application::ports::security {
 struct RefreshTokenClaims final {

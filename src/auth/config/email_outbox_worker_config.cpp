@@ -11,7 +11,8 @@ namespace {
 
 infrastructure::messaging::smtp::TlsMode ParseTlsMode(std::string_view value) {
   if (value == "none") return infrastructure::messaging::smtp::TlsMode::kNone;
-  if (value == "starttls") return infrastructure::messaging::smtp::TlsMode::kStartTls;
+  if (value == "starttls")
+    return infrastructure::messaging::smtp::TlsMode::kStartTls;
   if (value == "tls") return infrastructure::messaging::smtp::TlsMode::kTls;
   throw std::runtime_error("invalid smtp.tls_mode: " + std::string{value});
 }

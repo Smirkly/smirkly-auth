@@ -33,9 +33,12 @@ struct AuthInfraComponent::Impl {
   infrastructure::postgres::PostgresDeviceRepository device_repo;
   infrastructure::postgres::PostgresSessionRepository session_repo;
   infrastructure::postgres::PostgresEmailOutboxRepository email_outbox_repo;
-  infrastructure::postgres::PostgresEmailVerificationRepository email_verification_repo;
-  infrastructure::postgres::PostgresSignUpAttemptRepository sign_up_attempt_repo;
-  infrastructure::postgres::PostgresSignInAttemptRepository sign_in_attempt_repo;
+  infrastructure::postgres::PostgresEmailVerificationRepository
+      email_verification_repo;
+  infrastructure::postgres::PostgresSignUpAttemptRepository
+      sign_up_attempt_repo;
+  infrastructure::postgres::PostgresSignInAttemptRepository
+      sign_in_attempt_repo;
   infrastructure::postgres::PostgresPasswordResetRepository password_reset_repo;
   infrastructure::postgres::PostgresUserRepository user_repo;
   infrastructure::postgres::PgTransactionManager transaction_manager;
@@ -83,8 +86,8 @@ AuthInfraComponent::GetUserRepository() noexcept {
   return impl_->user_repo;
 }
 
-const application::ports::UserRepository& AuthInfraComponent::GetUserRepository()
-    const noexcept {
+const application::ports::UserRepository&
+AuthInfraComponent::GetUserRepository() const noexcept {
   return impl_->user_repo;
 }
 

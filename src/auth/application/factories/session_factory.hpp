@@ -3,10 +3,10 @@
 #include <chrono>
 #include <string>
 
-#include <auth/domain/entities/session.hpp>
-#include <auth/domain/types/identifiers.hpp>
 #include <auth/application/contracts/request_meta.hpp>
 #include <auth/application/ports/repositories/session_repository.hpp>
+#include <auth/domain/entities/session.hpp>
+#include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::application::factories {
 class SessionFactory final {

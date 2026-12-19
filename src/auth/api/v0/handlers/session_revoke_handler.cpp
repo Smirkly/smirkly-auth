@@ -8,9 +8,9 @@
 #include <userver/utils/boost_uuid4.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
-#include <auth/components/auth_application_component.hpp>
 #include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/services/session_service.hpp>
+#include <auth/components/auth_application_component.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 namespace {

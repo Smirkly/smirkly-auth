@@ -4,9 +4,9 @@
 #include <optional>
 #include <string>
 
+#include <auth/application/contracts/auth_tokens.hpp>
 #include <auth/domain/entities/user.hpp>
 #include <auth/domain/types/identifiers.hpp>
-#include <auth/application/contracts/auth_tokens.hpp>
 
 namespace smirkly::auth::application::contracts {
 struct SignInCommand final {

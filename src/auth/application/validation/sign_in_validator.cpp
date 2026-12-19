@@ -3,11 +3,11 @@
 #include <cstddef>
 #include <stdexcept>
 
+#include <auth/application/errors/sign_in_errors.hpp>
+#include <auth/application/policies/password_policy.hpp>
 #include <auth/domain/value_objects/email.hpp>
 #include <auth/domain/value_objects/phone.hpp>
 #include <auth/domain/value_objects/username.hpp>
-#include <auth/application/errors/sign_in_errors.hpp>
-#include <auth/application/policies/password_policy.hpp>
 
 namespace smirkly::auth::application::validation {
 

@@ -26,6 +26,7 @@ class VerifyEmailHandler final
 
  private:
   application::services::IdentityService& identity_service_;
-  smirkly::auth::infrastructure::http::RequestMetaExtractor& request_meta_extractor_;
+  smirkly::auth::infrastructure::http::RequestMetaExtractor&
+      request_meta_extractor_;
 };
 }  // namespace smirkly::auth::api::v0::handlers
