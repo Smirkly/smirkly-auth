@@ -17,9 +17,9 @@ namespace smirkly::auth::infra::db::pg {
         : pg_cluster_(std::move(pg_cluster)) {
     }
 
-    domain::models::Device PostgresDeviceRepository::Insert(
-        services::ports::DbTransaction &tx,
-        const services::ports::NewDeviceData &data
+    domain::entities::Device PostgresDeviceRepository::Insert(
+        application::ports::DbTransaction &tx,
+        const application::ports::NewDeviceData &data
     ) {
         auto &pg_tx = AsPgTx(tx, "PostgresDeviceRepository::Insert");
 
@@ -37,7 +37,7 @@ namespace smirkly::auth::infra::db::pg {
         return mappers::ToDomain(row);
     }
 
-    std::optional<domain::models::Device> PostgresDeviceRepository::FindById(std::string_view device_id) {
+    std::optional<domain::entities::Device> PostgresDeviceRepository::FindById(std::string_view device_id) {
         const auto res = pg_cluster_->Execute(
             userver::storages::postgres::ClusterHostType::kSlave,
             sql::kDevicesSelectById,

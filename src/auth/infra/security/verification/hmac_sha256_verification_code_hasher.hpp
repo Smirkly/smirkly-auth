@@ -4,12 +4,12 @@
 #include <string_view>
 
 #include <auth/infra/security/token/hmac_sha256_token_hasher.hpp>
-#include <auth/services/ports/security/verification_code_hasher.hpp>
+#include <auth/application/ports/security/verification_code_hasher.hpp>
 
 namespace smirkly::auth::infra::security {
 
 class HmacSha256VerificationCodeHasher final
-    : public services::ports::security::VerificationCodeHasher {
+    : public application::ports::security::VerificationCodeHasher {
  public:
   explicit HmacSha256VerificationCodeHasher(std::string pepper);
 

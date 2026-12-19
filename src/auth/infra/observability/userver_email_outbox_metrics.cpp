@@ -14,8 +14,8 @@
 namespace smirkly::auth::infra::observability {
 namespace {
 
-using services::ports::observability::EmailOutboxDeliveryOutcome;
-using services::ports::observability::EmailOutboxErrorStage;
+using application::ports::observability::EmailOutboxDeliveryOutcome;
+using application::ports::observability::EmailOutboxErrorStage;
 
 struct DeliveryLabels final {
   std::string_view result;

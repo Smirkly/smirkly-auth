@@ -17,9 +17,9 @@ PostgresPasswordResetRepository::PostgresPasswordResetRepository(
     USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster)
     : pg_cluster_(std::move(pg_cluster)) {}
 
-services::ports::PasswordReset PostgresPasswordResetRepository::Insert(
-    services::ports::DbTransaction& tx,
-    const services::ports::NewPasswordResetData& data) {
+application::ports::PasswordReset PostgresPasswordResetRepository::Insert(
+    application::ports::DbTransaction& tx,
+    const application::ports::NewPasswordResetData& data) {
   auto& pg_tx = AsPgTx(tx, "PostgresPasswordResetRepository::Insert");
 
   const auto res = pg_tx.Native().Execute(
@@ -30,7 +30,7 @@ services::ports::PasswordReset PostgresPasswordResetRepository::Insert(
   return mappers::ToDomain(row);
 }
 
-std::optional<services::ports::PasswordReset>
+std::optional<application::ports::PasswordReset>
 PostgresPasswordResetRepository::FindActiveByUserId(
     std::string_view user_id, std::chrono::system_clock::time_point now,
     std::size_t max_attempts) {
@@ -48,7 +48,7 @@ PostgresPasswordResetRepository::FindActiveByUserId(
 }
 
 bool PostgresPasswordResetRepository::MarkUsed(
-    services::ports::DbTransaction& tx, std::string_view reset_id,
+    application::ports::DbTransaction& tx, std::string_view reset_id,
     std::chrono::system_clock::time_point used_at, std::size_t max_attempts) {
   auto& pg_tx = AsPgTx(tx, "PostgresPasswordResetRepository::MarkUsed");
 
@@ -60,7 +60,7 @@ bool PostgresPasswordResetRepository::MarkUsed(
 }
 
 void PostgresPasswordResetRepository::MarkActiveUsedByUserId(
-    services::ports::DbTransaction& tx, std::string_view user_id,
+    application::ports::DbTransaction& tx, std::string_view user_id,
     std::chrono::system_clock::time_point used_at) {
   auto& pg_tx =
       AsPgTx(tx, "PostgresPasswordResetRepository::MarkActiveUsedByUserId");
@@ -70,7 +70,7 @@ void PostgresPasswordResetRepository::MarkActiveUsedByUserId(
 }
 
 void PostgresPasswordResetRepository::IncrementAttempts(
-    services::ports::DbTransaction& tx, std::string_view reset_id,
+    application::ports::DbTransaction& tx, std::string_view reset_id,
     std::chrono::system_clock::time_point now, std::size_t max_attempts) {
   auto& pg_tx =
       AsPgTx(tx, "PostgresPasswordResetRepository::IncrementAttempts");
@@ -81,7 +81,7 @@ void PostgresPasswordResetRepository::IncrementAttempts(
 }
 
 bool PostgresPasswordResetRepository::TryRecordAttempt(
-    services::ports::DbTransaction& tx, std::string_view email,
+    application::ports::DbTransaction& tx, std::string_view email,
     const std::optional<std::string>& user_id,
     const std::optional<std::string>& ip,
     const std::optional<std::string>& user_agent,

@@ -1,0 +1,53 @@
+#pragma once
+
+#include <string_view>
+
+#include <auth/application/contracts/auth_context.hpp>
+#include <auth/application/contracts/refresh.hpp>
+#include <auth/application/contracts/request_meta.hpp>
+#include <auth/application/contracts/sign_in.hpp>
+#include <auth/application/ports/config/auth_runtime_policy_provider.hpp>
+#include <auth/application/ports/repositories/device_repository.hpp>
+#include <auth/application/ports/repositories/session_repository.hpp>
+#include <auth/application/ports/repositories/sign_in_attempt_repository.hpp>
+#include <auth/application/ports/repositories/user_repository.hpp>
+#include <auth/application/ports/security/jwt_token_provider.hpp>
+#include <auth/application/ports/security/password_hasher.hpp>
+#include <auth/application/ports/security/token_hasher.hpp>
+#include <auth/application/ports/support/id_generator.hpp>
+#include <auth/application/ports/uow/transaction_manager.hpp>
+#include <auth/application/validation/sign_in_validator.hpp>
+
+namespace smirkly::auth::application::services {
+
+class AuthenticationService final {
+ public:
+  struct Dependencies final {
+    ports::TransactionManager& transactions;
+    ports::UserRepository& users;
+    ports::SignInAttemptRepository& attempts;
+    ports::PasswordHasher& passwords;
+    ports::security::TokenHasher& refresh_token_hasher;
+    ports::security::JwtTokenProvider& tokens;
+    ports::DeviceRepository& devices;
+    ports::SessionRepository& sessions;
+    ports::support::IdGenerator& ids;
+    const ports::config::AuthRuntimePolicyProvider& policies;
+  };
+
+  explicit AuthenticationService(Dependencies deps);
+
+  contracts::SignInResult SignIn(const contracts::SignInCommand& cmd,
+                                 const contracts::RequestMeta& meta = {});
+
+  contracts::RefreshResult Refresh(const contracts::RefreshCommand& cmd,
+                                   const contracts::RequestMeta& meta = {});
+
+  contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
+
+ private:
+  Dependencies deps_;
+  validation::SignInValidator sign_in_validator_;
+};
+
+}  // namespace smirkly::auth::application::services

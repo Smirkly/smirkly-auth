@@ -78,92 +78,92 @@ properties:
 )");
 }
 
-services::ports::UserRepository&
+application::ports::UserRepository&
 AuthInfraComponent::GetUserRepository() noexcept {
   return impl_->user_repo;
 }
 
-const services::ports::UserRepository& AuthInfraComponent::GetUserRepository()
+const application::ports::UserRepository& AuthInfraComponent::GetUserRepository()
     const noexcept {
   return impl_->user_repo;
 }
 
-services::ports::EmailOutboxRepository&
+application::ports::EmailOutboxRepository&
 AuthInfraComponent::GetEmailOutboxRepository() noexcept {
   return impl_->email_outbox_repo;
 }
 
-const services::ports::EmailOutboxRepository&
+const application::ports::EmailOutboxRepository&
 AuthInfraComponent::GetEmailOutboxRepository() const noexcept {
   return impl_->email_outbox_repo;
 }
 
-services::ports::EmailVerificationRepository&
+application::ports::EmailVerificationRepository&
 AuthInfraComponent::GetEmailVerificationRepository() noexcept {
   return impl_->email_verification_repo;
 }
 
-const services::ports::EmailVerificationRepository&
+const application::ports::EmailVerificationRepository&
 AuthInfraComponent::GetEmailVerificationRepository() const noexcept {
   return impl_->email_verification_repo;
 }
 
-services::ports::SignUpAttemptRepository&
+application::ports::SignUpAttemptRepository&
 AuthInfraComponent::GetSignUpAttemptRepository() noexcept {
   return impl_->sign_up_attempt_repo;
 }
 
-const services::ports::SignUpAttemptRepository&
+const application::ports::SignUpAttemptRepository&
 AuthInfraComponent::GetSignUpAttemptRepository() const noexcept {
   return impl_->sign_up_attempt_repo;
 }
 
-services::ports::SignInAttemptRepository&
+application::ports::SignInAttemptRepository&
 AuthInfraComponent::GetSignInAttemptRepository() noexcept {
   return impl_->sign_in_attempt_repo;
 }
 
-const services::ports::SignInAttemptRepository&
+const application::ports::SignInAttemptRepository&
 AuthInfraComponent::GetSignInAttemptRepository() const noexcept {
   return impl_->sign_in_attempt_repo;
 }
 
-services::ports::PasswordResetRepository&
+application::ports::PasswordResetRepository&
 AuthInfraComponent::GetPasswordResetRepository() noexcept {
   return impl_->password_reset_repo;
 }
 
-const services::ports::PasswordResetRepository&
+const application::ports::PasswordResetRepository&
 AuthInfraComponent::GetPasswordResetRepository() const noexcept {
   return impl_->password_reset_repo;
 }
 
-services::ports::DeviceRepository&
+application::ports::DeviceRepository&
 AuthInfraComponent::GetDeviceRepository() noexcept {
   return impl_->device_repo;
 }
 
-const services::ports::DeviceRepository&
+const application::ports::DeviceRepository&
 AuthInfraComponent::GetDeviceRepository() const noexcept {
   return impl_->device_repo;
 }
 
-services::ports::SessionRepository&
+application::ports::SessionRepository&
 AuthInfraComponent::GetSessionRepository() noexcept {
   return impl_->session_repo;
 }
 
-const services::ports::SessionRepository&
+const application::ports::SessionRepository&
 AuthInfraComponent::GetSessionRepository() const noexcept {
   return impl_->session_repo;
 }
 
-services::ports::TransactionManager&
+application::ports::TransactionManager&
 AuthInfraComponent::GetTransactionManager() noexcept {
   return impl_->transaction_manager;
 }
 
-const services::ports::TransactionManager&
+const application::ports::TransactionManager&
 AuthInfraComponent::GetTransactionManager() const noexcept {
   return impl_->transaction_manager;
 }

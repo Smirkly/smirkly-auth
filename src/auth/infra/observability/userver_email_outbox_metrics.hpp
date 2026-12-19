@@ -2,21 +2,21 @@
 
 #include <userver/utils/statistics/metrics_storage_fwd.hpp>
 
-#include <auth/services/ports/observability/email_outbox_metrics.hpp>
+#include <auth/application/ports/observability/email_outbox_metrics.hpp>
 
 namespace smirkly::auth::infra::observability {
 
 class UserverEmailOutboxMetrics final
-    : public services::ports::observability::EmailOutboxMetrics {
+    : public application::ports::observability::EmailOutboxMetrics {
  public:
   explicit UserverEmailOutboxMetrics(
       userver::utils::statistics::MetricsStoragePtr metrics);
 
   void RecordDeliveryOutcome(
-      services::ports::observability::EmailOutboxDeliveryOutcome
+      application::ports::observability::EmailOutboxDeliveryOutcome
           outcome) noexcept override;
 
-  void RecordError(services::ports::observability::EmailOutboxErrorStage
+  void RecordError(application::ports::observability::EmailOutboxErrorStage
                        stage) noexcept override;
 
   void ObserveProcessingDuration(

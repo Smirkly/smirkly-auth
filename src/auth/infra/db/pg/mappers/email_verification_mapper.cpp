@@ -1,6 +1,6 @@
 #include <auth/infra/db/pg/mappers/email_verification_mapper.hpp>
 
-#include "auth/services/ports/repositories/email_verification_repository.hpp"
+#include "auth/application/ports/repositories/email_verification_repository.hpp"
 
 namespace smirkly::auth::infra::db::pg::mappers {
     namespace {
@@ -16,8 +16,8 @@ namespace smirkly::auth::infra::db::pg::mappers {
         }
     }
 
-    services::ports::EmailVerification ToDomain(const types::EmailVerificationPg &r) {
-        services::ports::EmailVerification v;
+    application::ports::EmailVerification ToDomain(const types::EmailVerificationPg &r) {
+        application::ports::EmailVerification v;
         v.id = r.id;
         v.user_id = r.user_id;
         v.code_hash = r.code_hash;

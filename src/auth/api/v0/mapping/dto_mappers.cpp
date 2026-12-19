@@ -1,8 +1,8 @@
 #include <auth/api/v0/mapping/dto_mappers.hpp>
 
 namespace smirkly::auth::api::v0::mapping {
-services::contracts::SignUpCommand ToCommand(const dto::SignUpRequest& dto) {
-  services::contracts::SignUpCommand cmd;
+application::contracts::SignUpCommand ToCommand(const dto::SignUpRequest& dto) {
+  application::contracts::SignUpCommand cmd;
   cmd.username = dto.username;
   cmd.password = dto.password;
   cmd.phone = dto.phone;
@@ -10,8 +10,8 @@ services::contracts::SignUpCommand ToCommand(const dto::SignUpRequest& dto) {
   return cmd;
 }
 
-services::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
-  services::contracts::SignInCommand cmd;
+application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
+  application::contracts::SignInCommand cmd;
   cmd.username = dto.username;
   cmd.email = dto.email;
   cmd.phone = dto.phone;
@@ -20,7 +20,7 @@ services::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
 }
 
 dto::TokensResponse ToTokensDto(
-    const services::contracts::SignInResult& result) {
+    const application::contracts::SignInResult& result) {
   dto::TokensResponse dto;
   const auto& tokens = result.tokens;
   dto.access_token = tokens.access_token;
@@ -28,7 +28,7 @@ dto::TokensResponse ToTokensDto(
   return dto;
 }
 
-dto::UserResponse ToUserDto(const domain::models::User& user) {
+dto::UserResponse ToUserDto(const domain::entities::User& user) {
   dto::UserResponse dto;
   dto.id = user.id;
   dto.username = user.username;

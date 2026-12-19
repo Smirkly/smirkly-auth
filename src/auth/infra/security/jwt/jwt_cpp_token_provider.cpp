@@ -19,8 +19,8 @@
 #include <userver/formats/json.hpp>
 #include <userver/utils/boost_uuid4.hpp>
 
-#include <auth/services/errors/access_token_errors.hpp>
-#include <auth/services/errors/refresh_errors.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
+#include <auth/application/errors/refresh_errors.hpp>
 
 namespace smirkly::auth::infra::security::jwt {
 namespace {
@@ -181,7 +181,7 @@ JwtCppTokenProvider::JwtCppTokenProvider(JwtConfig config)
   public_jwks_json_ = BuildPublicJwksJson(config_);
 }
 
-services::contracts::AuthTokens JwtCppTokenProvider::GenerateTokens(
+application::contracts::AuthTokens JwtCppTokenProvider::GenerateTokens(
     const domain::UserId& user_id, const domain::SessionId& session_id,
     const domain::TokenFamilyId& token_family_id) const {
   return {
@@ -204,7 +204,7 @@ std::string JwtCppTokenProvider::GenerateRefreshToken(
                        config_.refresh_ttl);
 }
 
-services::ports::security::RefreshTokenClaims
+application::ports::security::RefreshTokenClaims
 JwtCppTokenProvider::ParseRefreshToken(std::string_view refresh_token) const {
   try {
     auto decoded = ::jwt::decode(
@@ -217,28 +217,28 @@ JwtCppTokenProvider::ParseRefreshToken(std::string_view refresh_token) const {
     const auto key_id =
         header_json.at(std::string{kKeyIdHeader}).get<std::string>();
     if (key_id != config_.key_id) {
-      throw services::errors::InvalidRefreshToken("invalid refresh token");
+      throw application::errors::InvalidRefreshToken("invalid refresh token");
     }
 
     const auto issuer = decoded.payload().get_claim_value<std::string>(
         std::string{kIssuerClaim});
     if (issuer != config_.issuer) {
-      throw services::errors::InvalidRefreshToken("invalid refresh token");
+      throw application::errors::InvalidRefreshToken("invalid refresh token");
     }
 
     const auto audience = decoded.payload().get_claim_value<std::string>(
         std::string{kAudienceClaim});
     if (audience != config_.audience) {
-      throw services::errors::InvalidRefreshToken("invalid refresh token");
+      throw application::errors::InvalidRefreshToken("invalid refresh token");
     }
 
     const auto token_type = decoded.payload().get_claim_value<std::string>(
         std::string{kTokenTypeClaim});
     if (token_type != kRefreshTokenType) {
-      throw services::errors::InvalidRefreshToken("invalid refresh token");
+      throw application::errors::InvalidRefreshToken("invalid refresh token");
     }
 
-    services::ports::security::RefreshTokenClaims claims{
+    application::ports::security::RefreshTokenClaims claims{
         .user_id =
             ReadUuidClaim<domain::UserId>(decoded.payload(), kSubjectClaim),
         .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
@@ -253,14 +253,14 @@ JwtCppTokenProvider::ParseRefreshToken(std::string_view refresh_token) const {
     }
 
     return claims;
-  } catch (const services::errors::InvalidRefreshToken&) {
+  } catch (const application::errors::InvalidRefreshToken&) {
     throw;
   } catch (const std::exception&) {
-    throw services::errors::InvalidRefreshToken("invalid refresh token");
+    throw application::errors::InvalidRefreshToken("invalid refresh token");
   }
 }
 
-services::ports::security::AccessTokenClaims
+application::ports::security::AccessTokenClaims
 JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
   try {
     auto decoded = ::jwt::decode(
@@ -273,25 +273,25 @@ JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
     const auto key_id =
         header_json.at(std::string{kKeyIdHeader}).get<std::string>();
     if (key_id != config_.key_id) {
-      throw services::errors::InvalidAccessToken("invalid access token");
+      throw application::errors::InvalidAccessToken("invalid access token");
     }
 
     const auto issuer = decoded.payload().get_claim_value<std::string>(
         std::string{kIssuerClaim});
     if (issuer != config_.issuer) {
-      throw services::errors::InvalidAccessToken("invalid access token");
+      throw application::errors::InvalidAccessToken("invalid access token");
     }
 
     const auto audience = decoded.payload().get_claim_value<std::string>(
         std::string{kAudienceClaim});
     if (audience != config_.audience) {
-      throw services::errors::InvalidAccessToken("invalid access token");
+      throw application::errors::InvalidAccessToken("invalid access token");
     }
 
     const auto token_type = decoded.payload().get_claim_value<std::string>(
         std::string{kTokenTypeClaim});
     if (token_type != kAccessTokenType) {
-      throw services::errors::InvalidAccessToken("invalid access token");
+      throw application::errors::InvalidAccessToken("invalid access token");
     }
 
     return {
@@ -300,10 +300,10 @@ JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
         .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
                                                        kSessionIdClaim),
     };
-  } catch (const services::errors::InvalidAccessToken&) {
+  } catch (const application::errors::InvalidAccessToken&) {
     throw;
   } catch (const std::exception&) {
-    throw services::errors::InvalidAccessToken("invalid access token");
+    throw application::errors::InvalidAccessToken("invalid access token");
   }
 }
 

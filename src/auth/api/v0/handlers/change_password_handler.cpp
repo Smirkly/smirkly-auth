@@ -11,9 +11,9 @@
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/contracts/change_password.hpp>
-#include <auth/services/usecases/authentication_service.hpp>
-#include <auth/services/usecases/password_service.hpp>
+#include <auth/application/contracts/change_password.hpp>
+#include <auth/application/services/authentication_service.hpp>
+#include <auth/application/services/password_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 ChangePasswordHandler::ChangePasswordHandler(
@@ -42,7 +42,7 @@ ChangePasswordHandler::Value ChangePasswordHandler::HandleRequestJsonThrow(
     const auto context =
         authentication_service_.AuthenticateAccessToken(access_token);
     password_service_.ChangePassword(
-        context, services::contracts::ChangePasswordCommand{
+        context, application::contracts::ChangePasswordCommand{
                      .current_password = std::move(*current_password),
                      .new_password = std::move(*new_password),
                  });
@@ -51,7 +51,7 @@ ChangePasswordHandler::Value ChangePasswordHandler::HandleRequestJsonThrow(
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kNoContent);
     return {};
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

@@ -2,10 +2,10 @@
 
 #include <userver/server/handlers/http_handler_json_base.hpp>
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class AuthenticationService;
 class SessionService;
-}  // namespace smirkly::auth::services::usecases
+}  // namespace smirkly::auth::application::services
 
 namespace smirkly::auth::api::v0::handlers {
 class SessionsHandler final
@@ -20,7 +20,7 @@ class SessionsHandler final
                                RequestContext& context) const override;
 
  private:
-  services::usecases::AuthenticationService& authentication_service_;
-  services::usecases::SessionService& session_service_;
+  application::services::AuthenticationService& authentication_service_;
+  application::services::SessionService& session_service_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

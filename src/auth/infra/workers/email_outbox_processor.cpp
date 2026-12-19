@@ -9,22 +9,22 @@
 
 #include <auth/infra/workers/email_outbox_processor.hpp>
 #include <auth/infra/workers/email_outbox_retry_policy.hpp>
-#include <auth/services/ports/notifications/email_verification_sender.hpp>
-#include <auth/services/ports/observability/email_outbox_metrics.hpp>
-#include <auth/services/ports/repositories/email_outbox_repository.hpp>
-#include <auth/services/ports/repositories/user_repository.hpp>
-#include <auth/services/ports/uow/db_transaction.hpp>
-#include <auth/services/ports/uow/transaction_manager.hpp>
+#include <auth/application/ports/notifications/email_verification_sender.hpp>
+#include <auth/application/ports/observability/email_outbox_metrics.hpp>
+#include <auth/application/ports/repositories/email_outbox_repository.hpp>
+#include <auth/application/ports/repositories/user_repository.hpp>
+#include <auth/application/ports/uow/db_transaction.hpp>
+#include <auth/application/ports/uow/transaction_manager.hpp>
 
 namespace smirkly::auth::infra::workers {
 EmailOutboxProcessor::EmailOutboxProcessor(
-    services::ports::TransactionManager& tx_manager,
-    services::ports::EmailOutboxRepository& outbox_repo,
-    services::ports::EmailVerificationSender& sender,
+    application::ports::TransactionManager& tx_manager,
+    application::ports::EmailOutboxRepository& outbox_repo,
+    application::ports::EmailVerificationSender& sender,
     userver::engine::TaskProcessor& task_processor,
     EmailOutboxWorkerStaticConfig static_config,
     const EmailOutboxRuntimeConfigProvider& runtime_config_provider,
-    services::ports::observability::EmailOutboxMetrics& metrics)
+    application::ports::observability::EmailOutboxMetrics& metrics)
     : tx_manager_(tx_manager),
       outbox_repo_(outbox_repo),
       sender_(sender),
@@ -65,7 +65,7 @@ void EmailOutboxProcessor::Tick() {
 
   const auto now = std::chrono::system_clock::now();
 
-  std::vector<services::ports::EmailOutboxEntry> batch;
+  std::vector<application::ports::EmailOutboxEntry> batch;
   try {
     auto tx = tx_manager_.Begin("email_outbox.claim");
     batch = outbox_repo_.ClaimBatch(*tx, cfg.batch_size, now, cfg.stuck_timeout,
@@ -73,7 +73,7 @@ void EmailOutboxProcessor::Tick() {
     tx->Commit();
   } catch (const std::exception& e) {
     metrics_.RecordError(
-        services::ports::observability::EmailOutboxErrorStage::kClaim);
+        application::ports::observability::EmailOutboxErrorStage::kClaim);
     LOG_ERROR() << "EmailOutboxProcessor: claim failed: " << e.what();
     return;
   }
@@ -92,7 +92,7 @@ void EmailOutboxProcessor::Tick() {
 
     try {
       if (job.template_name == "verification_code") {
-        services::ports::VerificationEmail msg;
+        application::ports::VerificationEmail msg;
         try {
           const auto payload =
               USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
@@ -101,12 +101,12 @@ void EmailOutboxProcessor::Tick() {
           msg.locale = payload["locale"].As<std::string>("ru");
           msg.correlation_id = job.correlation_id;
         } catch (const std::exception&) {
-          throw services::ports::EmailDeliveryError(
+          throw application::ports::EmailDeliveryError(
               "invalid verification email outbox payload", false);
         }
         sender_.SendVerificationEmail(msg);
       } else if (job.template_name == "password_reset") {
-        services::ports::PasswordResetEmail msg;
+        application::ports::PasswordResetEmail msg;
         try {
           const auto payload =
               USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
@@ -115,12 +115,12 @@ void EmailOutboxProcessor::Tick() {
           msg.locale = payload["locale"].As<std::string>("ru");
           msg.correlation_id = job.correlation_id;
         } catch (const std::exception&) {
-          throw services::ports::EmailDeliveryError(
+          throw application::ports::EmailDeliveryError(
               "invalid password reset email outbox payload", false);
         }
         sender_.SendPasswordResetEmail(msg);
       } else {
-        throw services::ports::EmailDeliveryError(
+        throw application::ports::EmailDeliveryError(
             "unknown email outbox template: " + job.template_name, false);
       }
 
@@ -131,11 +131,11 @@ void EmailOutboxProcessor::Tick() {
 
       if (persisted) {
         metrics_.RecordDeliveryOutcome(
-            services::ports::observability::EmailOutboxDeliveryOutcome::kSent);
+            application::ports::observability::EmailOutboxDeliveryOutcome::kSent);
         LOG_INFO() << "EmailOutboxProcessor: marked sent job_id=" << job.id;
       } else {
         metrics_.RecordDeliveryOutcome(
-            services::ports::observability::EmailOutboxDeliveryOutcome::
+            application::ports::observability::EmailOutboxDeliveryOutcome::
                 kLeaseLost);
         LOG_WARNING() << "EmailOutboxProcessor: send result ignored after "
                          "lease loss job_id="
@@ -150,7 +150,7 @@ void EmailOutboxProcessor::Tick() {
 
         bool retryable = true;
         if (const auto* delivery_error =
-                dynamic_cast<const services::ports::EmailDeliveryError*>(&e)) {
+                dynamic_cast<const application::ports::EmailDeliveryError*>(&e)) {
           retryable = delivery_error->IsRetryable();
         }
 
@@ -171,22 +171,22 @@ void EmailOutboxProcessor::Tick() {
 
         if (!persisted) {
           metrics_.RecordDeliveryOutcome(
-              services::ports::observability::EmailOutboxDeliveryOutcome::
+              application::ports::observability::EmailOutboxDeliveryOutcome::
                   kLeaseLost);
           LOG_WARNING() << "EmailOutboxProcessor: failure result ignored after "
                            "lease loss job_id="
                         << job.id;
         } else if (mark_dead) {
-          metrics_.RecordDeliveryOutcome(services::ports::observability::
+          metrics_.RecordDeliveryOutcome(application::ports::observability::
                                              EmailOutboxDeliveryOutcome::kDead);
         } else {
           metrics_.RecordDeliveryOutcome(
-              services::ports::observability::EmailOutboxDeliveryOutcome::
+              application::ports::observability::EmailOutboxDeliveryOutcome::
                   kRetryScheduled);
         }
       } catch (const std::exception& db_e) {
         metrics_.RecordError(
-            services::ports::observability::EmailOutboxErrorStage::kPersist);
+            application::ports::observability::EmailOutboxErrorStage::kPersist);
         LOG_ERROR()
             << "EmailOutboxProcessor: failed to persist send result for job_id="
             << job.id << ": " << db_e.what()

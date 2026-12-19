@@ -9,8 +9,8 @@
 
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/errors/access_token_errors.hpp>
-#include <auth/services/usecases/session_service.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
+#include <auth/application/services/session_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 namespace {
@@ -20,7 +20,7 @@ domain::SessionId ParseSessionId(std::string_view value) {
     return domain::SessionId{
         userver::utils::ToString(userver::utils::BoostUuidFromString(value))};
   } catch (const std::runtime_error&) {
-    throw services::errors::SessionNotFound("session not found");
+    throw application::errors::SessionNotFound("session not found");
   }
 }
 

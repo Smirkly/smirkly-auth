@@ -47,7 +47,7 @@ std::chrono::seconds ParseSeconds(const userver::formats::json::Value& value,
 
 }  // namespace
 
-namespace services::policies {
+namespace application::policies {
 
 AuthRuntimePolicies Parse(const userver::formats::json::Value& value,
                           userver::formats::parse::To<AuthRuntimePolicies>) {
@@ -126,7 +126,7 @@ AuthRuntimePolicies Parse(const userver::formats::json::Value& value,
   return config;
 }
 
-}  // namespace services::policies
+}  // namespace application::policies
 
 namespace infra::workers {
 

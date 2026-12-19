@@ -5,18 +5,18 @@
 #include <userver/dynamic_config/source.hpp>
 
 #include <auth/infra/workers/email_outbox_runtime_config_provider.hpp>
-#include <auth/services/ports/config/auth_runtime_policy_provider.hpp>
+#include <auth/application/ports/config/auth_runtime_policy_provider.hpp>
 
 namespace smirkly::auth::config {
 
 class DynamicConfigAuthRuntimePolicyProvider final
-    : public services::ports::config::AuthRuntimePolicyProvider {
+    : public application::ports::config::AuthRuntimePolicyProvider {
  public:
   DynamicConfigAuthRuntimePolicyProvider(
       userver::dynamic_config::Source source,
       std::chrono::seconds refresh_token_ttl);
 
-  [[nodiscard]] services::policies::AuthRuntimePolicies Get() const override;
+  [[nodiscard]] application::policies::AuthRuntimePolicies Get() const override;
 
  private:
   userver::dynamic_config::Source source_;

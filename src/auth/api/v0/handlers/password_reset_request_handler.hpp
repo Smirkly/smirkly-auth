@@ -6,7 +6,7 @@ namespace smirkly::auth::infra::http {
 class RequestMetaExtractor;
 }
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class PasswordService;
 }
 
@@ -26,7 +26,7 @@ class PasswordResetRequestHandler final
                                RequestContext& context) const override;
 
  private:
-  services::usecases::PasswordService& password_service_;
+  application::services::PasswordService& password_service_;
   infra::http::RequestMetaExtractor& request_meta_extractor_;
 };
 

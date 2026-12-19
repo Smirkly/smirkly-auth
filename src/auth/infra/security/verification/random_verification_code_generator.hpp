@@ -1,14 +1,14 @@
 #pragma once
 
-#include <auth/services/policies/verification_code_policy.hpp>
-#include <auth/services/ports/support/verification_code_generator.hpp>
+#include <auth/application/policies/verification_code_policy.hpp>
+#include <auth/application/ports/support/verification_code_generator.hpp>
 
 namespace smirkly::auth::infra::security {
 class RandomVerificationCodeGenerator
-    : public services::ports::VerificationCodeGenerator {
+    : public application::ports::VerificationCodeGenerator {
  public:
   explicit RandomVerificationCodeGenerator(
-      std::size_t length = services::policies::kVerificationCodeLength);
+      std::size_t length = application::policies::kVerificationCodeLength);
 
   std::string Generate() override;
 

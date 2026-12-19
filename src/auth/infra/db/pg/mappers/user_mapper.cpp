@@ -14,8 +14,8 @@ namespace smirkly::auth::infra::db::pg::mappers {
         }
     }
 
-    domain::models::User ToDomain(const types::UserPg &r) {
-        domain::models::User u;
+    domain::entities::User ToDomain(const types::UserPg &r) {
+        domain::entities::User u;
         u.id = r.id;
         u.username = r.username;
         u.email = r.email;

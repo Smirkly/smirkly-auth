@@ -10,10 +10,10 @@
 #include <auth/components/auth_infra_component.hpp>
 #include <auth/components/auth_security_component.hpp>
 #include <auth/config/runtime_config_providers.hpp>
-#include <auth/services/usecases/authentication_service.hpp>
-#include <auth/services/usecases/identity_service.hpp>
-#include <auth/services/usecases/password_service.hpp>
-#include <auth/services/usecases/session_service.hpp>
+#include <auth/application/services/authentication_service.hpp>
+#include <auth/application/services/identity_service.hpp>
+#include <auth/application/services/password_service.hpp>
+#include <auth/application/services/session_service.hpp>
 
 namespace smirkly::auth::components {
 
@@ -21,10 +21,10 @@ struct AuthApplicationComponent::Impl final {
   AuthInfraComponent& infra;
   AuthSecurityComponent& security;
   config::DynamicConfigAuthRuntimePolicyProvider runtime_policy_provider;
-  services::usecases::IdentityService identity_service;
-  services::usecases::AuthenticationService authentication_service;
-  services::usecases::SessionService session_service;
-  services::usecases::PasswordService password_service;
+  application::services::IdentityService identity_service;
+  application::services::AuthenticationService authentication_service;
+  application::services::SessionService session_service;
+  application::services::PasswordService password_service;
 
   Impl(const userver::components::ComponentConfig& config,
        const userver::components::ComponentContext& context)
@@ -38,7 +38,7 @@ struct AuthApplicationComponent::Impl final {
             context.FindComponent<userver::components::DynamicConfig>()
                 .GetSource(),
             security.GetRefreshTokenTtl()),
-        identity_service(services::usecases::IdentityService::Dependencies{
+        identity_service(application::services::IdentityService::Dependencies{
             .transactions = infra.GetTransactionManager(),
             .users = infra.GetUserRepository(),
             .outbox = infra.GetEmailOutboxRepository(),
@@ -50,7 +50,7 @@ struct AuthApplicationComponent::Impl final {
             .policies = runtime_policy_provider,
         }),
         authentication_service(
-            services::usecases::AuthenticationService::Dependencies{
+            application::services::AuthenticationService::Dependencies{
                 .transactions = infra.GetTransactionManager(),
                 .users = infra.GetUserRepository(),
                 .attempts = infra.GetSignInAttemptRepository(),
@@ -64,7 +64,7 @@ struct AuthApplicationComponent::Impl final {
             }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
-        password_service(services::usecases::PasswordService::Dependencies{
+        password_service(application::services::PasswordService::Dependencies{
             .transactions = infra.GetTransactionManager(),
             .users = infra.GetUserRepository(),
             .resets = infra.GetPasswordResetRepository(),
@@ -105,22 +105,22 @@ properties:
 )");
 }
 
-services::usecases::AuthenticationService&
+application::services::AuthenticationService&
 AuthApplicationComponent::GetAuthenticationService() noexcept {
   return impl_->authentication_service;
 }
 
-services::usecases::IdentityService&
+application::services::IdentityService&
 AuthApplicationComponent::GetIdentityService() noexcept {
   return impl_->identity_service;
 }
 
-services::usecases::PasswordService&
+application::services::PasswordService&
 AuthApplicationComponent::GetPasswordService() noexcept {
   return impl_->password_service;
 }
 
-services::usecases::SessionService&
+application::services::SessionService&
 AuthApplicationComponent::GetSessionService() noexcept {
   return impl_->session_service;
 }

@@ -6,16 +6,16 @@
 
 #include <userver/engine/task/task_processor_fwd.hpp>
 
-#include <auth/services/ports/security/password_hasher.hpp>
+#include <auth/application/ports/security/password_hasher.hpp>
 
 namespace smirkly::auth::infra::security {
 
 class TaskProcessorPasswordHasher final
-    : public services::ports::PasswordHasher {
+    : public application::ports::PasswordHasher {
  public:
   TaskProcessorPasswordHasher(
       userver::engine::TaskProcessor& task_processor,
-      std::unique_ptr<services::ports::PasswordHasher> delegate);
+      std::unique_ptr<application::ports::PasswordHasher> delegate);
 
   [[nodiscard]] std::string Hash(std::string_view password) const override;
 
@@ -24,7 +24,7 @@ class TaskProcessorPasswordHasher final
 
  private:
   userver::engine::TaskProcessor& task_processor_;
-  std::unique_ptr<services::ports::PasswordHasher> delegate_;
+  std::unique_ptr<application::ports::PasswordHasher> delegate_;
 };
 
 }  // namespace smirkly::auth::infra::security

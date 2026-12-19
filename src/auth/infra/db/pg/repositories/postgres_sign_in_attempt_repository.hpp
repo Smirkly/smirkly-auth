@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include <auth/services/ports/repositories/sign_in_attempt_repository.hpp>
+#include <auth/application/ports/repositories/sign_in_attempt_repository.hpp>
 
 USERVER_NAMESPACE_BEGIN
 namespace storages::postgres {
@@ -12,7 +12,7 @@ using ClusterPtr = std::shared_ptr<Cluster>;
 USERVER_NAMESPACE_END
 
 namespace smirkly::auth::infra::db::pg {
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 class PostgresSignInAttemptRepository final
     : public ports::SignInAttemptRepository {

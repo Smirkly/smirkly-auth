@@ -3,7 +3,7 @@
 #include <memory>
 #include <string_view>
 
-#include <auth/services/ports/repositories/user_repository.hpp>
+#include <auth/application/ports/repositories/user_repository.hpp>
 
 USERVER_NAMESPACE_BEGIN
 namespace storages::postgres {
@@ -14,7 +14,7 @@ using ClusterPtr = std::shared_ptr<Cluster>;
 USERVER_NAMESPACE_END
 
 namespace smirkly::auth::infra::db::pg {
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 class PostgresUserRepository : public ports::UserRepository {
  public:
@@ -27,19 +27,19 @@ class PostgresUserRepository : public ports::UserRepository {
 
   [[nodiscard]] bool ExistsByPhone(std::string_view phone) override;
 
-  [[nodiscard]] std::optional<domain::models::User> FindById(
+  [[nodiscard]] std::optional<domain::entities::User> FindById(
       std::string_view id, ports::ReadConsistency consistency) override;
 
-  [[nodiscard]] std::optional<domain::models::User> FindByUsername(
+  [[nodiscard]] std::optional<domain::entities::User> FindByUsername(
       std::string_view username, ports::ReadConsistency consistency) override;
 
-  [[nodiscard]] std::optional<domain::models::User> FindByEmail(
+  [[nodiscard]] std::optional<domain::entities::User> FindByEmail(
       std::string_view email, ports::ReadConsistency consistency) override;
 
-  [[nodiscard]] std::optional<domain::models::User> FindByPhone(
+  [[nodiscard]] std::optional<domain::entities::User> FindByPhone(
       std::string_view phone, ports::ReadConsistency consistency) override;
 
-  [[nodiscard]] domain::models::User Insert(
+  [[nodiscard]] domain::entities::User Insert(
       ports::DbTransaction& tx, const ports::NewUserData& data) override;
 
   void SetEmailVerified(ports::DbTransaction& tx, std::string_view user_id,

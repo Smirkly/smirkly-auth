@@ -4,7 +4,7 @@
 #include <optional>
 #include <string_view>
 
-#include <auth/services/ports/repositories/device_repository.hpp>
+#include <auth/application/ports/repositories/device_repository.hpp>
 
 USERVER_NAMESPACE_BEGIN
     namespace storages::postgres {
@@ -15,16 +15,16 @@ USERVER_NAMESPACE_BEGIN
 USERVER_NAMESPACE_END
 
 namespace smirkly::auth::infra::db::pg {
-    class PostgresDeviceRepository final : public services::ports::DeviceRepository {
+    class PostgresDeviceRepository final : public application::ports::DeviceRepository {
     public:
         explicit PostgresDeviceRepository(USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
 
-        domain::models::Device Insert(
-            services::ports::DbTransaction &tx,
-            const services::ports::NewDeviceData &data
+        domain::entities::Device Insert(
+            application::ports::DbTransaction &tx,
+            const application::ports::NewDeviceData &data
         ) override;
 
-        std::optional<domain::models::Device> FindById(std::string_view device_id) override;
+        std::optional<domain::entities::Device> FindById(std::string_view device_id) override;
 
     private:
         USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;

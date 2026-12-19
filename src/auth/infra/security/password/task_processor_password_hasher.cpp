@@ -10,7 +10,7 @@ namespace smirkly::auth::infra::security {
 
 TaskProcessorPasswordHasher::TaskProcessorPasswordHasher(
     userver::engine::TaskProcessor& task_processor,
-    std::unique_ptr<services::ports::PasswordHasher> delegate)
+    std::unique_ptr<application::ports::PasswordHasher> delegate)
     : task_processor_(task_processor), delegate_(std::move(delegate)) {
   if (!delegate_) {
     throw std::invalid_argument("password hasher delegate must not be null");

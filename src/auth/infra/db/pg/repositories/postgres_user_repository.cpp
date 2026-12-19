@@ -8,12 +8,12 @@
 #include <auth/infra/db/pg/mappers/user_mapper.hpp>
 #include <auth/infra/db/pg/transactions/pg_tx_cast.hpp>
 #include <auth/infra/db/pg/types/user_pg.hpp>
-#include <auth/services/errors/sign_up_errors.hpp>
+#include <auth/application/errors/sign_up_errors.hpp>
 #include <smirkly::auth/sql_queries.hpp>
 
 namespace smirkly::auth::infra::db::pg {
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 namespace {
 pgsql::ClusterHostType ToPgHost(ports::ReadConsistency consistency) {
@@ -48,7 +48,7 @@ bool PostgresUserRepository::ExistsByPhone(std::string_view phone) {
   return res.AsSingleRow<bool>();
 }
 
-std::optional<domain::models::User> PostgresUserRepository::FindById(
+std::optional<domain::entities::User> PostgresUserRepository::FindById(
     std::string_view id, ports::ReadConsistency consistency) {
   const auto res =
       pg_cluster_->Execute(ToPgHost(consistency), sql::kUsersSelectById, id);
@@ -61,7 +61,7 @@ std::optional<domain::models::User> PostgresUserRepository::FindById(
   return mappers::ToDomain(row);
 }
 
-std::optional<domain::models::User> PostgresUserRepository::FindByUsername(
+std::optional<domain::entities::User> PostgresUserRepository::FindByUsername(
     std::string_view username, ports::ReadConsistency consistency) {
   const auto res = pg_cluster_->Execute(ToPgHost(consistency),
                                         sql::kUsersSelectByUsername, username);
@@ -74,7 +74,7 @@ std::optional<domain::models::User> PostgresUserRepository::FindByUsername(
   return mappers::ToDomain(row);
 }
 
-std::optional<domain::models::User> PostgresUserRepository::FindByEmail(
+std::optional<domain::entities::User> PostgresUserRepository::FindByEmail(
     std::string_view email, ports::ReadConsistency consistency) {
   const auto res = pg_cluster_->Execute(ToPgHost(consistency),
                                         sql::kUsersSelectByEmail, email);
@@ -87,7 +87,7 @@ std::optional<domain::models::User> PostgresUserRepository::FindByEmail(
   return mappers::ToDomain(row);
 }
 
-std::optional<domain::models::User> PostgresUserRepository::FindByPhone(
+std::optional<domain::entities::User> PostgresUserRepository::FindByPhone(
     std::string_view phone, ports::ReadConsistency consistency) {
   const auto res = pg_cluster_->Execute(ToPgHost(consistency),
                                         sql::kUsersSelectByPhone, phone);
@@ -100,7 +100,7 @@ std::optional<domain::models::User> PostgresUserRepository::FindByPhone(
   return mappers::ToDomain(row);
 }
 
-domain::models::User PostgresUserRepository::Insert(
+domain::entities::User PostgresUserRepository::Insert(
     ports::DbTransaction& tx, const ports::NewUserData& data) {
   try {
     auto& pg_tx = AsPgTx(tx, "PostgresUserRepository::Insert");
@@ -114,11 +114,11 @@ domain::models::User PostgresUserRepository::Insert(
   } catch (const USERVER_NAMESPACE::storages::postgres::UniqueViolation& e) {
     const auto constraint = e.GetConstraint();
     if (constraint == "users_username_uniq")
-      throw services::errors::UsernameTaken("username taken");
+      throw application::errors::UsernameTaken("username taken");
     if (constraint == "users_email_uniq")
-      throw services::errors::EmailTaken("email taken");
+      throw application::errors::EmailTaken("email taken");
     if (constraint == "users_phone_uniq")
-      throw services::errors::PhoneTaken("phone taken");
+      throw application::errors::PhoneTaken("phone taken");
     throw;
   }
 }

@@ -5,12 +5,12 @@
 
 #include <userver/components/loggable_component_base.hpp>
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class AuthenticationService;
 class IdentityService;
 class PasswordService;
 class SessionService;
-}  // namespace smirkly::auth::services::usecases
+}  // namespace smirkly::auth::application::services
 
 namespace smirkly::auth::components {
 
@@ -27,14 +27,14 @@ class AuthApplicationComponent final
 
   static userver::yaml_config::Schema GetStaticConfigSchema();
 
-  services::usecases::AuthenticationService&
+  application::services::AuthenticationService&
   GetAuthenticationService() noexcept;
 
-  services::usecases::IdentityService& GetIdentityService() noexcept;
+  application::services::IdentityService& GetIdentityService() noexcept;
 
-  services::usecases::PasswordService& GetPasswordService() noexcept;
+  application::services::PasswordService& GetPasswordService() noexcept;
 
-  services::usecases::SessionService& GetSessionService() noexcept;
+  application::services::SessionService& GetSessionService() noexcept;
 
  private:
   struct Impl;

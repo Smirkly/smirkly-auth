@@ -1,9 +1,9 @@
 #pragma once
 
-#include <auth/services/ports/repositories/sign_up_attempt_repository.hpp>
+#include <auth/application/ports/repositories/sign_up_attempt_repository.hpp>
 
 namespace smirkly::auth::infra::db::pg {
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 class PostgresSignUpAttemptRepository final
     : public ports::SignUpAttemptRepository {

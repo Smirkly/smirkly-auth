@@ -2,12 +2,12 @@
 
 #include <userver/storages/postgres/transaction.hpp>
 
-#include <auth/services/ports/uow/db_transaction.hpp>
+#include <auth/application/ports/uow/db_transaction.hpp>
 
 namespace smirkly::auth::infra::db::pg {
 class PgTransactionManager;
 
-class PgTransaction final : public services::ports::DbTransaction {
+class PgTransaction final : public application::ports::DbTransaction {
   friend class PgTransactionManager;
 
   explicit PgTransaction(USERVER_NAMESPACE::storages::postgres::Transaction tx);

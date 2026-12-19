@@ -9,7 +9,7 @@
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
 #include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/services/usecases/identity_service.hpp>
+#include <auth/application/services/identity_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 ResendEmailVerificationHandler::ResendEmailVerificationHandler(
@@ -42,9 +42,9 @@ ResendEmailVerificationHandler::HandleRequestJsonThrow(
 
   try {
     identity_service_.ResendEmailVerification(
-        services::contracts::ResendEmailVerificationCommand{.email = *email},
+        application::contracts::ResendEmailVerificationCommand{.email = *email},
         request_meta_extractor_.Extract(request));
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(
         request, e, utils::AuthErrorContext::kResendEmailVerification);
   }

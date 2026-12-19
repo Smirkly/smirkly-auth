@@ -6,8 +6,8 @@
 #include <string_view>
 
 #include <auth/domain/types/identifiers.hpp>
-#include <auth/services/contracts/auth_tokens.hpp>
-#include <auth/services/ports/security/jwt_token_provider.hpp>
+#include <auth/application/contracts/auth_tokens.hpp>
+#include <auth/application/ports/security/jwt_token_provider.hpp>
 
 namespace smirkly::auth::infra::security::jwt {
 struct JwtConfig {
@@ -21,11 +21,11 @@ struct JwtConfig {
 };
 
 class JwtCppTokenProvider final
-    : public services::ports::security::JwtTokenProvider {
+    : public application::ports::security::JwtTokenProvider {
  public:
   explicit JwtCppTokenProvider(JwtConfig config);
 
-  [[nodiscard]] services::contracts::AuthTokens GenerateTokens(
+  [[nodiscard]] application::contracts::AuthTokens GenerateTokens(
       const domain::UserId& user_id, const domain::SessionId& session_id,
       const domain::TokenFamilyId& token_family_id) const override;
 
@@ -37,10 +37,10 @@ class JwtCppTokenProvider final
       const domain::UserId& user_id, const domain::SessionId& session_id,
       const domain::TokenFamilyId& token_family_id) const override;
 
-  [[nodiscard]] services::ports::security::RefreshTokenClaims ParseRefreshToken(
+  [[nodiscard]] application::ports::security::RefreshTokenClaims ParseRefreshToken(
       std::string_view refresh_token) const override;
 
-  [[nodiscard]] services::ports::security::AccessTokenClaims ParseAccessToken(
+  [[nodiscard]] application::ports::security::AccessTokenClaims ParseAccessToken(
       std::string_view access_token) const override;
 
   [[nodiscard]] const std::string& GetPublicJwksJson() const noexcept;

@@ -12,7 +12,7 @@
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
 #include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/services/usecases/authentication_service.hpp>
+#include <auth/application/services/authentication_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 SignInHandler::SignInHandler(
@@ -73,7 +73,7 @@ SignInHandler::Value SignInHandler::HandleRequestJsonThrow(
 
     request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
     return response.ExtractValue();
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

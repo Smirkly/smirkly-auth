@@ -18,8 +18,8 @@ std::optional<std::chrono::system_clock::time_point> ToSysOpt(
 
 }  // namespace
 
-services::ports::PasswordReset ToDomain(const types::PasswordResetPg& row) {
-  return services::ports::PasswordReset{
+application::ports::PasswordReset ToDomain(const types::PasswordResetPg& row) {
+  return application::ports::PasswordReset{
       .id = row.id,
       .user_id = row.user_id,
       .token_hash = row.token_hash,

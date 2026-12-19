@@ -1,9 +1,9 @@
 #pragma once
 
-#include <auth/services/ports/support/verification_code_generator.hpp>
+#include <auth/application/ports/support/verification_code_generator.hpp>
 
 namespace smirkly::auth::tests::mocks {
-    class MockVerificationCodeGenerator : public services::ports::VerificationCodeGenerator {
+    class MockVerificationCodeGenerator : public application::ports::VerificationCodeGenerator {
     public:
         explicit MockVerificationCodeGenerator(
             std::string initial_code = "000000",

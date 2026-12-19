@@ -12,7 +12,7 @@
 namespace smirkly::auth::infra::security {
 namespace {
 
-class RecordingPasswordHasher final : public services::ports::PasswordHasher {
+class RecordingPasswordHasher final : public application::ports::PasswordHasher {
  public:
   std::string Hash(std::string_view password) const override {
     last_password = password;

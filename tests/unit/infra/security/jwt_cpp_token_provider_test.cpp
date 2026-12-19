@@ -1,5 +1,5 @@
 #include <auth/infra/security/jwt/jwt_cpp_token_provider.hpp>
-#include <auth/services/errors/access_token_errors.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
 
 #include <chrono>
 #include <filesystem>
@@ -14,7 +14,7 @@ namespace {
 using smirkly::auth::domain::SessionId;
 using smirkly::auth::domain::TokenFamilyId;
 using smirkly::auth::domain::UserId;
-using smirkly::auth::services::ports::security::JwtTokenProvider;
+using smirkly::auth::application::ports::security::JwtTokenProvider;
 
 using GenerateTokens = decltype(&JwtTokenProvider::GenerateTokens);
 static_assert(std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
@@ -120,7 +120,7 @@ UTEST(JwtCppTokenProvider, RejectsRefreshTokenAsAccessToken) {
       provider.GenerateRefreshToken(kUserId, kSessionId, kTokenFamilyId);
 
   EXPECT_THROW(static_cast<void>(provider.ParseAccessToken(refresh_token)),
-               smirkly::auth::services::errors::InvalidAccessToken);
+               smirkly::auth::application::errors::InvalidAccessToken);
 }
 
 UTEST(JwtCppTokenProvider, PublishesPublicJwks) {

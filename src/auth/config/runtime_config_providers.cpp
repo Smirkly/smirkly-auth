@@ -16,7 +16,7 @@ DynamicConfigAuthRuntimePolicyProvider::DynamicConfigAuthRuntimePolicyProvider(
   }
 }
 
-services::policies::AuthRuntimePolicies
+application::policies::AuthRuntimePolicies
 DynamicConfigAuthRuntimePolicyProvider::Get() const {
   const auto snapshot = source_.GetSnapshot();
   auto policies = snapshot[kAuthRuntimeConfig];

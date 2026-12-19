@@ -3,12 +3,12 @@
 #include <cstddef>
 #include <string>
 
-#include <auth/services/ports/security/token_generator.hpp>
+#include <auth/application/ports/security/token_generator.hpp>
 
 namespace smirkly::auth::infra::security {
 
 class RandomTokenGenerator final
-    : public services::ports::security::TokenGenerator {
+    : public application::ports::security::TokenGenerator {
  public:
   explicit RandomTokenGenerator(std::size_t byte_length = 32);
 

@@ -16,7 +16,7 @@ SmtpEmailVerificationSender::SmtpEmailVerificationSender(
 }
 
 void SmtpEmailVerificationSender::SendVerificationEmail(
-    const services::ports::VerificationEmail& msg) {
+    const application::ports::VerificationEmail& msg) {
   const auto result =
       smtp_sender_->SendVerificationCode(msg.to_email, msg.code);
 
@@ -26,12 +26,12 @@ void SmtpEmailVerificationSender::SendVerificationEmail(
         << " retryable=" << (result.retryable ? 1 : 0)
         << " error=" << result.error
         << " correlation_id=" << msg.correlation_id;
-    throw services::ports::EmailDeliveryError(oss.str(), result.retryable);
+    throw application::ports::EmailDeliveryError(oss.str(), result.retryable);
   }
 }
 
 void SmtpEmailVerificationSender::SendPasswordResetEmail(
-    const services::ports::PasswordResetEmail& msg) {
+    const application::ports::PasswordResetEmail& msg) {
   const auto result =
       smtp_sender_->SendPasswordResetToken(msg.to_email, msg.token);
 
@@ -41,7 +41,7 @@ void SmtpEmailVerificationSender::SendPasswordResetEmail(
         << " retryable=" << (result.retryable ? 1 : 0)
         << " error=" << result.error
         << " correlation_id=" << msg.correlation_id;
-    throw services::ports::EmailDeliveryError(oss.str(), result.retryable);
+    throw application::ports::EmailDeliveryError(oss.str(), result.retryable);
   }
 }
 }  // namespace smirkly::auth::infra::providers::email

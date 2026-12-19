@@ -5,11 +5,11 @@
 #include <string_view>
 
 #include <auth/infra/db/pg/transactions/pg_transaction.hpp>
-#include <auth/services/ports/uow/db_transaction.hpp>
+#include <auth/application/ports/uow/db_transaction.hpp>
 
 namespace smirkly::auth::infra::db::pg {
 
-inline PgTransaction& AsPgTx(services::ports::DbTransaction& tx,
+inline PgTransaction& AsPgTx(application::ports::DbTransaction& tx,
                              std::string_view where) {
   auto* pg_tx = dynamic_cast<PgTransaction*>(&tx);
   if (!pg_tx) {

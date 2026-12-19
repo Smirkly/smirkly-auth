@@ -7,7 +7,7 @@
 
 #include <userver/server/http/http_request.hpp>
 
-#include <auth/services/contracts/request_meta.hpp>
+#include <auth/application/contracts/request_meta.hpp>
 
 namespace smirkly::auth::infra::http {
     struct ClientIpExtractorConfig final {
@@ -41,7 +41,7 @@ namespace smirkly::auth::infra::http {
     public:
         explicit RequestMetaExtractor(ClientIpExtractorConfig config);
 
-        [[nodiscard]] services::contracts::RequestMeta Extract(
+        [[nodiscard]] application::contracts::RequestMeta Extract(
             const userver::server::http::HttpRequest &request
         ) const;
 

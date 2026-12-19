@@ -12,7 +12,7 @@
 
 namespace smirkly::auth::infra::db::pg {
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 namespace {
 pgsql::ClusterHostType ToPgHost(ports::ReadConsistency consistency) {
@@ -26,7 +26,7 @@ PostgresSessionRepository::PostgresSessionRepository(
     USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster)
     : pg_cluster_(std::move(pg_cluster)) {}
 
-domain::models::Session PostgresSessionRepository::Insert(
+domain::entities::Session PostgresSessionRepository::Insert(
     ports::DbTransaction& tx, const ports::NewSessionData& data) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::Insert");
 
@@ -45,7 +45,7 @@ domain::models::Session PostgresSessionRepository::Insert(
   return mappers::ToDomain(row);
 }
 
-std::optional<domain::models::Session> PostgresSessionRepository::FindById(
+std::optional<domain::entities::Session> PostgresSessionRepository::FindById(
     const domain::SessionId& session_id, ports::ReadConsistency consistency) {
   const auto res = pg_cluster_->Execute(
       ToPgHost(consistency), sql::kSessionsSelectById, session_id.Value());
@@ -59,14 +59,14 @@ std::optional<domain::models::Session> PostgresSessionRepository::FindById(
   return mappers::ToDomain(row);
 }
 
-std::vector<domain::models::Session>
+std::vector<domain::entities::Session>
 PostgresSessionRepository::ListActiveByUserId(
     const domain::UserId& user_id, ports::ReadConsistency consistency) {
   const auto res =
       pg_cluster_->Execute(ToPgHost(consistency),
                            sql::kSessionsSelectActiveByUserId, user_id.Value());
 
-  std::vector<domain::models::Session> sessions;
+  std::vector<domain::entities::Session> sessions;
   sessions.reserve(res.Size());
 
   for (const auto& row : res) {

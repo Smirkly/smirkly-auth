@@ -259,9 +259,9 @@ std::optional<std::string> ClientIpExtractor::Extract(
 RequestMetaExtractor::RequestMetaExtractor(ClientIpExtractorConfig config)
     : client_ip_extractor_(std::move(config)) {}
 
-services::contracts::RequestMeta RequestMetaExtractor::Extract(
+application::contracts::RequestMeta RequestMetaExtractor::Extract(
     const userver::server::http::HttpRequest& request) const {
-  services::contracts::RequestMeta meta;
+  application::contracts::RequestMeta meta;
   meta.ip = client_ip_extractor_.Extract(request);
 
   if (const auto user_agent = request.GetHeader("User-Agent");

@@ -2,11 +2,11 @@
 
 #include <string>
 
-#include <auth/services/ports/security/token_hasher.hpp>
+#include <auth/application/ports/security/token_hasher.hpp>
 
 namespace smirkly::auth::infra::security {
 class HmacSha256TokenHasher final
-    : public services::ports::security::TokenHasher {
+    : public application::ports::security::TokenHasher {
  public:
   explicit HmacSha256TokenHasher(std::string pepper);
 

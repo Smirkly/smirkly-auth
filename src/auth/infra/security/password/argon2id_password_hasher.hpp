@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-#include <auth/services/ports/security/password_hasher.hpp>
+#include <auth/application/ports/security/password_hasher.hpp>
 
 namespace smirkly::auth::infra::security {
 
@@ -16,7 +16,7 @@ struct Argon2idParams final {
   std::uint32_t hash_length{32};
 };
 
-class Argon2idPasswordHasher final : public services::ports::PasswordHasher {
+class Argon2idPasswordHasher final : public application::ports::PasswordHasher {
  public:
   explicit Argon2idPasswordHasher(Argon2idParams params = {});
 

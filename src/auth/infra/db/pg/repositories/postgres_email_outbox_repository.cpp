@@ -11,8 +11,8 @@
 
 namespace smirkly::auth::infra::db::pg {
 void PostgresEmailOutboxRepository::Insert(
-    services::ports::DbTransaction& tx,
-    const services::ports::EnqueueEmail& job) {
+    application::ports::DbTransaction& tx,
+    const application::ports::EnqueueEmail& job) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::Insert");
 
   USERVER_NAMESPACE::formats::json::ValueBuilder payload;
@@ -26,9 +26,9 @@ void PostgresEmailOutboxRepository::Insert(
       job.correlation_id);
 }
 
-std::vector<services::ports::EmailOutboxEntry>
+std::vector<application::ports::EmailOutboxEntry>
 PostgresEmailOutboxRepository::ClaimBatch(
-    services::ports::DbTransaction& tx, std::size_t batch_size,
+    application::ports::DbTransaction& tx, std::size_t batch_size,
     std::chrono::system_clock::time_point now,
     std::chrono::seconds stuck_timeout, std::size_t max_attempts) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::ClaimBatch");
@@ -45,11 +45,11 @@ PostgresEmailOutboxRepository::ClaimBatch(
   auto res = pg_tx.Native().Execute(sql::kEmailOutboxClaimBatch, limit, now_tz,
                                     lock_until_tz, max_attempts_i32);
 
-  std::vector<services::ports::EmailOutboxEntry> result;
+  std::vector<application::ports::EmailOutboxEntry> result;
   result.reserve(res.Size());
 
   for (const auto& row : res) {
-    services::ports::EmailOutboxEntry entry;
+    application::ports::EmailOutboxEntry entry;
 
     entry.id = row["id"].As<std::string>();
     entry.lease_id = row["lease_id"].As<std::string>();
@@ -74,7 +74,7 @@ PostgresEmailOutboxRepository::ClaimBatch(
 }
 
 bool PostgresEmailOutboxRepository::MarkSent(
-    services::ports::DbTransaction& tx, std::string_view id,
+    application::ports::DbTransaction& tx, std::string_view id,
     std::string_view lease_id, std::chrono::system_clock::time_point now,
     std::string_view last_error) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::MarkSent");
@@ -88,7 +88,7 @@ bool PostgresEmailOutboxRepository::MarkSent(
 }
 
 bool PostgresEmailOutboxRepository::Reschedule(
-    services::ports::DbTransaction& tx, std::string_view id,
+    application::ports::DbTransaction& tx, std::string_view id,
     std::string_view lease_id, std::chrono::system_clock::time_point next_at,
     std::string_view last_error) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::Reschedule");
@@ -105,7 +105,7 @@ bool PostgresEmailOutboxRepository::Reschedule(
 }
 
 bool PostgresEmailOutboxRepository::MarkDead(
-    services::ports::DbTransaction& tx, std::string_view id,
+    application::ports::DbTransaction& tx, std::string_view id,
     std::string_view lease_id, std::chrono::system_clock::time_point now,
     std::string_view last_error) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::MarkDead");

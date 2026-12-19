@@ -12,14 +12,14 @@ PgTransactionManager::PgTransactionManager(
     USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster)
     : pg_cluster_(std::move(pg_cluster)) {}
 
-std::unique_ptr<services::ports::DbTransaction> PgTransactionManager::Begin(
+std::unique_ptr<application::ports::DbTransaction> PgTransactionManager::Begin(
     std::string_view tx_name) {
   auto tx = pg_cluster_->Begin(
       std::string{tx_name},
       USERVER_NAMESPACE::storages::postgres::ClusterHostType::kMaster,
       USERVER_NAMESPACE::storages::postgres::TransactionOptions{});
 
-  return std::unique_ptr<services::ports::DbTransaction>(
+  return std::unique_ptr<application::ports::DbTransaction>(
       new PgTransaction(std::move(tx)));
 }
 }  // namespace smirkly::auth::infra::db::pg

@@ -5,7 +5,7 @@
 namespace {
 
 UTEST(DtoMappers, MapsUserVerificationFlags) {
-  smirkly::auth::domain::models::User user;
+  smirkly::auth::domain::entities::User user;
   user.id = "7c03fcb2-88a9-482c-a6f1-a95f86210aaa";
   user.username = "verified_user";
   user.password = "password-hash";

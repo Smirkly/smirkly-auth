@@ -4,15 +4,15 @@
 
 #include <userver/storages/postgres/postgres_fwd.hpp>
 
-#include <auth/services/ports/uow/transaction_manager.hpp>
+#include <auth/application/ports/uow/transaction_manager.hpp>
 
 namespace smirkly::auth::infra::db::pg {
-class PgTransactionManager final : public services::ports::TransactionManager {
+class PgTransactionManager final : public application::ports::TransactionManager {
  public:
   explicit PgTransactionManager(
       USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
 
-  std::unique_ptr<services::ports::DbTransaction> Begin(
+  std::unique_ptr<application::ports::DbTransaction> Begin(
       std::string_view tx_name) override;
 
  private:

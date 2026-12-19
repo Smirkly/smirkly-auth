@@ -10,7 +10,7 @@
 
 namespace smirkly::auth::infra::db::pg {
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 PostgresSignInAttemptRepository::PostgresSignInAttemptRepository(
     USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster)

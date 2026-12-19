@@ -12,9 +12,9 @@
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
 #include <auth/infra/http/request_meta_extractor.hpp>
-#include <auth/services/errors/verify_email_errors.hpp>
-#include <auth/services/policies/verification_code_policy.hpp>
-#include <auth/services/usecases/identity_service.hpp>
+#include <auth/application/errors/verify_email_errors.hpp>
+#include <auth/application/policies/verification_code_policy.hpp>
+#include <auth/application/services/identity_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 VerifyEmailHandler::VerifyEmailHandler(
@@ -45,7 +45,7 @@ VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
   }
 
   const bool invalid_code =
-      code->size() != services::policies::kVerificationCodeLength ||
+      code->size() != application::policies::kVerificationCodeLength ||
       !std::all_of(code->begin(), code->end(),
                    [](unsigned char c) { return std::isdigit(c); });
 
@@ -55,16 +55,16 @@ VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
   }
 
   const auto cmd =
-      services::contracts::VerifyEmailCommand{.email = *email, .code = *code};
+      application::contracts::VerifyEmailCommand{.email = *email, .code = *code};
 
   try {
     identity_service_.VerifyEmail(cmd,
                                   request_meta_extractor_.Extract(request));
-  } catch (const services::errors::AlreadyVerified&) {
+  } catch (const application::errors::AlreadyVerified&) {
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kNoContent);
     return {};
-  } catch (const services::errors::AuthError& e) {
+  } catch (const application::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e,
                                     utils::AuthErrorContext::kVerifyEmail);
   }

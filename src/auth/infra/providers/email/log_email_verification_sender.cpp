@@ -4,11 +4,11 @@
 
 namespace smirkly::auth::infra::providers::email {
 LogEmailVerificationSender::LogEmailVerificationSender(
-    services::ports::EmailVerificationSender& inner, std::string tag)
+    application::ports::EmailVerificationSender& inner, std::string tag)
     : inner_(inner), tag_(std::move(tag)) {}
 
 void LogEmailVerificationSender::SendVerificationEmail(
-    const services::ports::VerificationEmail& msg) {
+    const application::ports::VerificationEmail& msg) {
   LOG_INFO() << tag_ << " send_verification_email"
              << " correlation_id=" << msg.correlation_id
              << " locale=" << msg.locale;
@@ -26,7 +26,7 @@ void LogEmailVerificationSender::SendVerificationEmail(
 }
 
 void LogEmailVerificationSender::SendPasswordResetEmail(
-    const services::ports::PasswordResetEmail& msg) {
+    const application::ports::PasswordResetEmail& msg) {
   LOG_INFO() << tag_ << " send_password_reset_email"
              << " correlation_id=" << msg.correlation_id
              << " locale=" << msg.locale;

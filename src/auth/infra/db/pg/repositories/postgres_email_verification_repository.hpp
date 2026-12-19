@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include <auth/services/ports/repositories/email_verification_repository.hpp>
+#include <auth/application/ports/repositories/email_verification_repository.hpp>
 
 USERVER_NAMESPACE_BEGIN
 namespace storages::postgres {
@@ -13,7 +13,7 @@ using ClusterPtr = std::shared_ptr<Cluster>;
 USERVER_NAMESPACE_END
 
 namespace smirkly::auth::infra::db::pg {
-namespace ports = services::ports;
+namespace ports = application::ports;
 
 class PostgresEmailVerificationRepository
     : public ports::EmailVerificationRepository {

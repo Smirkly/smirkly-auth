@@ -6,7 +6,7 @@
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/usecases/session_service.hpp>
+#include <auth/application/services/session_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 LogoutHandler::LogoutHandler(

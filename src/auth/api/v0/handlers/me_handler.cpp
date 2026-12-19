@@ -7,7 +7,7 @@
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/components/auth_application_component.hpp>
-#include <auth/services/usecases/identity_service.hpp>
+#include <auth/application/services/identity_service.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 MeHandler::MeHandler(const userver::components::ComponentConfig& config,

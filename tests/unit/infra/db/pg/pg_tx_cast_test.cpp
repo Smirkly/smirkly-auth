@@ -7,7 +7,7 @@
 namespace smirkly::auth::infra::db::pg {
 namespace {
 
-class ForeignTransaction final : public services::ports::DbTransaction {
+class ForeignTransaction final : public application::ports::DbTransaction {
  public:
   void Commit() override {}
 };

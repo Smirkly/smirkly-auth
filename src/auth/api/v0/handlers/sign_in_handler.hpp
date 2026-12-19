@@ -6,7 +6,7 @@ namespace smirkly::auth::infra::http {
 class RequestMetaExtractor;
 }
 
-namespace smirkly::auth::services::usecases {
+namespace smirkly::auth::application::services {
 class AuthenticationService;
 }
 
@@ -25,7 +25,7 @@ class SignInHandler final
                                RequestContext& context) const override;
 
  private:
-  services::usecases::AuthenticationService& authentication_service_;
+  application::services::AuthenticationService& authentication_service_;
   smirkly::auth::infra::http::RequestMetaExtractor& request_meta_extractor_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

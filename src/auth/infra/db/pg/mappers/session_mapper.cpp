@@ -15,9 +15,9 @@ std::optional<std::chrono::system_clock::time_point> ToSysOpt(
 }
 }  // namespace
 
-domain::models::Session ToDomain(const types::SessionPg& r) {
+domain::entities::Session ToDomain(const types::SessionPg& r) {
   const auto expires_at = ToSys(r.expires_at);
-  return domain::models::Session{
+  return domain::entities::Session{
       .id = domain::SessionId{r.id},
       .user_id = domain::UserId{r.user_id},
       .device_id = r.device_id,

@@ -15,17 +15,17 @@ namespace smirkly::auth::infra::db::pg::mappers {
             return tp->GetUnderlying();
         }
 
-        domain::models::DeviceType DeviceTypeFromPg(std::string_view value) {
-            if (value == "ios") return domain::models::DeviceType::kIos;
-            if (value == "android") return domain::models::DeviceType::kAndroid;
-            if (value == "web") return domain::models::DeviceType::kWeb;
-            if (value == "desktop") return domain::models::DeviceType::kDesktop;
+        domain::entities::DeviceType DeviceTypeFromPg(std::string_view value) {
+            if (value == "ios") return domain::entities::DeviceType::kIos;
+            if (value == "android") return domain::entities::DeviceType::kAndroid;
+            if (value == "web") return domain::entities::DeviceType::kWeb;
+            if (value == "desktop") return domain::entities::DeviceType::kDesktop;
             throw std::runtime_error("unknown device_type_enum value");
         }
     }
 
-    domain::models::Device ToDomain(const types::DevicePg &r) {
-        domain::models::Device d;
+    domain::entities::Device ToDomain(const types::DevicePg &r) {
+        domain::entities::Device d;
         d.id = r.id;
         d.user_id = r.user_id;
         d.device_type = DeviceTypeFromPg(r.device_type);
@@ -38,15 +38,15 @@ namespace smirkly::auth::infra::db::pg::mappers {
         return d;
     }
 
-    std::string ToPg(domain::models::DeviceType type) {
+    std::string ToPg(domain::entities::DeviceType type) {
         switch (type) {
-            case domain::models::DeviceType::kIos:
+            case domain::entities::DeviceType::kIos:
                 return "ios";
-            case domain::models::DeviceType::kAndroid:
+            case domain::entities::DeviceType::kAndroid:
                 return "android";
-            case domain::models::DeviceType::kWeb:
+            case domain::entities::DeviceType::kWeb:
                 return "web";
-            case domain::models::DeviceType::kDesktop:
+            case domain::entities::DeviceType::kDesktop:
                 return "desktop";
         }
 

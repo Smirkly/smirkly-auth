@@ -6,7 +6,7 @@
 #include <userver/components/loggable_component_base.hpp>
 #include <userver/yaml_config/schema.hpp>
 
-namespace smirkly::auth::services::ports {
+namespace smirkly::auth::application::ports {
 class EmailOutboxRepository;
 class EmailVerificationRepository;
 class PasswordResetRepository;
@@ -16,7 +16,7 @@ class UserRepository;
 class TransactionManager;
 class DeviceRepository;
 class SessionRepository;
-}  // namespace smirkly::auth::services::ports
+}  // namespace smirkly::auth::application::ports
 
 namespace smirkly::auth::components {
 class AuthInfraComponent final
@@ -31,51 +31,51 @@ class AuthInfraComponent final
 
   static userver::yaml_config::Schema GetStaticConfigSchema();
 
-  services::ports::UserRepository& GetUserRepository() noexcept;
+  application::ports::UserRepository& GetUserRepository() noexcept;
 
-  const services::ports::UserRepository& GetUserRepository() const noexcept;
+  const application::ports::UserRepository& GetUserRepository() const noexcept;
 
-  services::ports::EmailOutboxRepository& GetEmailOutboxRepository() noexcept;
+  application::ports::EmailOutboxRepository& GetEmailOutboxRepository() noexcept;
 
-  const services::ports::EmailOutboxRepository& GetEmailOutboxRepository()
+  const application::ports::EmailOutboxRepository& GetEmailOutboxRepository()
       const noexcept;
 
-  services::ports::EmailVerificationRepository&
+  application::ports::EmailVerificationRepository&
   GetEmailVerificationRepository() noexcept;
 
-  const services::ports::EmailVerificationRepository&
+  const application::ports::EmailVerificationRepository&
   GetEmailVerificationRepository() const noexcept;
 
-  services::ports::SignUpAttemptRepository&
+  application::ports::SignUpAttemptRepository&
   GetSignUpAttemptRepository() noexcept;
 
-  const services::ports::SignUpAttemptRepository& GetSignUpAttemptRepository()
+  const application::ports::SignUpAttemptRepository& GetSignUpAttemptRepository()
       const noexcept;
 
-  services::ports::SignInAttemptRepository&
+  application::ports::SignInAttemptRepository&
   GetSignInAttemptRepository() noexcept;
 
-  const services::ports::SignInAttemptRepository& GetSignInAttemptRepository()
+  const application::ports::SignInAttemptRepository& GetSignInAttemptRepository()
       const noexcept;
 
-  services::ports::PasswordResetRepository&
+  application::ports::PasswordResetRepository&
   GetPasswordResetRepository() noexcept;
 
-  const services::ports::PasswordResetRepository& GetPasswordResetRepository()
+  const application::ports::PasswordResetRepository& GetPasswordResetRepository()
       const noexcept;
 
-  services::ports::DeviceRepository& GetDeviceRepository() noexcept;
+  application::ports::DeviceRepository& GetDeviceRepository() noexcept;
 
-  const services::ports::DeviceRepository& GetDeviceRepository() const noexcept;
+  const application::ports::DeviceRepository& GetDeviceRepository() const noexcept;
 
-  services::ports::SessionRepository& GetSessionRepository() noexcept;
+  application::ports::SessionRepository& GetSessionRepository() noexcept;
 
-  const services::ports::SessionRepository& GetSessionRepository()
+  const application::ports::SessionRepository& GetSessionRepository()
       const noexcept;
 
-  services::ports::TransactionManager& GetTransactionManager() noexcept;
+  application::ports::TransactionManager& GetTransactionManager() noexcept;
 
-  const services::ports::TransactionManager& GetTransactionManager()
+  const application::ports::TransactionManager& GetTransactionManager()
       const noexcept;
 
  private:
