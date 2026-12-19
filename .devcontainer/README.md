@@ -1,4 +1,54 @@
-This devcontainer is for local development only. It is not used by the production image.
+# Developing auth in CLion
+
+## CLion with OpenBao
+
+Use a local checkout of `smirkly-auth` with its submodules and a sibling
+[`smirkly-platform`](https://github.com/Smirkly/smirkly-platform) checkout
+that includes [the secdist contract](https://github.com/Smirkly/smirkly-platform/pull/3).
+This mode uses Docker Desktop, Docker Compose with `!override` support,
+Bash and OpenSSL on the host.
+
+1. Stop any previous auth process on port `8080`. For the standalone stack,
+   run `docker compose --profile dev stop` from the auth checkout.
+2. Open [openbao/devcontainer.json](openbao/devcontainer.json) in CLion.
+   Choose **Create Dev Container and Mount Sources** and select CLion as
+   the backend. The sibling checkout must be available on the host.
+3. Allow the host initialization script to run. It calls the platform's
+   idempotent local setup and builds the native workspace image. If the
+   client skips the initialization hook, run
+   `bash .devcontainer/openbao/initialize.sh` from the auth checkout.
+4. Wait for CMake to load the `debug` preset. Select **Auth (Dev Container)**
+   and click **Run** or **Debug**. CLion builds the target before starting it.
+   Use the same buttons after edits. Stop the binary in CLion to keep its
+   dependencies running.
+
+The first native build downloads and compiles userver. The IDE workspace
+stays alive independently of the auth process. Port `8080` responds after
+the executable starts. Check `curl -i http://localhost:8080/ping` on the host
+and open [Mailpit](http://127.0.0.1:18025) to see verification messages.
+The `SMIRKLY_AUTH_PORT` and `AUTH_IDE_MAILPIT_PORT` variables override these
+published ports.
+
+This Compose project runs PostgreSQL, migrations, Mailpit and the platform's
+local OpenBao stack. It uses its own database volume and the platform's
+ignored seed files. The workspace waits for the Agent to render
+`/run/secrets/smirkly-auth/secdist.json` and `jwt_private_key.pem`. It reads
+the rendered volume and matching public key through read-only mounts.
+The standalone `configs/secrets` directory is hidden inside this workspace.
+The workspace has no AppRole mount or connection to the OpenBao network.
+
+To pick up new seed values, close the Dev Container, run the following
+command from the auth checkout and reopen it. The database volume survives.
+The PostgreSQL role password must still match its seed.
+
+```bash
+docker compose -f docker-compose.devcontainer-openbao.yml down
+```
+
+## Standalone Dev Container
+
+This mode uses a local secdist file and JWT pair. Follow the
+[standalone setup](../README.md#standalone-development) first.
 
 It uses the self-contained `docker-compose.devcontainer.yml` to start:
 
