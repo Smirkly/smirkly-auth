@@ -36,7 +36,7 @@ RefreshHandler::Value RefreshHandler::HandleRequestJsonThrow(
 
     userver::formats::json::ValueBuilder response;
     response["tokens"]["access_token"] = result.access_token;
-    response["session_id"] = result.session_id;
+    response["session_id"] = result.session_id.Value();
 
     request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
     return response.ExtractValue();

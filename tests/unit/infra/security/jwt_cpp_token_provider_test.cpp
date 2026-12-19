@@ -5,11 +5,29 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <type_traits>
 
 #include <userver/formats/json.hpp>
 #include <userver/utest/utest.hpp>
 
 namespace {
+using smirkly::auth::domain::SessionId;
+using smirkly::auth::domain::TokenFamilyId;
+using smirkly::auth::domain::UserId;
+using smirkly::auth::services::ports::security::JwtTokenProvider;
+
+using GenerateTokens = decltype(&JwtTokenProvider::GenerateTokens);
+static_assert(std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
+                                  UserId, SessionId, TokenFamilyId>);
+static_assert(!std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
+                                   SessionId, UserId, TokenFamilyId>);
+static_assert(!std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
+                                   UserId, TokenFamilyId, SessionId>);
+
+const UserId kUserId{"7c03fcb2-88a9-482c-a6f1-a95f86210aaa"};
+const SessionId kSessionId{"8296d634-a545-4d34-a48b-557b246e8038"};
+const TokenFamilyId kTokenFamilyId{"6ac66b0e-ddc0-4116-b098-8f54d8947f58"};
+
 std::filesystem::path ProjectRoot() {
   const auto relative_key_path = std::filesystem::path{
       "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key"};
@@ -56,56 +74,50 @@ UTEST(JwtCppTokenProvider, GenerateAndParseRefreshTokenRs256) {
   auto provider = MakeProvider();
 
   const auto tokens =
-      provider.GenerateTokens("7c03fcb2-88a9-482c-a6f1-a95f86210aaa",
-                              "8296d634-a545-4d34-a48b-557b246e8038",
-                              "6ac66b0e-ddc0-4116-b098-8f54d8947f58");
+      provider.GenerateTokens(kUserId, kSessionId, kTokenFamilyId);
 
   EXPECT_FALSE(tokens.access_token.empty());
   EXPECT_FALSE(tokens.refresh_token.empty());
 
   const auto claims = provider.ParseRefreshToken(tokens.refresh_token);
-  EXPECT_EQ(claims.user_id, "7c03fcb2-88a9-482c-a6f1-a95f86210aaa");
-  EXPECT_EQ(claims.session_id, "8296d634-a545-4d34-a48b-557b246e8038");
+  EXPECT_EQ(claims.user_id, kUserId);
+  EXPECT_EQ(claims.session_id, kSessionId);
   ASSERT_TRUE(claims.token_family_id.has_value());
-  EXPECT_EQ(*claims.token_family_id, "6ac66b0e-ddc0-4116-b098-8f54d8947f58");
+  EXPECT_EQ(*claims.token_family_id, kTokenFamilyId);
 }
 
 UTEST(JwtCppTokenProvider, GenerateAndParseAccessTokenRs256) {
   auto provider = MakeProvider();
 
-  const auto access_token =
-      provider.GenerateAccessToken("7c03fcb2-88a9-482c-a6f1-a95f86210aaa",
-                                   "8296d634-a545-4d34-a48b-557b246e8038");
+  const auto access_token = provider.GenerateAccessToken(kUserId, kSessionId);
 
   EXPECT_FALSE(access_token.empty());
 
   const auto claims = provider.ParseAccessToken(access_token);
-  EXPECT_EQ(claims.user_id, "7c03fcb2-88a9-482c-a6f1-a95f86210aaa");
-  EXPECT_EQ(claims.session_id, "8296d634-a545-4d34-a48b-557b246e8038");
+  EXPECT_EQ(claims.user_id, kUserId);
+  EXPECT_EQ(claims.session_id, kSessionId);
 }
 
 UTEST(JwtCppTokenProvider, ParsesCompactUuidClaimsAsCanonical) {
   auto provider = MakeProvider();
 
-  const auto refresh_token =
-      provider.GenerateRefreshToken("7c03fcb288a9482ca6f1a95f86210aaa",
-                                    "8296d634a5454d34a48b557b246e8038",
-                                    "6ac66b0eddc04116b0988f54d8947f58");
+  const auto refresh_token = provider.GenerateRefreshToken(
+      UserId{"7c03fcb288a9482ca6f1a95f86210aaa"},
+      SessionId{"8296d634a5454d34a48b557b246e8038"},
+      TokenFamilyId{"6ac66b0eddc04116b0988f54d8947f58"});
 
   const auto claims = provider.ParseRefreshToken(refresh_token);
-  EXPECT_EQ(claims.user_id, "7c03fcb2-88a9-482c-a6f1-a95f86210aaa");
-  EXPECT_EQ(claims.session_id, "8296d634-a545-4d34-a48b-557b246e8038");
+  EXPECT_EQ(claims.user_id, kUserId);
+  EXPECT_EQ(claims.session_id, kSessionId);
   ASSERT_TRUE(claims.token_family_id.has_value());
-  EXPECT_EQ(*claims.token_family_id, "6ac66b0e-ddc0-4116-b098-8f54d8947f58");
+  EXPECT_EQ(*claims.token_family_id, kTokenFamilyId);
 }
 
 UTEST(JwtCppTokenProvider, RejectsRefreshTokenAsAccessToken) {
   auto provider = MakeProvider();
 
   const auto refresh_token =
-      provider.GenerateRefreshToken("7c03fcb2-88a9-482c-a6f1-a95f86210aaa",
-                                    "8296d634-a545-4d34-a48b-557b246e8038",
-                                    "6ac66b0e-ddc0-4116-b098-8f54d8947f58");
+      provider.GenerateRefreshToken(kUserId, kSessionId, kTokenFamilyId);
 
   EXPECT_THROW(static_cast<void>(provider.ParseAccessToken(refresh_token)),
                smirkly::auth::services::errors::InvalidAccessToken);

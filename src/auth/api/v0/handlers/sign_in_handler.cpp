@@ -62,7 +62,7 @@ SignInHandler::Value SignInHandler::HandleRequestJsonThrow(
     response["user"]["is_email_verified"] = result.user.is_email_verified;
     response["user"]["is_phone_verified"] = result.user.is_phone_verified;
 
-    response["session_id"] = result.session_id;
+    response["session_id"] = result.session_id.Value();
     response["tokens"]["access_token"] = result.tokens.access_token;
 
     auth::SetRefreshCookie(request, result.tokens.refresh_token,

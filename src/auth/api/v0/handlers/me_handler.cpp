@@ -30,7 +30,7 @@ MeHandler::Value MeHandler::HandleRequestJsonThrow(const HttpRequest& request,
 
         userver::formats::json::ValueBuilder response;
         response["user"] = user_dto.ToJson();
-        response["session_id"] = result.session_id;
+        response["session_id"] = result.session_id.Value();
 
         request.GetHttpResponse().SetStatus(
             userver::server::http::HttpStatus::kOk);

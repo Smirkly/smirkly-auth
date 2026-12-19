@@ -17,7 +17,7 @@ contracts::SessionsResult SessionService::ListSessions(
 }
 
 void SessionService::RevokeSession(const contracts::AuthContext& context,
-                                   std::string_view session_id) {
+                                   const domain::SessionId& session_id) {
   const auto target_session =
       session_repo_.FindById(session_id, ports::ReadConsistency::kStrong);
   if (!target_session) {

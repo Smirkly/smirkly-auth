@@ -23,8 +23,8 @@ struct SessionServiceFixture final {
 };
 
 const contracts::AuthContext kContext{
-    .user_id = "user-id",
-    .session_id = "current-session-id",
+    .user_id = auth::domain::UserId{"user-id"},
+    .session_id = auth::domain::SessionId{"current-session-id"},
 };
 
 UTEST(SessionService, ListsActiveSessionsUsingStrongRead) {
@@ -43,7 +43,7 @@ UTEST(SessionService, ListsActiveSessionsUsingStrongRead) {
   const auto result = fixture.session_service.ListSessions(kContext);
 
   ASSERT_EQ(result.sessions.size(), 1);
-  EXPECT_EQ(result.sessions.front().id, "current-session-id");
+  EXPECT_EQ(result.sessions.front().id.Value(), "current-session-id");
   EXPECT_EQ(fixture.session_repo.last_list_consistency,
             ports::ReadConsistency::kStrong);
 }
@@ -54,7 +54,8 @@ UTEST(SessionService, RevokesOwnedSessionTransactionally) {
       "target-session-id", MakeSession("target-session-id", "user-id",
                                        "family-id", "token-hash:target"));
 
-  fixture.session_service.RevokeSession(kContext, "target-session-id");
+  fixture.session_service.RevokeSession(
+      kContext, auth::domain::SessionId{"target-session-id"});
 
   EXPECT_TRUE(fixture.session_repo.sessions.at("target-session-id")
                   .revoked_at.has_value());
@@ -69,9 +70,9 @@ UTEST(SessionService, RejectsSessionOwnedByAnotherUser) {
       "target-session-id", MakeSession("target-session-id", "other-user-id",
                                        "family-id", "token-hash:target"));
 
-  EXPECT_THROW(
-      fixture.session_service.RevokeSession(kContext, "target-session-id"),
-      errors::SessionForbidden);
+  EXPECT_THROW(fixture.session_service.RevokeSession(
+                   kContext, auth::domain::SessionId{"target-session-id"}),
+               errors::SessionForbidden);
   EXPECT_FALSE(fixture.session_repo.sessions.at("target-session-id")
                    .revoked_at.has_value());
   EXPECT_EQ(fixture.tx_manager.begin_count, 0);
