@@ -1,35 +1,17 @@
 #pragma once
 
-#include <stdexcept>
+#include <auth/services/errors/auth_error.hpp>
 
 namespace smirkly::auth::services::errors {
-    class RefreshError : public std::runtime_error {
-    public:
-        using std::runtime_error::runtime_error;
-    };
 
-    class InvalidRefreshToken final : public RefreshError {
-    public:
-        using RefreshError::RefreshError;
-    };
+using InvalidRefreshToken = TypedAuthError<AuthErrorCode::kInvalidRefreshToken>;
+using RefreshSessionNotFound =
+    TypedAuthError<AuthErrorCode::kRefreshSessionNotFound>;
+using RefreshSessionRevoked =
+    TypedAuthError<AuthErrorCode::kRefreshSessionRevoked>;
+using RefreshTokenReuseDetected =
+    TypedAuthError<AuthErrorCode::kRefreshTokenReuseDetected>;
+using RefreshSessionExpired =
+    TypedAuthError<AuthErrorCode::kRefreshSessionExpired>;
 
-    class RefreshSessionNotFound final : public RefreshError {
-    public:
-        using RefreshError::RefreshError;
-    };
-
-    class RefreshSessionRevoked final : public RefreshError {
-    public:
-        using RefreshError::RefreshError;
-    };
-
-    class RefreshTokenReuseDetected final : public RefreshError {
-    public:
-        using RefreshError::RefreshError;
-    };
-
-    class RefreshSessionExpired final : public RefreshError {
-    public:
-        using RefreshError::RefreshError;
-    };
-}
+}  // namespace smirkly::auth::services::errors

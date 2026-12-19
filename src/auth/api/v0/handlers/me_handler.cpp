@@ -45,7 +45,7 @@ MeHandler::Value MeHandler::HandleRequestJsonThrow(const HttpRequest& request,
 
     request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
     return response.ExtractValue();
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

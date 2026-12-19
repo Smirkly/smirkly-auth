@@ -47,7 +47,7 @@ SignUpHandler::Value SignUpHandler::HandleRequestJsonThrow(
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kCreated);
     return builder.ExtractValue();
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 }

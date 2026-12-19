@@ -66,7 +66,7 @@ VerifyEmailHandler::Value VerifyEmailHandler::HandleRequestJsonThrow(
     request.GetHttpResponse().SetStatus(
         userver::server::http::HttpStatus::kNoContent);
     return {};
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e,
                                     utils::AuthErrorContext::kVerifyEmail);
   }
