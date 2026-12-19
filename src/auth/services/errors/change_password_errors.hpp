@@ -1,20 +1,12 @@
 #pragma once
 
-#include <stdexcept>
+#include <auth/services/errors/auth_error.hpp>
 
 namespace smirkly::auth::services::errors {
-    class ChangePasswordError : public std::runtime_error {
-    public:
-        using std::runtime_error::runtime_error;
-    };
 
-    class ChangePasswordValidation final : public ChangePasswordError {
-    public:
-        using ChangePasswordError::ChangePasswordError;
-    };
+using InvalidCurrentPassword =
+    TypedAuthError<AuthErrorCode::kInvalidCurrentPassword>;
+using ChangePasswordValidation =
+    TypedAuthError<AuthErrorCode::kChangePasswordValidation>;
 
-    class InvalidCurrentPassword final : public ChangePasswordError {
-    public:
-        using ChangePasswordError::ChangePasswordError;
-    };
-}
+}  // namespace smirkly::auth::services::errors

@@ -51,7 +51,7 @@ PasswordResetRequestHandler::HandleRequestJsonThrow(const HttpRequest& request,
     password_service_.RequestReset(
         services::contracts::RequestPasswordResetCommand{.email = *email},
         request_meta_extractor_.Extract(request));
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 

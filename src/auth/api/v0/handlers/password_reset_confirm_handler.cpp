@@ -68,7 +68,7 @@ PasswordResetConfirmHandler::HandleRequestJsonThrow(const HttpRequest& request,
             .new_password = *new_password,
         },
         request_meta_extractor_.Extract(request));
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(request, e);
   }
 

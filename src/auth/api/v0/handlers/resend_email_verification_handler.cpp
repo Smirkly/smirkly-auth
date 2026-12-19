@@ -46,7 +46,7 @@ ResendEmailVerificationHandler::HandleRequestJsonThrow(
     identity_service_.ResendEmailVerification(
         services::contracts::ResendEmailVerificationCommand{.email = *email},
         request_meta_extractor_.Extract(request));
-  } catch (const std::exception& e) {
+  } catch (const services::errors::AuthError& e) {
     return utils::AuthErrorResponse(
         request, e, utils::AuthErrorContext::kResendEmailVerification);
   }

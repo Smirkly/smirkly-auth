@@ -1,31 +1,13 @@
 #pragma once
 
-#include <stdexcept>
-#include <string>
+#include <auth/services/errors/auth_error.hpp>
 
 namespace smirkly::auth::services::errors {
-class SignInError : public std::runtime_error {
- public:
-  using std::runtime_error::runtime_error;
-};
 
-class SignInValidation final : public SignInError {
- public:
-  using SignInError::SignInError;
-};
+using SignInValidation = TypedAuthError<AuthErrorCode::kSignInValidation>;
+using InvalidCredentials = TypedAuthError<AuthErrorCode::kInvalidCredentials>;
+using EmailNotVerified = TypedAuthError<AuthErrorCode::kEmailNotVerified>;
+using TooManySignInAttempts =
+    TypedAuthError<AuthErrorCode::kTooManySignInAttempts>;
 
-class InvalidCredentials final : public SignInError {
- public:
-  using SignInError::SignInError;
-};
-
-class EmailNotVerified final : public SignInError {
- public:
-  using SignInError::SignInError;
-};
-
-class TooManySignInAttempts final : public SignInError {
- public:
-  using SignInError::SignInError;
-};
 }  // namespace smirkly::auth::services::errors

@@ -1,41 +1,16 @@
 #pragma once
 
-#include <stdexcept>
+#include <auth/services/errors/auth_error.hpp>
 
 namespace smirkly::auth::services::errors {
-    struct AccessTokenError : std::runtime_error {
-        using std::runtime_error::runtime_error;
-    };
 
-    struct MissingAccessToken : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
+using MissingAccessToken = TypedAuthError<AuthErrorCode::kMissingAccessToken>;
+using InvalidAccessToken = TypedAuthError<AuthErrorCode::kInvalidAccessToken>;
+using AuthSessionNotFound = TypedAuthError<AuthErrorCode::kAuthSessionNotFound>;
+using AuthSessionRevoked = TypedAuthError<AuthErrorCode::kAuthSessionRevoked>;
+using AuthSessionExpired = TypedAuthError<AuthErrorCode::kAuthSessionExpired>;
+using AuthUserNotFound = TypedAuthError<AuthErrorCode::kAuthUserNotFound>;
+using SessionForbidden = TypedAuthError<AuthErrorCode::kSessionForbidden>;
+using SessionNotFound = TypedAuthError<AuthErrorCode::kSessionNotFound>;
 
-    struct InvalidAccessToken : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
-
-    struct AuthSessionNotFound : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
-
-    struct AuthSessionRevoked : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
-
-    struct AuthSessionExpired : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
-
-    struct AuthUserNotFound : AccessTokenError {
-        using AccessTokenError::AccessTokenError;
-    };
-
-    struct SessionNotFound : std::runtime_error {
-        using std::runtime_error::runtime_error;
-    };
-
-    struct SessionForbidden : std::runtime_error {
-        using std::runtime_error::runtime_error;
-    };
-}
+}  // namespace smirkly::auth::services::errors

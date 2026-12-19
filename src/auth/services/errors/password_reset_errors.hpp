@@ -1,32 +1,16 @@
 #pragma once
 
-#include <stdexcept>
+#include <auth/services/errors/auth_error.hpp>
 
 namespace smirkly::auth::services::errors {
 
-class PasswordResetError : public std::runtime_error {
- public:
-  using std::runtime_error::runtime_error;
-};
-
-class PasswordResetValidation final : public PasswordResetError {
- public:
-  using PasswordResetError::PasswordResetError;
-};
-
-class InvalidPasswordResetToken final : public PasswordResetError {
- public:
-  using PasswordResetError::PasswordResetError;
-};
-
-class PasswordResetExpired final : public PasswordResetError {
- public:
-  using PasswordResetError::PasswordResetError;
-};
-
-class TooManyPasswordResetAttempts final : public PasswordResetError {
- public:
-  using PasswordResetError::PasswordResetError;
-};
+using PasswordResetValidation =
+    TypedAuthError<AuthErrorCode::kPasswordResetValidation>;
+using TooManyPasswordResetAttempts =
+    TypedAuthError<AuthErrorCode::kTooManyPasswordResetAttempts>;
+using PasswordResetExpired =
+    TypedAuthError<AuthErrorCode::kPasswordResetExpired>;
+using InvalidPasswordResetToken =
+    TypedAuthError<AuthErrorCode::kInvalidPasswordResetToken>;
 
 }  // namespace smirkly::auth::services::errors
