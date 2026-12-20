@@ -27,6 +27,7 @@ endif()
 
 find_package(OpenSSL REQUIRED Crypto)
 find_package(Argon2 REQUIRED)
+find_package(ICU REQUIRED COMPONENTS uc)
 
 userver_setup_environment()
 
@@ -89,6 +90,7 @@ target_link_libraries(
         userver::postgresql
         ${PROJECT_NAME}_sql
         Argon2::Argon2
+        ICU::uc
         CURL::libcurl
         OpenSSL::Crypto
         cpp-jwt

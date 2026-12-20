@@ -12,6 +12,7 @@
 #include <auth/application/factories/session_factory.hpp>
 #include <auth/application/policies/rate_limit_policy.hpp>
 #include <auth/application/policies/session_activity_policy.hpp>
+#include <auth/application/validation/password_validator.hpp>
 
 namespace smirkly::auth::application::services {
 
@@ -74,7 +75,8 @@ contracts::SignInResult AuthenticationService::SignIn(
   }
   const auto& user = *user_opt;
 
-  if (!deps_.passwords.Verify(cmd.password, user.password)) {
+  if (!validation::VerifyExistingPassword(deps_.passwords, cmd.password,
+                                          user.password)) {
     record_failed_attempt();
     throw errors::InvalidCredentials("invalid credentials");
   }

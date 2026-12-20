@@ -38,7 +38,7 @@ async def test_password_hashing_uses_dedicated_task_processor(
         json={
             "username": f"hash_{unique[:16]}",
             "email": f"hash-{unique}@example.com",
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
     assert response.status == 201

@@ -55,7 +55,7 @@ UTEST(IdentityServiceSignUp, UsesDedicatedHashersForPasswordAndEmailCode) {
   const auto result = fixture.identity_service.SignUp(
       contracts::SignUpCommand{
           .username = "unit_signup",
-          .password = "StrongPass123!",
+          .password = "StrongerPass123!",
           .phone = std::nullopt,
           .email = "unit-signup@example.com",
       },
@@ -66,7 +66,7 @@ UTEST(IdentityServiceSignUp, UsesDedicatedHashersForPasswordAndEmailCode) {
 
   EXPECT_EQ(fixture.policies.read_count, 1);
   EXPECT_EQ(result.user.id, "inserted-user-id");
-  EXPECT_EQ(result.user.password, "hash:StrongPass123!");
+  EXPECT_EQ(result.user.password, "hash:StrongerPass123!");
   EXPECT_EQ(fixture.password_hasher.hash_count, 1);
   EXPECT_EQ(fixture.password_hasher.verify_count, 0);
 
@@ -92,7 +92,7 @@ UTEST(IdentityServiceSignUp,
   EXPECT_THROW(static_cast<void>(fixture.identity_service.SignUp(
                    contracts::SignUpCommand{
                        .username = "unit_signup",
-                       .password = "StrongPass123!",
+                       .password = "StrongerPass123!",
                        .phone = std::nullopt,
                        .email = "unit-signup@example.com",
                    },

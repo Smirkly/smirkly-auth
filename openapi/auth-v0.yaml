@@ -521,7 +521,10 @@ components:
         password:
           type: string
           format: password
-          minLength: 8
+          description: >-
+            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Spaces are significant. Common and username-based passwords are rejected.
+          minLength: 15
           maxLength: 256
 
     SignInRequest:
@@ -594,7 +597,10 @@ components:
         new_password:
           type: string
           format: password
-          minLength: 8
+          description: >-
+            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Spaces are significant. Common and username-based passwords are rejected.
+          minLength: 15
           maxLength: 256
 
     ChangePasswordRequest:
@@ -609,7 +615,10 @@ components:
         new_password:
           type: string
           format: password
-          minLength: 8
+          description: >-
+            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Spaces are significant. Common and username-based passwords are rejected.
+          minLength: 15
           maxLength: 256
 
     SignInResponse:

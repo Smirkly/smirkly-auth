@@ -15,22 +15,15 @@ namespace smirkly::auth::application::services {
 
 PasswordService::PasswordService(Dependencies deps,
                                  policies::PasswordPolicy password_policy)
-    : deps_(deps),
-      max_password_length_(password_policy.max_length),
-      password_validator_(std::move(password_policy)) {}
+    : deps_(deps), password_validator_(std::move(password_policy)) {}
 
 void PasswordService::ChangePassword(
     const contracts::AuthContext& context,
     const contracts::ChangePasswordCommand& cmd) {
-  if (cmd.current_password.empty()) {
-    throw errors::ChangePasswordValidation("current password is required");
-  }
-  if (cmd.current_password.size() > max_password_length_) {
-    throw errors::ChangePasswordValidation("current password is too long");
-  }
-
+  std::string new_password;
   try {
-    password_validator_.Validate(cmd.new_password);
+    validation::PasswordValidator::ValidateExisting(cmd.current_password);
+    new_password = password_validator_.ValidateAndNormalize(cmd.new_password);
   } catch (const std::invalid_argument& e) {
     throw errors::ChangePasswordValidation(e.what());
   }
@@ -41,15 +34,22 @@ void PasswordService::ChangePassword(
     throw errors::AuthUserNotFound("user not found");
   }
 
-  if (!deps_.passwords.Verify(cmd.current_password, user_opt->password)) {
+  if (!validation::VerifyExistingPassword(deps_.passwords, cmd.current_password,
+                                          user_opt->password)) {
     throw errors::InvalidCurrentPassword("invalid current password");
   }
-  if (deps_.passwords.Verify(cmd.new_password, user_opt->password)) {
+  if (validation::PasswordValidator::MatchesUsername(new_password,
+                                                     user_opt->username)) {
+    throw errors::ChangePasswordValidation(
+        "password is based on username, choose a unique passphrase");
+  }
+  if (validation::VerifyExistingPassword(deps_.passwords, cmd.new_password,
+                                         user_opt->password)) {
     throw errors::ChangePasswordValidation(
         "new password must differ from current password");
   }
 
-  const auto new_password_hash = deps_.passwords.Hash(cmd.new_password);
+  const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.change_password");
   deps_.users.UpdatePasswordHash(*tx, context.user_id.Value(),
                                  new_password_hash);
@@ -105,8 +105,9 @@ void PasswordService::RequestReset(
 void PasswordService::ConfirmReset(
     const contracts::ConfirmPasswordResetCommand& cmd,
     const contracts::RequestMeta& meta) {
+  std::string new_password;
   try {
-    password_validator_.Validate(cmd.new_password);
+    new_password = password_validator_.ValidateAndNormalize(cmd.new_password);
   } catch (const std::invalid_argument& e) {
     throw errors::PasswordResetValidation(e.what());
   }
@@ -155,12 +156,18 @@ void PasswordService::ConfirmReset(
     throw errors::InvalidPasswordResetToken("invalid password reset token");
   }
 
-  if (deps_.passwords.Verify(cmd.new_password, user_opt->password)) {
+  if (validation::PasswordValidator::MatchesUsername(new_password,
+                                                     user_opt->username)) {
+    throw errors::PasswordResetValidation(
+        "password is based on username, choose a unique passphrase");
+  }
+  if (validation::VerifyExistingPassword(deps_.passwords, cmd.new_password,
+                                         user_opt->password)) {
     throw errors::PasswordResetValidation(
         "new password must differ from current password");
   }
 
-  const auto new_password_hash = deps_.passwords.Hash(cmd.new_password);
+  const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.password_reset.confirm");
   if (!deps_.resets.MarkUsed(*tx, reset.id, now, policy.max_token_attempts)) {
     throw errors::InvalidPasswordResetToken(

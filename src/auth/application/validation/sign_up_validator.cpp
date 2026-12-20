@@ -22,15 +22,18 @@ NormalizedSignUpInput SignUpValidator::ValidateAndNormalize(
   }
 
   try {
-    password_validator_.Validate(cmd.password);
-
     NormalizedSignUpInput input{
         .username = domain::value_objects::Username{cmd.username},
-        .password = cmd.password,
+        .password = password_validator_.ValidateAndNormalize(cmd.password),
         .email = std::nullopt,
         .phone = std::nullopt,
     };
 
+    if (PasswordValidator::MatchesUsername(input.password,
+                                           input.username.Value())) {
+      throw errors::SignUpValidation(
+          "password is based on username, choose a unique passphrase");
+    }
     if (cmd.email) {
       input.email = domain::value_objects::Email{*cmd.email};
     }

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-
 #include <auth/application/contracts/auth_context.hpp>
 #include <auth/application/contracts/change_password.hpp>
 #include <auth/application/contracts/password_reset.hpp>
@@ -48,7 +46,6 @@ class PasswordService final {
 
  private:
   Dependencies deps_;
-  std::size_t max_password_length_;
   validation::PasswordValidator password_validator_;
 };
 

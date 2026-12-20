@@ -1,0 +1,75 @@
+import unicodedata
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "StrongPass123!",  # 14 characters, even with multiple classes
+        "PasswordPassword",
+        "12345678901234567890",  # Django reference list
+        "policy_candidate123!",
+        "🚲" * 14,
+    ],
+)
+async def test_rejects_short_or_blocked_enrollment(service_client, password):
+    response = await service_client.post(
+        "/auth/v0/sign-up",
+        json={
+            "username": "policy_candidate",
+            "phone": "+12025550129",
+            "password": password,
+        },
+    )
+    assert response.status == 400
+    assert response.json()["code"] == "sign_up.validation_failed"
+    assert password not in response.content.decode()
+
+
+async def test_unicode_passphrases_across_registration_and_change(service_client):
+    username = "unicode_reader"
+    password = "  un café près de la rivière  "
+    decomposed = unicodedata.normalize("NFD", password)
+    signup = await service_client.post(
+        "/auth/v0/sign-up",
+        json={"username": username, "phone": "+12025550129", "password": decomposed},
+    )
+    assert signup.status == 201
+
+    async def sign_in(value):
+        return await service_client.post(
+            "/auth/v0/sign-in", json={"username": username, "password": value}
+        )
+
+    assert (await sign_in(password.strip())).status == 401
+    login = await sign_in(password)
+    assert login.status == 200
+    bearer = {"Authorization": f"Bearer {login.json()['tokens']['access_token']}"}
+
+    async def change(value):
+        return await service_client.post(
+            "/auth/v0/change-password",
+            headers=bearer,
+            json={"current_password": decomposed, "new_password": value},
+        )
+
+    for invalid in ("StrongPass123!", "passwordpassword", "unicode_reader123", password):
+        assert (await change(invalid)).status == 400
+    long_password = "🌊" * 100 + " café"
+    assert (await change(unicodedata.normalize("NFD", long_password))).status == 204
+    assert (await sign_in(long_password)).status == 200
+
+
+async def test_reset_applies_enrollment_rules_before_token_lookup(service_client):
+    for password in ("StrongPass123!", "passwordpassword"):
+        response = await service_client.post(
+            "/auth/v0/password-reset/confirm",
+            json={
+                "email": "policy@example.org",
+                "token": "test-token",
+                "new_password": password,
+            },
+        )
+        assert response.status == 400
+        assert response.json()["code"] == "auth.password_reset.validation_failed"
