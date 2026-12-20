@@ -114,6 +114,30 @@ invalidates existing refresh tokens and outstanding password reset tokens.
 Changing `auth.verification_code_pepper` invalidates active email verification
 codes.
 
+## Password policy
+
+Registration, password changes and resets follow the single-factor password
+guidance in [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwords).
+Use 15–256 Unicode code points after NFC normalization. The input is also capped
+at 256 code points before normalization. Leading and trailing spaces matter.
+There are no required character classes or scheduled password changes. ASCII
+control characters and invalid UTF-8 are rejected. Install ICU development
+headers (`libicu-dev` on Ubuntu) for local builds.
+
+Existing accounts keep working. Sign-in and current password checks skip the
+new enrollment rules. If NFC changes the input and the normalized credentials
+fail, verification also tries the original bytes for pre-upgrade hashes.
+
+New passwords are checked as whole values against a local, case-folded blocklist
+and predictable variants of the username and service name. No password is sent
+to a third party. The bundled snapshot is static.
+Review its coverage before public deployment and update it regularly. To rebuild
+the reference digests, download the
+[Django 5.2.1 common password list](https://github.com/django/django/blob/5.2.1/django/contrib/auth/common-passwords.txt.gz)
+and run `python3 scripts/update_password_blocklist.py common-passwords.txt.gz`.
+The generator checks the pinned digest and keeps entries of 15 or more code
+points. See the [Django license](third_party/django/LICENSE).
+
 Passwords are hashed with Argon2id. Authentication and recovery flows use shared
 PostgreSQL rate limits, and password-reset requests do not reveal whether an
 email address is registered.
