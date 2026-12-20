@@ -123,9 +123,18 @@ and PostgreSQL on `5432`.
 Access tokens are short-lived RS256 JWTs. Other Smirkly services verify them
 with the public keys from `/auth/v0/.well-known/jwks.json`.
 
-Refresh tokens are stored in an HttpOnly cookie and only their HMAC hashes are
-persisted in PostgreSQL. Refresh rotates the token; reuse of an old token
-revokes the affected session.
+Each sign-in and refresh issues an opaque token made from 32 random bytes.
+The client receives it only in the HttpOnly Secure `refresh_token` cookie.
+PostgreSQL stores a unique HMAC-SHA256 digest. The session row supplies the
+user, device, family and expiration time. Refresh replaces the session and
+rotates the cookie. Reusing an unexpired, revoked token revokes the whole
+family. Clients should send only one refresh request per session at a time.
+
+For existing installations, apply migration `0013` and preserve the refresh
+pepper. Existing JWT refresh cookies match their stored HMAC and rotate to
+opaque cookies on first use while the session is active. Coordinate the
+[switch across instances](docs/deployment.html#opaque-refresh) because older
+binaries cannot redeem the new cookies.
 
 Keep the two peppers independent. Changing `auth.refresh_token_pepper`
 invalidates existing refresh tokens and outstanding password reset tokens.

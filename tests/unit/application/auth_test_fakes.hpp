@@ -115,29 +115,9 @@ class FakeTokenHasher final : public ports::security::TokenHasher {
 
 class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
  public:
-  [[nodiscard]] contracts::AuthTokens GenerateTokens(
-      const UserId&, const SessionId& session_id,
-      const TokenFamilyId&) const override {
-    return {
-        .access_token = "access:" + session_id.Value(),
-        .refresh_token = "refresh:" + session_id.Value(),
-    };
-  }
-
   [[nodiscard]] std::string GenerateAccessToken(
       const UserId&, const SessionId& session_id) const override {
     return "access:" + session_id.Value();
-  }
-
-  [[nodiscard]] std::string GenerateRefreshToken(
-      const UserId&, const SessionId& session_id,
-      const TokenFamilyId&) const override {
-    return "refresh:" + session_id.Value();
-  }
-
-  [[nodiscard]] ports::security::RefreshTokenClaims ParseRefreshToken(
-      std::string_view refresh_token) const override {
-    return refresh_claims.at(std::string{refresh_token});
   }
 
   [[nodiscard]] ports::security::AccessTokenClaims ParseAccessToken(
@@ -145,10 +125,17 @@ class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
     return access_claims.at(std::string{access_token});
   }
 
-  std::unordered_map<std::string, ports::security::RefreshTokenClaims>
-      refresh_claims;
   std::unordered_map<std::string, ports::security::AccessTokenClaims>
       access_claims;
+};
+
+class FakeTokenGenerator final : public ports::security::TokenGenerator {
+ public:
+  [[nodiscard]] std::string Generate() override {
+    return "opaque-" + std::to_string(++count);
+  }
+
+  std::size_t count{0};
 };
 
 class FakeIdGenerator final : public ports::support::IdGenerator {
@@ -253,6 +240,16 @@ class FakeSessionRepository final : public ports::SessionRepository {
     return it->second;
   }
 
+  std::optional<domain::Session> LockByRefreshTokenHash(
+      ports::DbTransaction&, const std::string& refresh_token_hash) override {
+    for (const auto& [_, session] : sessions) {
+      if (session.refresh_token_hash == refresh_token_hash) {
+        return session;
+      }
+    }
+    return std::nullopt;
+  }
+
   std::vector<domain::Session> ListActiveByUserId(
       const UserId& user_id, ports::ReadConsistency consistency) override {
     last_list_consistency = consistency;
@@ -264,21 +261,6 @@ class FakeSessionRepository final : public ports::SessionRepository {
       }
     }
     return result;
-  }
-
-  void Revoke(ports::DbTransaction&, const SessionId& session_id) override {
-    sessions.at(session_id.Value()).revoked_at =
-        std::chrono::system_clock::now();
-  }
-
-  bool RevokeByUserId(ports::DbTransaction&, const SessionId& session_id,
-                      const UserId& user_id) override {
-    auto& session = sessions.at(session_id.Value());
-    if (session.user_id != user_id || session.revoked_at) {
-      return false;
-    }
-    session.revoked_at = std::chrono::system_clock::now();
-    return true;
   }
 
   void RevokeAllByUserId(ports::DbTransaction&,

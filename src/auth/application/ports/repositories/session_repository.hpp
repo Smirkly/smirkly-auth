@@ -34,16 +34,14 @@ class SessionRepository {
       const domain::SessionId& session_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
 
+  // Serialize rotation and replay detection with the owner's revocations.
+  // Revoked sessions must still be found so that replay can revoke descendants.
+  virtual std::optional<domain::entities::Session> LockByRefreshTokenHash(
+      DbTransaction& tx, const std::string& refresh_token_hash) = 0;
+
   virtual std::vector<domain::entities::Session> ListActiveByUserId(
       const domain::UserId& user_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
-
-  virtual void Revoke(DbTransaction& tx,
-                      const domain::SessionId& session_id) = 0;
-
-  virtual bool RevokeByUserId(DbTransaction& tx,
-                              const domain::SessionId& session_id,
-                              const domain::UserId& user_id) = 0;
 
   virtual void RevokeAllByUserId(DbTransaction& tx,
                                  const domain::UserId& user_id) = 0;

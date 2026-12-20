@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -20,18 +19,15 @@
 #include <userver/utils/boost_uuid4.hpp>
 
 #include <auth/application/errors/access_token_errors.hpp>
-#include <auth/application/errors/refresh_errors.hpp>
 
 namespace smirkly::auth::infrastructure::security::jwt {
 namespace {
 constexpr std::string_view kAccessTokenType = "access";
-constexpr std::string_view kRefreshTokenType = "refresh";
 constexpr std::string_view kIssuerClaim = "iss";
 constexpr std::string_view kAudienceClaim = "aud";
 constexpr std::string_view kSubjectClaim = "sub";
 constexpr std::string_view kSessionIdClaim = "sid";
 constexpr std::string_view kTokenTypeClaim = "type";
-constexpr std::string_view kTokenFamilyClaim = "fam";
 constexpr std::string_view kKeyIdHeader = "kid";
 constexpr std::string_view kAlgorithm = "RS256";
 
@@ -169,9 +165,6 @@ void ValidateConfig(const JwtConfig& config) {
   if (config.access_ttl <= std::chrono::seconds{0}) {
     throw std::runtime_error("jwt.access-token-ttl-seconds must be positive");
   }
-  if (config.refresh_ttl <= std::chrono::seconds{0}) {
-    throw std::runtime_error("jwt.refresh-token-ttl-seconds must be positive");
-  }
 }
 }  // namespace
 
@@ -181,83 +174,32 @@ JwtCppTokenProvider::JwtCppTokenProvider(JwtConfig config)
   public_jwks_json_ = BuildPublicJwksJson(config_);
 }
 
-application::contracts::AuthTokens JwtCppTokenProvider::GenerateTokens(
-    const domain::UserId& user_id, const domain::SessionId& session_id,
-    const domain::TokenFamilyId& token_family_id) const {
-  return {
-      .access_token = GenerateAccessToken(user_id, session_id),
-      .refresh_token =
-          GenerateRefreshToken(user_id, session_id, token_family_id),
-  };
-}
-
 std::string JwtCppTokenProvider::GenerateAccessToken(
     const domain::UserId& user_id, const domain::SessionId& session_id) const {
-  return GenerateToken(user_id, session_id, std::nullopt, kAccessTokenType,
-                       config_.access_ttl);
-}
+  const auto now = Now();
 
-std::string JwtCppTokenProvider::GenerateRefreshToken(
-    const domain::UserId& user_id, const domain::SessionId& session_id,
-    const domain::TokenFamilyId& token_family_id) const {
-  return GenerateToken(user_id, session_id, token_family_id, kRefreshTokenType,
-                       config_.refresh_ttl);
-}
+  ::jwt::jwt_object obj{::jwt::params::algorithm(std::string{kAlgorithm}),
+                        ::jwt::params::secret(config_.private_key_pem),
+                        ::jwt::params::payload({
+                            {"sub", user_id.Value()},
+                            {"sid", session_id.Value()},
+                            {"type", std::string{kAccessTokenType}},
+                        })};
+  obj.header().add_header(std::string{kKeyIdHeader}, config_.key_id);
 
-application::ports::security::RefreshTokenClaims
-JwtCppTokenProvider::ParseRefreshToken(std::string_view refresh_token) const {
-  try {
-    auto decoded = ::jwt::decode(
-        std::string(refresh_token), ::jwt::params::algorithms({kAlgorithm}),
-        ::jwt::params::secret(config_.public_key_pem),
-        ::jwt::params::verify(true), ::jwt::params::issuer(config_.issuer),
-        ::jwt::params::aud(config_.audience));
+  obj.add_claim("iss", config_.issuer)
+      .add_claim("aud", config_.audience)
+      .add_claim("iat", now)
+      .add_claim("exp", now + config_.access_ttl);
 
-    const auto header_json = decoded.header().create_json_obj();
-    const auto key_id =
-        header_json.at(std::string{kKeyIdHeader}).get<std::string>();
-    if (key_id != config_.key_id) {
-      throw application::errors::InvalidRefreshToken("invalid refresh token");
-    }
-
-    const auto issuer = decoded.payload().get_claim_value<std::string>(
-        std::string{kIssuerClaim});
-    if (issuer != config_.issuer) {
-      throw application::errors::InvalidRefreshToken("invalid refresh token");
-    }
-
-    const auto audience = decoded.payload().get_claim_value<std::string>(
-        std::string{kAudienceClaim});
-    if (audience != config_.audience) {
-      throw application::errors::InvalidRefreshToken("invalid refresh token");
-    }
-
-    const auto token_type = decoded.payload().get_claim_value<std::string>(
-        std::string{kTokenTypeClaim});
-    if (token_type != kRefreshTokenType) {
-      throw application::errors::InvalidRefreshToken("invalid refresh token");
-    }
-
-    application::ports::security::RefreshTokenClaims claims{
-        .user_id =
-            ReadUuidClaim<domain::UserId>(decoded.payload(), kSubjectClaim),
-        .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
-                                                       kSessionIdClaim),
-        .token_family_id = std::nullopt,
-    };
-
-    try {
-      claims.token_family_id = ReadUuidClaim<domain::TokenFamilyId>(
-          decoded.payload(), kTokenFamilyClaim);
-    } catch (const std::exception&) {
-    }
-
-    return claims;
-  } catch (const application::errors::InvalidRefreshToken&) {
-    throw;
-  } catch (const std::exception&) {
-    throw application::errors::InvalidRefreshToken("invalid refresh token");
+  std::error_code ec;
+  auto token = obj.signature(ec);
+  if (ec) {
+    throw std::runtime_error("failed to sign JWT with RSA key: " +
+                             ec.message());
   }
+
+  return token;
 }
 
 application::ports::security::AccessTokenClaims
@@ -311,37 +253,4 @@ const std::string& JwtCppTokenProvider::GetPublicJwksJson() const noexcept {
   return public_jwks_json_;
 }
 
-std::string JwtCppTokenProvider::GenerateToken(
-    const domain::UserId& user_id, const domain::SessionId& session_id,
-    const std::optional<domain::TokenFamilyId>& token_family_id,
-    std::string_view token_type, std::chrono::seconds ttl) const {
-  const auto now = Now();
-
-  ::jwt::jwt_object obj{::jwt::params::algorithm(std::string{kAlgorithm}),
-                        ::jwt::params::secret(config_.private_key_pem),
-                        ::jwt::params::payload({
-                            {"sub", user_id.Value()},
-                            {"sid", session_id.Value()},
-                            {"type", std::string(token_type)},
-                        })};
-  obj.header().add_header(std::string{kKeyIdHeader}, config_.key_id);
-
-  if (token_family_id) {
-    obj.add_claim("fam", token_family_id->Value());
-  }
-
-  obj.add_claim("iss", config_.issuer)
-      .add_claim("aud", config_.audience)
-      .add_claim("iat", now)
-      .add_claim("exp", now + ttl);
-
-  std::error_code ec;
-  auto token = obj.signature(ec);
-  if (ec) {
-    throw std::runtime_error("failed to sign JWT with RSA key: " +
-                             ec.message());
-  }
-
-  return token;
-}
 }  // namespace smirkly::auth::infrastructure::security::jwt

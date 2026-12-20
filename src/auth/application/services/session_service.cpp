@@ -26,12 +26,10 @@ void SessionService::RevokeSession(const contracts::AuthContext& context,
   if (target_session->user_id != context.user_id) {
     throw errors::SessionForbidden("session belongs to another user");
   }
-  if (target_session->revoked_at) {
-    return;
-  }
-
+  // Refresh may already have replaced the requested session id.
   auto tx = transaction_manager_.Begin("auth.sessions.revoke");
-  session_repo_.RevokeByUserId(*tx, session_id, context.user_id);
+  session_repo_.RevokeByTokenFamily(*tx, context.user_id,
+                                    target_session->token_family_id);
   tx->Commit();
 }
 

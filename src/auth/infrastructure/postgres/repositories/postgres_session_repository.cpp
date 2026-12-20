@@ -59,6 +59,31 @@ std::optional<domain::entities::Session> PostgresSessionRepository::FindById(
   return mappers::ToDomain(row);
 }
 
+std::optional<domain::entities::Session>
+PostgresSessionRepository::LockByRefreshTokenHash(
+    ports::DbTransaction& tx, const std::string& refresh_token_hash) {
+  auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::LockByRefreshTokenHash");
+  auto& native = pg_tx.Native();
+
+  // Lock the owner before any session row, in the same order as password
+  // changes and revocations. A second statement sees rotations committed
+  // while waiting for the lock under READ COMMITTED.
+  if (native
+          .Execute(sql::kSessionsLockOwnerByRefreshTokenHash,
+                   refresh_token_hash)
+          .IsEmpty()) {
+    return std::nullopt;
+  }
+
+  const auto res = native.Execute(sql::kSessionsSelectByRefreshTokenHash,
+                                  refresh_token_hash);
+  if (res.IsEmpty()) {
+    return std::nullopt;
+  }
+
+  return mappers::ToDomain(res.AsSingleRow<types::SessionPg>(pgsql::kRowTag));
+}
+
 std::vector<domain::entities::Session>
 PostgresSessionRepository::ListActiveByUserId(
     const domain::UserId& user_id, ports::ReadConsistency consistency) {
@@ -77,28 +102,11 @@ PostgresSessionRepository::ListActiveByUserId(
   return sessions;
 }
 
-void PostgresSessionRepository::Revoke(ports::DbTransaction& tx,
-                                       const domain::SessionId& session_id) {
-  auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::Revoke");
-
-  pg_tx.Native().Execute(sql::kSessionsRevoke, session_id.Value());
-}
-
-bool PostgresSessionRepository::RevokeByUserId(
-    ports::DbTransaction& tx, const domain::SessionId& session_id,
-    const domain::UserId& user_id) {
-  auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeByUserId");
-
-  const auto res = pg_tx.Native().Execute(sql::kSessionsRevokeByUserId,
-                                          session_id.Value(), user_id.Value());
-
-  return !res.IsEmpty();
-}
-
 void PostgresSessionRepository::RevokeAllByUserId(
     ports::DbTransaction& tx, const domain::UserId& user_id) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeAllByUserId");
 
+  pg_tx.Native().Execute(sql::kSessionsLockOwnerById, user_id.Value());
   pg_tx.Native().Execute(sql::kSessionsRevokeAllByUserId, user_id.Value());
 }
 
@@ -119,6 +127,7 @@ void PostgresSessionRepository::RevokeByTokenFamily(
     const domain::TokenFamilyId& token_family_id) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeByTokenFamily");
 
+  pg_tx.Native().Execute(sql::kSessionsLockOwnerById, user_id.Value());
   pg_tx.Native().Execute(sql::kSessionsRevokeByTokenFamily, user_id.Value(),
                          token_family_id.Value());
 }

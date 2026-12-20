@@ -27,16 +27,12 @@ class PostgresSessionRepository final : public ports::SessionRepository {
       const domain::SessionId& session_id,
       ports::ReadConsistency consistency) override;
 
+  std::optional<domain::entities::Session> LockByRefreshTokenHash(
+      ports::DbTransaction& tx, const std::string& refresh_token_hash) override;
+
   std::vector<domain::entities::Session> ListActiveByUserId(
       const domain::UserId& user_id,
       ports::ReadConsistency consistency) override;
-
-  void Revoke(ports::DbTransaction& tx,
-              const domain::SessionId& session_id) override;
-
-  bool RevokeByUserId(ports::DbTransaction& tx,
-                      const domain::SessionId& session_id,
-                      const domain::UserId& user_id) override;
 
   void RevokeAllByUserId(ports::DbTransaction& tx,
                          const domain::UserId& user_id) override;

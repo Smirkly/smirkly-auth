@@ -20,7 +20,7 @@ application::policies::AuthRuntimePolicies
 DynamicConfigAuthRuntimePolicyProvider::Get() const {
   const auto snapshot = source_.GetSnapshot();
   auto policies = snapshot[kAuthRuntimeConfig];
-  // Session expiry and cookie lifetime must match the JWT issuer's static TTL.
+  // Session expiry and the refresh cookie share one static TTL.
   policies.session.refresh_token_ttl = refresh_token_ttl_;
   return policies;
 }

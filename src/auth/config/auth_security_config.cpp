@@ -94,10 +94,10 @@ AuthSecuritySettings ParseAuthSecuritySettings(
       .access_ttl =
           std::chrono::seconds{
               jwt["access-token-ttl-seconds"].As<std::int64_t>()},
-      .refresh_ttl =
-          std::chrono::seconds{
-              jwt["refresh-token-ttl-seconds"].As<std::int64_t>()},
   };
+  // Keep the deployed YAML path when upgrading from JWT refresh tokens.
+  settings.refresh_token_ttl =
+      std::chrono::seconds{jwt["refresh-token-ttl-seconds"].As<std::int64_t>()};
   return settings;
 }
 
@@ -110,7 +110,6 @@ infrastructure::security::jwt::JwtConfig LoadJwtConfig(
       .issuer = settings.issuer,
       .audience = settings.audience,
       .access_ttl = settings.access_ttl,
-      .refresh_ttl = settings.refresh_ttl,
   };
 }
 
