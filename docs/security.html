@@ -105,6 +105,21 @@
             <li>Password change revokes active sessions so clients must sign in again.</li>
           </ul>
 
+          <h2>Browser session refresh</h2>
+          <p>
+            Serve the web client and auth API from the same HTTPS origin. Refresh uses an empty
+            <code>POST /auth/v0/refresh</code> and a host-only <code>SameSite=Strict</code> cookie
+            scoped to this path. When <code>Sec-Fetch-Site</code> is present, only
+            <code>same-origin</code> is accepted. A sibling subdomain or another port
+            counts as a different origin. Rejected requests leave the session and cookie unchanged.
+          </p>
+          <p>
+            Clients without Fetch Metadata can still refresh. For those requests the service
+            cannot establish the browser origin from this header. Forward Fetch Metadata through the
+            reverse proxy and check any supplied <code>Origin</code> against the configured public
+            origin there. Keep credentialed cross-origin access disabled.
+          </p>
+
           <h2>Email Verification Controls</h2>
           <ul>
             <li>Verification uses POST JSON bodies, not query-string secrets.</li>
