@@ -75,7 +75,11 @@
                 </tr>
                 <tr>
                   <td><code>JwtTokenProvider</code></td>
-                  <td>Signs RS256 access and refresh tokens, parses claims, and exposes public JWKS.</td>
+                  <td>Signs and verifies RS256 access tokens and exposes public JWKS.</td>
+                </tr>
+                <tr>
+                  <td><code>RandomTokenGenerator</code></td>
+                  <td>Creates opaque refresh tokens from 32 random bytes encoded as unpadded base64url.</td>
                 </tr>
                 <tr>
                   <td><code>SessionRepository</code></td>
@@ -92,7 +96,7 @@
           <h2>Token Model</h2>
           <ul>
             <li>Access tokens are RS256 JWTs with short TTL.</li>
-            <li>Refresh tokens are RS256 JWTs delivered through the <code>refresh_token</code> HttpOnly Secure cookie.</li>
+            <li>Clients receive opaque refresh tokens only through the <code>refresh_token</code> HttpOnly Secure cookie.</li>
             <li>Only refresh-token HMAC-SHA256 hashes with a server-side pepper are stored in Postgres.</li>
             <li>Refresh rotates into a new session id while preserving the token family id.</li>
             <li>Detected refresh-token reuse revokes the whole token family.</li>
@@ -103,6 +107,13 @@
             A session is the persisted server-side state that backs both the access token and refresh
             token lifecycle. Access-token authentication accepts a valid JWT only when the session
             exists, is not revoked, and is not expired.
+          </p>
+          <p>
+            Refresh looks up the cookie HMAC through a unique index covering active and revoked
+            sessions. PostgreSQL locks the owner row before reading the session for update.
+            Rotation, replay detection, logout and session revocation acquire locks in the same
+            order. Revoking a session also covers a replacement issued during the request.
+            Other sign-ins have independent token families.
           </p>
 
           <h2>Password Change</h2>

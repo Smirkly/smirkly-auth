@@ -5,8 +5,8 @@ info:
   description: |
     Authentication API for Smirkly clients and backend services.
 
-    Access tokens are RS256 JWTs. Refresh tokens are delivered only through the
-    `refresh_token` HttpOnly Secure cookie and are rotated on every refresh.
+    Access tokens are RS256 JWTs. Refresh tokens are opaque and rotate on each
+    refresh. Clients receive them only in the `refresh_token` HttpOnly Secure cookie.
 servers:
   - url: '{baseUrl}'
     description: Configurable auth service base URL
@@ -326,6 +326,7 @@ paths:
       tags: [Sessions]
       operationId: revokeSession
       summary: Revoke one session owned by the current user
+      description: Revokes the selected session and any replacements issued by refresh.
       security:
         - bearerAuth: []
       parameters:
@@ -373,13 +374,18 @@ components:
       type: apiKey
       in: cookie
       name: refresh_token
+      description: |
+        Send the cookie unchanged and allow one refresh at a time per session.
+        Replaying a rotated cookie before expiry revokes its whole token family.
 
   headers:
     RefreshTokenCookie:
-      description: HttpOnly Secure refresh-token cookie scoped to `/auth/v0/refresh`; Max-Age matches the configured refresh-token TTL.
+      description: |
+        Opaque HttpOnly Secure cookie scoped to `/auth/v0/refresh`.
+        Max-Age matches the configured refresh-token TTL.
       schema:
         type: string
-      example: refresh_token=eyJ...; Max-Age=2592000; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
+      example: refresh_token=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8; Max-Age=2592000; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
     ClearRefreshTokenCookie:
       description: Expired refresh-token cookie.
       schema:

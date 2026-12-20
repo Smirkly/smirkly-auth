@@ -124,6 +124,18 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
             <li>Watch logs, SMTP outbox backlog, DB errors, latency, and 4xx/5xx rate for the rollout window.</li>
           </ol>
 
+          <h2 id="opaque-refresh">Upgrading to opaque refresh tokens</h2>
+          <ol>
+            <li>Apply migration <code>0013</code> to index all existing refresh HMACs. Keep <code>auth.refresh_token_pepper</code> unchanged.</li>
+            <li>Switch traffic across all instances together. The old binary cannot process opaque refresh cookies. Rolling back after issuing them requires affected users to sign in again.</li>
+            <li>Refresh a session created by the previous version. The service uses the exact cookie HMAC and the session's database expiry and revocation state. Active JWT cookies rotate to opaque cookies without a data rewrite.</li>
+          </ol>
+          <p>
+            The existing <code>auth-security.jwt.refresh-token-ttl-seconds</code> setting controls
+            the database session and cookie lifetime. Rotating a JWT signing key alone does
+            not invalidate refresh cookies. Revoke sessions explicitly when required.
+          </p>
+
           <h2>Rollback</h2>
           <p>
             Prefer forward-compatible migrations. If rollback is required, stop the new service version first, deploy the

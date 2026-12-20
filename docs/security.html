@@ -100,8 +100,9 @@
           <ul>
             <li>Access tokens are short-lived RS256 JWTs.</li>
             <li>Refresh tokens are delivered only through the <code>refresh_token</code> HttpOnly Secure cookie.</li>
-            <li>Refresh tokens are stored as hashes and rotated on each refresh.</li>
-            <li>Detected refresh-token reuse revokes the whole token family.</li>
+            <li>Each opaque refresh token contains 32 random bytes. Only its HMAC-SHA256 digest is stored in PostgreSQL.</li>
+            <li>Every refresh replaces the session. Replaying a revoked token before its original expiry revokes the entire family.</li>
+            <li>Clients must coordinate refresh requests across tabs. Two concurrent requests with the same cookie trigger replay detection.</li>
             <li>Password change revokes active sessions so clients must sign in again.</li>
           </ul>
 
