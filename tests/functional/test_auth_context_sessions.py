@@ -1,9 +1,26 @@
+import base64
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
+import json
 import uuid
 
 
 REFRESH_COOKIE_MAX_AGE_SECONDS = 2592000
+
+
+def _assert_token_response(response):
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Pragma"] == "no-cache"
+    assert "WWW-Authenticate" not in response.headers
+
+    body = response.json()
+    assert "refresh_token" not in body
+    tokens = body["tokens"]
+    assert set(tokens) == {"access_token", "token_type", "expires_in"}
+    assert tokens["token_type"] == "Bearer"
+    payload = tokens["access_token"].split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    assert tokens["expires_in"] == claims["exp"] - claims["iat"] == 731
 
 
 def _assert_refresh_cookie(response, *, cleared=False):
@@ -46,6 +63,7 @@ async def _create_signed_in_user(service_client, pgsql):
     )
     assert sign_in_response.status == 200
     _assert_refresh_cookie(sign_in_response)
+    _assert_token_response(sign_in_response)
 
     body = sign_in_response.json()
     return {
@@ -71,11 +89,17 @@ async def test_protected_routes_reject_missing_and_invalid_tokens(service_client
         for headers, code in [
             ({}, "auth.missing_access_token"),
             ({"Authorization": "Basic abc"}, "auth.missing_access_token"),
+            ({"Authorization": "Bearer"}, "auth.missing_access_token"),
             ({"Authorization": "Bearer invalid"}, "auth.invalid_access_token"),
         ]:
             response = await send(path, headers=headers, **kwargs)
             assert response.status == 401
             assert response.json()["code"] == code
+            challenge = response.headers["WWW-Authenticate"]
+            if code == "auth.missing_access_token":
+                assert challenge == "Bearer"
+            else:
+                assert challenge == 'Bearer error="invalid_token"'
             if clear_cookie:
                 _assert_refresh_cookie(response, cleared=True)
             else:
@@ -87,7 +111,7 @@ async def test_me_returns_current_user(service_client, pgsql):
 
     response = await service_client.get(
         "/auth/v0/me",
-        headers={"Authorization": f"Bearer {account['access_token']}"},
+        headers={"Authorization": f"bEaReR   {account['access_token']}"},
     )
 
     assert response.status == 200
@@ -176,7 +200,40 @@ async def test_refresh_requires_refresh_cookie(service_client):
     response = await service_client.post("/auth/v0/refresh")
     assert response.status == 401
     assert response.json()["code"] == "auth.invalid_refresh_token"
+    assert "WWW-Authenticate" not in response.headers
     assert "Set-Cookie" not in response.headers
+
+
+async def test_refresh_checks_fetch_metadata_and_body_before_rotation(service_client, pgsql):
+    account = await _create_signed_in_user(service_client, pgsql)
+    path = "/auth/v0/refresh"
+    headers = {"Cookie": account["refresh_cookie"]}
+
+    for site in ("cross-site", "same-site", "none"):
+        rejected = await service_client.post(
+            path,
+            headers={**headers, "Sec-Fetch-Site": site},
+        )
+        assert rejected.status == 403
+        assert rejected.json()["code"] == "auth.cross_origin_request"
+        assert "Set-Cookie" not in rejected.headers
+        assert "Access-Control-Allow-Origin" not in rejected.headers
+
+    unexpected_body = await service_client.post(
+        path, headers=headers, json={"refresh_token": "ignored"},
+    )
+    assert unexpected_body.status == 400
+    assert unexpected_body.json()["code"] == "auth.refresh.unexpected_body"
+    assert "Set-Cookie" not in unexpected_body.headers
+
+    # These requests must leave the original cookie usable.
+    refreshed = await service_client.post(
+        path,
+        headers={**headers, "Sec-Fetch-Site": "same-origin"},
+    )
+    assert refreshed.status == 200
+    _assert_token_response(refreshed)
+    _assert_refresh_cookie(refreshed)
 
 
 async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
@@ -194,12 +251,14 @@ async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
 
     assert new_session_id != account["session_id"]
     _assert_refresh_cookie(refresh_response)
+    _assert_token_response(refresh_response)
 
     old_access_response = await service_client.get(
         "/auth/v0/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert old_access_response.status == 401
+    assert old_access_response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
 
     new_access_response = await service_client.get(
         "/auth/v0/me",
@@ -330,6 +389,7 @@ async def test_change_password_revokes_sessions_and_accepts_new_password(service
         },
     )
     assert old_password_response.status == 401
+    assert "WWW-Authenticate" not in old_password_response.headers
 
     new_password_response = await service_client.post(
         "/auth/v0/sign-in",

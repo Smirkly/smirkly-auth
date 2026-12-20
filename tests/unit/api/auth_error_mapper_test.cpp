@@ -72,17 +72,30 @@ UTEST(AuthErrorMapper, HidesInternalSessionDetails) {
   EXPECT_EQ(revoked.status, HttpStatus::kUnauthorized);
   EXPECT_EQ(revoked.code, "auth.invalid_access_token");
   EXPECT_EQ(revoked.message, "invalid access token");
+  EXPECT_EQ(revoked.challenge, R"(Bearer error="invalid_token")");
 
   const auto reuse =
       utils::MapAuthError(errors::RefreshTokenReuseDetected{"reuse"});
   EXPECT_EQ(reuse.status, HttpStatus::kUnauthorized);
   EXPECT_EQ(reuse.code, "auth.invalid_refresh_token");
   EXPECT_EQ(reuse.message, "invalid refresh token");
+  EXPECT_TRUE(reuse.challenge.empty());
 
   const auto missing =
       utils::MapAuthError(errors::MissingAccessToken{"absent"});
   EXPECT_EQ(missing.status, HttpStatus::kUnauthorized);
   EXPECT_EQ(missing.code, "auth.missing_access_token");
+  EXPECT_EQ(missing.challenge, "Bearer");
+}
+
+UTEST(AuthErrorMapper, DoesNotReportInvalidTokensForWrongPasswords) {
+  const auto sign_in =
+      utils::MapAuthError(errors::InvalidCredentials{"incorrect password"});
+  EXPECT_TRUE(sign_in.challenge.empty());
+
+  const auto change = utils::MapAuthError(
+      errors::InvalidCurrentPassword{"incorrect current password"});
+  EXPECT_EQ(change.challenge, "Bearer");
 }
 
 }  // namespace
