@@ -102,28 +102,11 @@ PostgresSessionRepository::ListActiveByUserId(
   return sessions;
 }
 
-void PostgresSessionRepository::Revoke(ports::DbTransaction& tx,
-                                       const domain::SessionId& session_id) {
-  auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::Revoke");
-
-  pg_tx.Native().Execute(sql::kSessionsRevoke, session_id.Value());
-}
-
-bool PostgresSessionRepository::RevokeByUserId(
-    ports::DbTransaction& tx, const domain::SessionId& session_id,
-    const domain::UserId& user_id) {
-  auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeByUserId");
-
-  const auto res = pg_tx.Native().Execute(sql::kSessionsRevokeByUserId,
-                                          session_id.Value(), user_id.Value());
-
-  return !res.IsEmpty();
-}
-
 void PostgresSessionRepository::RevokeAllByUserId(
     ports::DbTransaction& tx, const domain::UserId& user_id) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeAllByUserId");
 
+  pg_tx.Native().Execute(sql::kSessionsLockOwnerById, user_id.Value());
   pg_tx.Native().Execute(sql::kSessionsRevokeAllByUserId, user_id.Value());
 }
 
@@ -144,6 +127,7 @@ void PostgresSessionRepository::RevokeByTokenFamily(
     const domain::TokenFamilyId& token_family_id) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::RevokeByTokenFamily");
 
+  pg_tx.Native().Execute(sql::kSessionsLockOwnerById, user_id.Value());
   pg_tx.Native().Execute(sql::kSessionsRevokeByTokenFamily, user_id.Value(),
                          token_family_id.Value());
 }

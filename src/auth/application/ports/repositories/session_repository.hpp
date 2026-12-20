@@ -43,13 +43,6 @@ class SessionRepository {
       const domain::UserId& user_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
 
-  virtual void Revoke(DbTransaction& tx,
-                      const domain::SessionId& session_id) = 0;
-
-  virtual bool RevokeByUserId(DbTransaction& tx,
-                              const domain::SessionId& session_id,
-                              const domain::UserId& user_id) = 0;
-
   virtual void RevokeAllByUserId(DbTransaction& tx,
                                  const domain::UserId& user_id) = 0;
 

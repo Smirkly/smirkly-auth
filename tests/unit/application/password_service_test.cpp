@@ -90,13 +90,6 @@ class MockSessionRepository : public ports::SessionRepository {
   MOCK_METHOD((std::vector<domain::Session>), ListActiveByUserId,
               (const auth::domain::UserId&, ports::ReadConsistency),
               (override));
-  MOCK_METHOD(void, Revoke,
-              (ports::DbTransaction&, const auth::domain::SessionId&),
-              (override));
-  MOCK_METHOD(bool, RevokeByUserId,
-              (ports::DbTransaction&, const auth::domain::SessionId&,
-               const auth::domain::UserId&),
-              (override));
   MOCK_METHOD(void, RevokeAllByUserId,
               (ports::DbTransaction&, const auth::domain::UserId&), (override));
   MOCK_METHOD(bool, RevokeAndReplace,

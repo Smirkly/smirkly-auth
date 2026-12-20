@@ -64,6 +64,27 @@ UTEST(SessionService, RevokesOwnedSessionTransactionally) {
             ports::ReadConsistency::kStrong);
 }
 
+UTEST(SessionService, RevokesRotatedSessionWithoutAffectingOtherDevices) {
+  SessionServiceFixture fixture;
+  fixture.session_repo.sessions.emplace(
+      "previous-id", MakeSession("previous-id", "user-id", "rotated-family",
+                                 "token-hash:previous", true));
+  fixture.session_repo.sessions.emplace(
+      "replacement-id",
+      MakeSession("replacement-id", "user-id", "rotated-family",
+                  "token-hash:replacement"));
+  fixture.session_repo.sessions.emplace(
+      "current-session-id", MakeSession("current-session-id", "user-id",
+                                        "other-family", "token-hash:current"));
+
+  fixture.session_service.RevokeSession(kContext,
+                                        auth::domain::SessionId{"previous-id"});
+
+  EXPECT_TRUE(fixture.session_repo.sessions.at("replacement-id").revoked_at);
+  EXPECT_FALSE(
+      fixture.session_repo.sessions.at("current-session-id").revoked_at);
+}
+
 UTEST(SessionService, RejectsSessionOwnedByAnotherUser) {
   SessionServiceFixture fixture;
   fixture.session_repo.sessions.emplace(

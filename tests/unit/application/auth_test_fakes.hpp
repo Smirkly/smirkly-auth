@@ -263,21 +263,6 @@ class FakeSessionRepository final : public ports::SessionRepository {
     return result;
   }
 
-  void Revoke(ports::DbTransaction&, const SessionId& session_id) override {
-    sessions.at(session_id.Value()).revoked_at =
-        std::chrono::system_clock::now();
-  }
-
-  bool RevokeByUserId(ports::DbTransaction&, const SessionId& session_id,
-                      const UserId& user_id) override {
-    auto& session = sessions.at(session_id.Value());
-    if (session.user_id != user_id || session.revoked_at) {
-      return false;
-    }
-    session.revoked_at = std::chrono::system_clock::now();
-    return true;
-  }
-
   void RevokeAllByUserId(ports::DbTransaction&,
                          const UserId& user_id) override {
     for (auto& [_, session] : sessions) {
