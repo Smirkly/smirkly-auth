@@ -1,10 +1,9 @@
 #include <auth/application/validation/sign_in_validator.hpp>
 
-#include <cstddef>
 #include <stdexcept>
 
 #include <auth/application/errors/sign_in_errors.hpp>
-#include <auth/application/policies/password_policy.hpp>
+#include <auth/application/validation/password_validator.hpp>
 #include <auth/domain/value_objects/email.hpp>
 #include <auth/domain/value_objects/phone.hpp>
 #include <auth/domain/value_objects/username.hpp>
@@ -16,14 +15,8 @@ NormalizedSignInInput SignInValidator::ValidateAndNormalize(
   if (!cmd.username && !cmd.email && !cmd.phone) {
     throw errors::SignInValidation("username/email/phone is required");
   }
-  if (cmd.password.empty()) {
-    throw errors::SignInValidation("password is required");
-  }
-  if (cmd.password.size() > policies::kMaxPasswordLength) {
-    throw errors::SignInValidation("password is too long");
-  }
-
   try {
+    PasswordValidator::ValidateExisting(cmd.password);
     if (cmd.username) {
       auto username = domain::value_objects::Username{*cmd.username}.Value();
       return NormalizedSignInInput{

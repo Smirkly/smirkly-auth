@@ -10,6 +10,7 @@ FROM ${USERVER_IMAGE} AS dev
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         curl \
+        libicu-dev \
         libargon2-dev \
         libfreetype6 \
         libxi6 \
@@ -54,7 +55,7 @@ RUN cmake --preset release -DSMIRKLY_AUTH_ENABLE_TESTSUITE=OFF -DSMIRKLY_AUTH_EN
 FROM ${USERVER_IMAGE} AS prod
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes libargon2-1 \
+    && apt-get install --no-install-recommends --yes libargon2-1 libicu74 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 smirkly-auth \
     && useradd --system --uid 10001 --gid smirkly-auth \
@@ -70,6 +71,8 @@ ENV HOME=/home/smirkly-auth \
 
 COPY --from=builder --chown=smirkly-auth:smirkly-auth /opt/smirkly-auth/bin/smirkly-auth /app/bin/smirkly-auth
 COPY --from=builder --chown=smirkly-auth:smirkly-auth /opt/smirkly-auth/etc/smirkly-auth /app/configs
+
+COPY third_party/django/LICENSE /usr/share/doc/smirkly-auth/LICENSE.django
 
 EXPOSE 8080
 
