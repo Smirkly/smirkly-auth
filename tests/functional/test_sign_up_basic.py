@@ -8,7 +8,7 @@ async def test_sign_up_basic(service_client):
     payload = {
         "username": "dima_test",
         "email": "dima@example.com",
-        "password": "StrongPass123!",
+        "password": "StrongerPass123!",
     }
 
     response = await service_client.post(
@@ -31,7 +31,7 @@ async def test_sign_up_with_phone_only(service_client):
         json={
             "username": "phone_user",
             "phone": "+1 (202) 555-0123",
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
 
@@ -51,7 +51,7 @@ async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
         json={
             "username": f"verify_{suffix}",
             "email": email,
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
     assert sign_up_response.status == 201
@@ -108,7 +108,7 @@ async def test_sign_up_duplicate_email_conflict(service_client):
     payload = {
         "username": "duplicate_email_one",
         "email": "duplicate@example.com",
-        "password": "StrongPass123!",
+        "password": "StrongerPass123!",
     }
 
     first_response = await service_client.post(
@@ -122,7 +122,7 @@ async def test_sign_up_duplicate_email_conflict(service_client):
         json={
             "username": "duplicate_email_two",
             "email": "DUPLICATE@example.com",
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
 

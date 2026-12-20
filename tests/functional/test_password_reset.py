@@ -6,7 +6,7 @@ async def _sign_up_verified_user(service_client, pgsql):
     suffix = uuid.uuid4().hex[:12]
     username = f"reset_user_{suffix}"
     email = f"reset-{suffix}@example.com"
-    password = "StrongPass123!"
+    password = "StrongerPass123!"
 
     response = await service_client.post(
         "/auth/v0/sign-up",

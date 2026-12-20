@@ -19,7 +19,7 @@ async def _create_signed_in_user(service_client, pgsql):
     suffix = uuid.uuid4().hex[:12]
     username = f"session_user_{suffix}"
     email = f"session-{suffix}@example.com"
-    password = "StrongPass123!"
+    password = "StrongerPass123!"
 
     sign_up_response = await service_client.post(
         "/auth/v0/sign-up",

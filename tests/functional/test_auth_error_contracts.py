@@ -14,7 +14,7 @@ async def _sign_up_user(service_client, *, verified, pgsql):
     suffix = uuid.uuid4().hex[:12]
     username = f"auth_contract_{suffix}"
     email = f"auth-contract-{suffix}@example.com"
-    password = "StrongPass123!"
+    password = "StrongerPass123!"
 
     response = await service_client.post(
         "/auth/v0/sign-up",
@@ -69,7 +69,7 @@ async def test_concurrent_sign_ups_cannot_bypass_rate_limit(
             json={
                 "username": f"signup_limit_{index}_{suffix}",
                 "email": f"signup-limit-{index}-{suffix}@example.com",
-                "password": "StrongPass123!",
+                "password": "StrongerPass123!",
             },
         )
 
@@ -148,7 +148,7 @@ async def test_verify_email_invalid_code_is_rate_limited(service_client):
         json={
             "username": f"verify_limit_{suffix}",
             "email": email,
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
     assert sign_up_response.status == 201
@@ -183,7 +183,7 @@ async def test_resend_email_verification_is_rate_limited(service_client):
         json={
             "username": f"resend_limit_{suffix}",
             "email": email,
-            "password": "StrongPass123!",
+            "password": "StrongerPass123!",
         },
     )
     assert sign_up_response.status == 201
@@ -214,7 +214,7 @@ async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(servi
             {
                 "username": 42,
                 "email": "wrong-type@example.com",
-                "password": "StrongPass123!",
+                "password": "StrongerPass123!",
             },
             "sign_up.validation_failed",
         ),
@@ -262,7 +262,7 @@ async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(servi
 
 
 async def test_invalid_request_bodies_keep_v0_errors(service_client):
-    credentials = {"username": "missing_contact", "password": "StrongPass123!"}
+    credentials = {"username": "missing_contact", "password": "StrongerPass123!"}
     for path, payload, code in [
         ("sign-up", credentials, "sign_up.validation_failed"),
         ("sign-up", [], "sign_up.validation_failed"),

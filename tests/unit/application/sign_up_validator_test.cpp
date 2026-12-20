@@ -21,7 +21,7 @@ UTEST(SignUpValidator, NormalizesValidInput) {
   SignUpValidator validator;
   SignUpCommand cmd{
       .username = "  Capy_Name  ",
-      .password = "StrongPass123!",
+      .password = "StrongerPass123!",
       .phone = "+7 (999) 000-00-00",
       .email = "  CAPY@Example.COM  ",
   };
@@ -33,14 +33,14 @@ UTEST(SignUpValidator, NormalizesValidInput) {
   EXPECT_EQ(input.email->Value(), "capy@example.com");
   ASSERT_TRUE(input.phone.has_value());
   EXPECT_EQ(input.phone->Value(), "+79990000000");
-  EXPECT_EQ(input.password, "StrongPass123!");
+  EXPECT_EQ(input.password, "StrongerPass123!");
 }
 
 UTEST(SignUpValidator, RejectsMissingContact) {
   SignUpValidator validator;
   SignUpCommand cmd{
       .username = "capy",
-      .password = "StrongPass123!",
+      .password = "StrongerPass123!",
       .phone = std::nullopt,
       .email = std::nullopt,
   };
@@ -64,7 +64,7 @@ UTEST(SignUpValidator, RejectsInvalidUsername) {
   SignUpValidator validator;
   SignUpCommand cmd{
       .username = "_bad-name",
-      .password = "StrongPass123!",
+      .password = "StrongerPass123!",
       .phone = std::nullopt,
       .email = "capy@example.com",
   };
@@ -76,7 +76,7 @@ UTEST(SignUpValidator, RejectsInvalidEmail) {
   SignUpValidator validator;
   SignUpCommand cmd{
       .username = "capy",
-      .password = "StrongPass123!",
+      .password = "StrongerPass123!",
       .phone = std::nullopt,
       .email = "invalid-email",
   };
@@ -88,7 +88,7 @@ UTEST(SignUpValidator, RejectsInvalidPhone) {
   SignUpValidator validator;
   SignUpCommand cmd{
       .username = "capy",
-      .password = "StrongPass123!",
+      .password = "StrongerPass123!",
       .phone = "79990000000",
       .email = std::nullopt,
   };
