@@ -17,6 +17,15 @@ namespace smirkly::auth::application::services {
 
 AuthenticationService::AuthenticationService(Dependencies deps) : deps_(deps) {}
 
+contracts::AuthTokens AuthenticationService::IssueTokens(
+    const domain::UserId& user_id, const domain::SessionId& session_id) const {
+  return {
+      .access_token =
+          deps_.access_tokens.GenerateAccessToken(user_id, session_id),
+      .refresh_token = deps_.refresh_tokens.Generate(),
+  };
+}
+
 contracts::SignInResult AuthenticationService::SignIn(
     const contracts::SignInCommand& cmd, const contracts::RequestMeta& meta) {
   const auto runtime = deps_.policies.Get();
@@ -88,8 +97,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   const domain::UserId subject{user.id};
   const domain::SessionId session_id{deps_.ids.Generate()};
   const domain::TokenFamilyId token_family_id{deps_.ids.Generate()};
-  auto tokens =
-      deps_.tokens.GenerateTokens(subject, session_id, token_family_id);
+  auto tokens = IssueTokens(subject, session_id);
   auto refresh_token_hash =
       deps_.refresh_token_hasher.Hash(tokens.refresh_token);
 
@@ -118,47 +126,27 @@ contracts::RefreshResult AuthenticationService::Refresh(
     throw errors::InvalidRefreshToken("refresh token is empty");
   }
 
-  const auto claims = deps_.tokens.ParseRefreshToken(cmd.refresh_token);
-  const auto session_opt = deps_.sessions.FindById(
-      claims.session_id, ports::ReadConsistency::kStrong);
+  const auto hash = deps_.refresh_token_hasher.Hash(cmd.refresh_token);
+  auto tx = deps_.transactions.Begin("auth.refresh");
+  const auto session_opt = deps_.sessions.LockByRefreshTokenHash(*tx, hash);
   if (!session_opt) {
-    throw errors::RefreshSessionNotFound("session not found");
+    throw errors::InvalidRefreshToken("invalid refresh token");
   }
 
-  const auto session = *session_opt;
-  const auto now = std::chrono::system_clock::now();
-  if (session.user_id != claims.user_id) {
-    throw errors::InvalidRefreshToken("refresh token subject mismatch");
-  }
-  if (!claims.token_family_id ||
-      *claims.token_family_id != session.token_family_id) {
-    throw errors::InvalidRefreshToken("refresh token family mismatch");
-  }
-
-  if (session.revoked_at.has_value()) {
-    const bool reused_refresh_token = deps_.refresh_token_hasher.Verify(
-        cmd.refresh_token, session.refresh_token_hash);
-    if (reused_refresh_token) {
-      auto tx = deps_.transactions.Begin("auth.refresh.reuse_detected");
-      deps_.sessions.RevokeByTokenFamily(*tx, session.user_id,
-                                         session.token_family_id);
-      tx->Commit();
-      throw errors::RefreshTokenReuseDetected("refresh token reuse detected");
-    }
-    throw errors::RefreshSessionRevoked("session revoked");
-  }
-
-  if (session.expires_at <= now) {
+  const auto& session = *session_opt;
+  if (session.expires_at <= std::chrono::system_clock::now()) {
     throw errors::RefreshSessionExpired("session expired");
   }
-  if (!deps_.refresh_token_hasher.Verify(cmd.refresh_token,
-                                         session.refresh_token_hash)) {
-    throw errors::InvalidRefreshToken("refresh token hash mismatch");
+
+  if (session.revoked_at) {
+    deps_.sessions.RevokeByTokenFamily(*tx, session.user_id,
+                                       session.token_family_id);
+    tx->Commit();
+    throw errors::RefreshTokenReuseDetected("refresh token reuse detected");
   }
 
   const domain::SessionId new_session_id{deps_.ids.Generate()};
-  auto tokens = deps_.tokens.GenerateTokens(session.user_id, new_session_id,
-                                            session.token_family_id);
+  auto tokens = IssueTokens(session.user_id, new_session_id);
   auto new_refresh_token_hash =
       deps_.refresh_token_hasher.Hash(tokens.refresh_token);
   auto replacement_session_data =
@@ -166,7 +154,6 @@ contracts::RefreshResult AuthenticationService::Refresh(
           new_session_id, session, std::move(new_refresh_token_hash), meta,
           session_policy.refresh_token_ttl);
 
-  auto tx = deps_.transactions.Begin("auth.refresh");
   const auto replacement_session =
       deps_.sessions.Insert(*tx, replacement_session_data);
   if (!deps_.sessions.RevokeAndReplace(*tx, session.id,
@@ -190,7 +177,7 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
     throw errors::MissingAccessToken("access token is required");
   }
 
-  const auto claims = deps_.tokens.ParseAccessToken(access_token);
+  const auto claims = deps_.access_tokens.ParseAccessToken(access_token);
   const auto session_opt = deps_.sessions.FindById(
       claims.session_id, ports::ReadConsistency::kStrong);
   if (!session_opt) {

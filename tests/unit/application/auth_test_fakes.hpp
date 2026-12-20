@@ -115,29 +115,9 @@ class FakeTokenHasher final : public ports::security::TokenHasher {
 
 class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
  public:
-  [[nodiscard]] contracts::AuthTokens GenerateTokens(
-      const UserId&, const SessionId& session_id,
-      const TokenFamilyId&) const override {
-    return {
-        .access_token = "access:" + session_id.Value(),
-        .refresh_token = "refresh:" + session_id.Value(),
-    };
-  }
-
   [[nodiscard]] std::string GenerateAccessToken(
       const UserId&, const SessionId& session_id) const override {
     return "access:" + session_id.Value();
-  }
-
-  [[nodiscard]] std::string GenerateRefreshToken(
-      const UserId&, const SessionId& session_id,
-      const TokenFamilyId&) const override {
-    return "refresh:" + session_id.Value();
-  }
-
-  [[nodiscard]] ports::security::RefreshTokenClaims ParseRefreshToken(
-      std::string_view refresh_token) const override {
-    return refresh_claims.at(std::string{refresh_token});
   }
 
   [[nodiscard]] ports::security::AccessTokenClaims ParseAccessToken(
@@ -145,10 +125,17 @@ class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
     return access_claims.at(std::string{access_token});
   }
 
-  std::unordered_map<std::string, ports::security::RefreshTokenClaims>
-      refresh_claims;
   std::unordered_map<std::string, ports::security::AccessTokenClaims>
       access_claims;
+};
+
+class FakeTokenGenerator final : public ports::security::TokenGenerator {
+ public:
+  [[nodiscard]] std::string Generate() override {
+    return "opaque-" + std::to_string(++count);
+  }
+
+  std::size_t count{0};
 };
 
 class FakeIdGenerator final : public ports::support::IdGenerator {
@@ -251,6 +238,16 @@ class FakeSessionRepository final : public ports::SessionRepository {
       return std::nullopt;
     }
     return it->second;
+  }
+
+  std::optional<domain::Session> LockByRefreshTokenHash(
+      ports::DbTransaction&, const std::string& refresh_token_hash) override {
+    for (const auto& [_, session] : sessions) {
+      if (session.refresh_token_hash == refresh_token_hash) {
+        return session;
+      }
+    }
+    return std::nullopt;
   }
 
   std::vector<domain::Session> ListActiveByUserId(

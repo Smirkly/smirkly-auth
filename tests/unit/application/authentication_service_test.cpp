@@ -22,6 +22,7 @@ using auth::tests::FakeJwtTokenProvider;
 using auth::tests::FakePasswordHasher;
 using auth::tests::FakeSessionRepository;
 using auth::tests::FakeSignInAttemptRepository;
+using auth::tests::FakeTokenGenerator;
 using auth::tests::FakeTokenHasher;
 using auth::tests::FakeTransactionManager;
 using auth::tests::FakeUserRepository;
@@ -35,6 +36,7 @@ struct AuthenticationServiceFixture final {
   FakePasswordHasher password_hasher;
   FakeTokenHasher refresh_token_hasher;
   FakeJwtTokenProvider token_provider;
+  FakeTokenGenerator refresh_tokens;
   FakeDeviceRepository device_repo;
   FakeSessionRepository session_repo;
   FakeIdGenerator id_generator;
@@ -46,7 +48,8 @@ struct AuthenticationServiceFixture final {
           .attempts = sign_in_attempt_repo,
           .passwords = password_hasher,
           .refresh_token_hasher = refresh_token_hasher,
-          .tokens = token_provider,
+          .access_tokens = token_provider,
+          .refresh_tokens = refresh_tokens,
           .devices = device_repo,
           .sessions = session_repo,
           .ids = id_generator,
@@ -104,10 +107,13 @@ UTEST(AuthenticationServiceSignIn,
   const auto after = std::chrono::system_clock::now();
 
   EXPECT_EQ(result.session_id.Value(), "session-id");
+  EXPECT_EQ(result.tokens.access_token, "access:session-id");
+  EXPECT_EQ(result.tokens.refresh_token, "opaque-1");
   EXPECT_EQ(result.refresh_token_max_age,
             fixture.policies.current.session.refresh_token_ttl);
 
   const auto& session = fixture.session_repo.sessions.at("session-id");
+  EXPECT_EQ(session.refresh_token_hash, "token-hash:opaque-1");
   EXPECT_GE(session.expires_at,
             before + fixture.policies.current.session.refresh_token_ttl);
   EXPECT_LE(session.expires_at,
@@ -391,14 +397,6 @@ UTEST(AuthenticationServiceConsistency,
       RefreshReuseDetectionUsesStrongSessionRead) {
   AuthenticationServiceFixture fixture;
   fixture.id_generator.ids.push_back("replacement-session-id");
-  fixture.token_provider.refresh_claims.emplace(
-      "refresh-old",
-      ports::security::RefreshTokenClaims{
-          .user_id = auth::domain::UserId{"user-id"},
-          .session_id = auth::domain::SessionId{"old-session-id"},
-          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
-      });
-
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
                                     "token-hash:refresh-old", true));
@@ -413,9 +411,9 @@ UTEST(AuthenticationServiceConsistency,
   EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
                    contracts::RefreshCommand{.refresh_token = "refresh-old"})),
                errors::RefreshTokenReuseDetected);
-  EXPECT_EQ(fixture.session_repo.last_find_by_id_consistency,
-            ports::ReadConsistency::kStrong);
-  EXPECT_EQ(fixture.refresh_token_hasher.verify_count, 1);
+  EXPECT_EQ(fixture.tx_manager.begin_count, 1);
+  EXPECT_EQ(fixture.refresh_token_hasher.hash_count, 1);
+  EXPECT_EQ(fixture.refresh_tokens.count, 0);
   EXPECT_EQ(fixture.password_hasher.verify_count, 0);
   EXPECT_TRUE(fixture.session_repo.sessions.at("active-session-id")
                   .revoked_at.has_value());
@@ -424,13 +422,6 @@ UTEST(AuthenticationServiceConsistency,
 UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   AuthenticationServiceFixture fixture;
   fixture.id_generator.ids.push_back("new-session-id");
-  fixture.token_provider.refresh_claims.emplace(
-      "refresh-old",
-      ports::security::RefreshTokenClaims{
-          .user_id = auth::domain::UserId{"user-id"},
-          .session_id = auth::domain::SessionId{"old-session-id"},
-          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
-      });
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
                                     "token-hash:refresh-old"));
@@ -442,7 +433,7 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   const auto after = std::chrono::system_clock::now();
 
   EXPECT_EQ(result.access_token, "access:new-session-id");
-  EXPECT_EQ(result.refresh_token, "refresh:new-session-id");
+  EXPECT_EQ(result.refresh_token, "opaque-1");
   EXPECT_EQ(result.session_id.Value(), "new-session-id");
   EXPECT_EQ(result.refresh_token_max_age,
             fixture.policies.current.session.refresh_token_ttl);
@@ -455,10 +446,9 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
   const auto& replacement = fixture.session_repo.sessions.at("new-session-id");
   EXPECT_EQ(replacement.user_id.Value(), "user-id");
   EXPECT_EQ(replacement.token_family_id.Value(), "family-id");
-  EXPECT_EQ(replacement.refresh_token_hash,
-            "token-hash:refresh:new-session-id");
-  EXPECT_EQ(fixture.refresh_token_hasher.verify_count, 1);
-  EXPECT_EQ(fixture.refresh_token_hasher.hash_count, 1);
+  EXPECT_EQ(replacement.refresh_token_hash, "token-hash:opaque-1");
+  EXPECT_EQ(fixture.tx_manager.begin_count, 1);
+  EXPECT_EQ(fixture.refresh_token_hasher.hash_count, 2);
   EXPECT_EQ(fixture.password_hasher.verify_count, 0);
   ASSERT_TRUE(replacement.device_id.has_value());
   EXPECT_EQ(*replacement.device_id, "device-id");
@@ -474,13 +464,6 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
 
 UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
   AuthenticationServiceFixture fixture;
-  fixture.token_provider.refresh_claims.emplace(
-      "refresh-old",
-      ports::security::RefreshTokenClaims{
-          .user_id = auth::domain::UserId{"user-id"},
-          .session_id = auth::domain::SessionId{"old-session-id"},
-          .token_family_id = auth::domain::TokenFamilyId{"family-id"},
-      });
   fixture.session_repo.sessions.emplace(
       "old-session-id", MakeSession("old-session-id", "user-id", "family-id",
                                     "token-hash:refresh-old", true));
@@ -488,12 +471,15 @@ UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
       "active-session-id",
       MakeSession("active-session-id", "user-id", "family-id",
                   "token-hash:refresh:active-session-id"));
+  fixture.session_repo.sessions.emplace(
+      "other-session-id", MakeSession("other-session-id", "user-id",
+                                      "other-family", "token-hash:other"));
 
   EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
                    contracts::RefreshCommand{.refresh_token = "refresh-old"})),
                errors::RefreshTokenReuseDetected);
 
-  EXPECT_EQ(fixture.refresh_token_hasher.verify_count, 1);
+  EXPECT_FALSE(fixture.session_repo.sessions.at("other-session-id").revoked_at);
   EXPECT_EQ(fixture.password_hasher.verify_count, 0);
   EXPECT_TRUE(fixture.session_repo.sessions.at("active-session-id")
                   .revoked_at.has_value());

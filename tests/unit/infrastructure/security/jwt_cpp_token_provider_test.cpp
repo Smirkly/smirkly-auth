@@ -5,8 +5,10 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 #include <type_traits>
 
+#include <jwt/jwt.hpp>
 #include <userver/formats/json.hpp>
 #include <userver/utest/utest.hpp>
 
@@ -16,13 +18,13 @@ using smirkly::auth::domain::SessionId;
 using smirkly::auth::domain::TokenFamilyId;
 using smirkly::auth::domain::UserId;
 
-using GenerateTokens = decltype(&JwtTokenProvider::GenerateTokens);
-static_assert(std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
-                                  UserId, SessionId, TokenFamilyId>);
-static_assert(!std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
-                                   SessionId, UserId, TokenFamilyId>);
-static_assert(!std::is_invocable_v<GenerateTokens, const JwtTokenProvider&,
-                                   UserId, TokenFamilyId, SessionId>);
+using GenerateAccessToken = decltype(&JwtTokenProvider::GenerateAccessToken);
+static_assert(std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
+                                  UserId, SessionId>);
+static_assert(!std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
+                                   SessionId, UserId>);
+static_assert(!std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
+                                   UserId, TokenFamilyId>);
 
 const UserId kUserId{"7c03fcb2-88a9-482c-a6f1-a95f86210aaa"};
 const SessionId kSessionId{"8296d634-a545-4d34-a48b-557b246e8038"};
@@ -67,24 +69,7 @@ MakeProvider() {
       .issuer = "smirkly-auth-test",
       .audience = "smirkly-api-test",
       .access_ttl = std::chrono::seconds{900},
-      .refresh_ttl = std::chrono::seconds{3600},
   });
-}
-
-UTEST(JwtCppTokenProvider, GenerateAndParseRefreshTokenRs256) {
-  auto provider = MakeProvider();
-
-  const auto tokens =
-      provider.GenerateTokens(kUserId, kSessionId, kTokenFamilyId);
-
-  EXPECT_FALSE(tokens.access_token.empty());
-  EXPECT_FALSE(tokens.refresh_token.empty());
-
-  const auto claims = provider.ParseRefreshToken(tokens.refresh_token);
-  EXPECT_EQ(claims.user_id, kUserId);
-  EXPECT_EQ(claims.session_id, kSessionId);
-  ASSERT_TRUE(claims.token_family_id.has_value());
-  EXPECT_EQ(*claims.token_family_id, kTokenFamilyId);
 }
 
 UTEST(JwtCppTokenProvider, GenerateAndParseAccessTokenRs256) {
@@ -102,24 +87,37 @@ UTEST(JwtCppTokenProvider, GenerateAndParseAccessTokenRs256) {
 UTEST(JwtCppTokenProvider, ParsesCompactUuidClaimsAsCanonical) {
   auto provider = MakeProvider();
 
-  const auto refresh_token = provider.GenerateRefreshToken(
+  const auto access_token = provider.GenerateAccessToken(
       UserId{"7c03fcb288a9482ca6f1a95f86210aaa"},
-      SessionId{"8296d634a5454d34a48b557b246e8038"},
-      TokenFamilyId{"6ac66b0eddc04116b0988f54d8947f58"});
+      SessionId{"8296d634a5454d34a48b557b246e8038"});
 
-  const auto claims = provider.ParseRefreshToken(refresh_token);
+  const auto claims = provider.ParseAccessToken(access_token);
   EXPECT_EQ(claims.user_id, kUserId);
   EXPECT_EQ(claims.session_id, kSessionId);
-  ASSERT_TRUE(claims.token_family_id.has_value());
-  EXPECT_EQ(*claims.token_family_id, kTokenFamilyId);
 }
 
-UTEST(JwtCppTokenProvider, RejectsRefreshTokenAsAccessToken) {
+UTEST(JwtCppTokenProvider, RejectsLegacyRefreshJwtAsAccessToken) {
   auto provider = MakeProvider();
+  const auto key = ReadTextFile(
+      ProjectRoot() / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key");
+  ::jwt::jwt_object obj{::jwt::params::algorithm(std::string{"RS256"}),
+                        ::jwt::params::secret(key),
+                        ::jwt::params::payload({
+                            {"sub", kUserId.Value()},
+                            {"sid", kSessionId.Value()},
+                            {"type", std::string{"refresh"}},
+                        })};
+  obj.header().add_header("kid", std::string{"test-rs256"});
+  const auto now = std::chrono::system_clock::now();
+  obj.add_claim("iss", std::string{"smirkly-auth-test"})
+      .add_claim("aud", std::string{"smirkly-api-test"})
+      .add_claim("fam", kTokenFamilyId.Value())
+      .add_claim("iat", now)
+      .add_claim("exp", now + std::chrono::hours{1});
 
-  const auto refresh_token =
-      provider.GenerateRefreshToken(kUserId, kSessionId, kTokenFamilyId);
-
+  std::error_code ec;
+  const auto refresh_token = obj.signature(ec);
+  ASSERT_FALSE(ec);
   EXPECT_THROW(static_cast<void>(provider.ParseAccessToken(refresh_token)),
                smirkly::auth::application::errors::InvalidAccessToken);
 }

@@ -60,6 +60,9 @@ class AuthSecurityComponent final
   GetVerificationCodeHasher() const noexcept;
 
   application::ports::security::TokenGenerator&
+  GetRefreshTokenGenerator() noexcept;
+
+  application::ports::security::TokenGenerator&
   GetPasswordResetTokenGenerator() noexcept;
 
   const application::ports::security::TokenGenerator&

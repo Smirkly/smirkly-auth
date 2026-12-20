@@ -18,7 +18,6 @@ struct JwtSettings {
   std::string issuer;
   std::string audience;
   std::chrono::seconds access_ttl;
-  std::chrono::seconds refresh_ttl;
 };
 
 struct PasswordHashingSettings {
@@ -28,6 +27,7 @@ struct PasswordHashingSettings {
 
 struct AuthSecuritySettings {
   JwtSettings jwt;
+  std::chrono::seconds refresh_token_ttl;
   PasswordHashingSettings password_hashing;
   std::size_t password_reset_token_bytes{32};
 };

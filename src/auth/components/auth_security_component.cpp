@@ -29,6 +29,7 @@ struct AuthSecurityComponent::Impl {
   infrastructure::security::HmacSha256VerificationCodeHasher
       verification_code_hasher;
   infrastructure::security::RandomVerificationCodeGenerator code_generator;
+  infrastructure::security::RandomTokenGenerator refresh_token_generator{32};
   infrastructure::security::RandomTokenGenerator password_reset_token_generator;
   infrastructure::ids::UuidGenerator uuid_generator;
 
@@ -141,7 +142,7 @@ properties:
         description: Access token TTL in seconds
       refresh-token-ttl-seconds:
         type: integer
-        description: Refresh token TTL in seconds
+        description: Opaque refresh cookie and session TTL in seconds
 )");
 }
 
@@ -186,6 +187,11 @@ AuthSecurityComponent::GetVerificationCodeHasher() const noexcept {
 }
 
 application::ports::security::TokenGenerator&
+AuthSecurityComponent::GetRefreshTokenGenerator() noexcept {
+  return impl_->refresh_token_generator;
+}
+
+application::ports::security::TokenGenerator&
 AuthSecurityComponent::GetPasswordResetTokenGenerator() noexcept {
   return impl_->password_reset_token_generator;
 }
@@ -225,7 +231,7 @@ std::chrono::seconds AuthSecurityComponent::GetAccessTokenTtl() const noexcept {
 
 std::chrono::seconds AuthSecurityComponent::GetRefreshTokenTtl()
     const noexcept {
-  return impl_->settings.jwt.refresh_ttl;
+  return impl_->settings.refresh_token_ttl;
 }
 
 }  // namespace smirkly::auth::components
