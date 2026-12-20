@@ -24,6 +24,24 @@ sessions, password changes, and password recovery.
 | `DELETE` | `/auth/v0/sessions/{session_id}` | Revoke one session |
 | `GET` | `/auth/v0/.well-known/jwks.json` | Return public JWT signing keys |
 
+### Signing in and refreshing a session
+
+Send a UTF-8 JSON body with `Content-Type: application/json` to
+`POST /auth/v0/sign-in`. A nonempty body with a missing or unsupported media
+type gets `415`. Malformed JSON gets `400`. To refresh, send an empty
+`POST /auth/v0/refresh` with the `refresh_token` cookie. Omit the request body
+and its Content-Type. Even an empty JSON object is a body.
+
+Both responses include `session_id` and a `tokens` object with `access_token`,
+`token_type` (`Bearer`) and `expires_in` (access lifetime in seconds). The
+refresh token is only sent in Set-Cookie. Use the replacement cookie on the
+next refresh. Both responses have `Cache-Control: no-store` and `Pragma: no-cache`.
+
+Send `Authorization: Bearer <access_token>` to protected routes. A missing
+bearer credential gets a `401` with `WWW-Authenticate: Bearer`. An invalid,
+expired or revoked token gets `WWW-Authenticate: Bearer error="invalid_token"`.
+See the [OpenAPI contract](openapi/auth-v0.yaml) for all operations.
+
 ## Development
 
 Initialize the Git submodules after cloning the repository:

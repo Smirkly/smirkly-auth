@@ -78,6 +78,7 @@ class AuthSecurityComponent final
 
   const std::string& GetPublicJwksJson() const noexcept;
 
+  std::chrono::seconds GetAccessTokenTtl() const noexcept;
   std::chrono::seconds GetRefreshTokenTtl() const noexcept;
 
  private:

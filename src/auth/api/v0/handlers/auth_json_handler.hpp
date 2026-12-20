@@ -16,6 +16,9 @@ class AuthJsonHandler : public userver::server::handlers::HttpHandlerJsonBase {
   [[nodiscard]] static Value NoContent(const HttpRequest& request);
 
  private:
+  void ParseRequestData(const HttpRequest& request,
+                        RequestContext& context) const final;
+
   Value HandleRequestJsonThrow(const HttpRequest& request, const Value& body,
                                RequestContext&) const final;
 

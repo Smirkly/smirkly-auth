@@ -278,3 +278,50 @@ async def test_invalid_request_bodies_keep_v0_errors(service_client):
         response = await service_client.post(f"/auth/v0/{path}", json=payload)
         _assert_error(response, 400, code)
         assert response.json()["message"] == "invalid request body"
+
+
+async def test_json_routes_reject_unsupported_media_before_parsing(service_client):
+    routes = (
+        "sign-up",
+        "sign-in",
+        "verify-email",
+        "verify-email/resend",
+        "password-reset/request",
+        "password-reset/confirm",
+        "change-password",
+    )
+    for route in routes:
+        for content_type, data in (
+            ("text/plain", b"{}"),
+            ("application/json-patch+json", b"{}"),
+            ("application/x-www-form-urlencoded", b"invalid json"),
+        ):
+            response = await service_client.post(
+                f"/auth/v0/{route}", data=data, headers={"Content-Type": content_type},
+            )
+            _assert_error(response, 415, "auth.unsupported_media_type")
+            assert "Set-Cookie" not in response.headers
+
+
+async def test_json_media_type_accepts_parameters_and_keeps_parse_errors_generic(service_client):
+    for content_type in (
+        "application/json; charset=utf-8",
+        'Application/JSON ; charset="UTF-8"',
+    ):
+        headers = {"Content-Type": content_type}
+        malformed = await service_client.post(
+            "/auth/v0/sign-in", data=b'{"password": "unclosed', headers=headers,
+        )
+        _assert_error(malformed, 400, "auth.invalid_json")
+        assert malformed.json()["message"] == "invalid JSON body"
+        invalid = await service_client.post(
+            "/auth/v0/sign-in", data=b"{}", headers=headers,
+        )
+        _assert_error(invalid, 400, "auth.sign_in.validation_failed")
+
+
+async def test_jwks_keeps_public_cache_control(service_client):
+    response = await service_client.get("/auth/v0/.well-known/jwks.json")
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "public, max-age=300"
+    assert "Pragma" not in response.headers

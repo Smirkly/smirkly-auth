@@ -12,6 +12,7 @@
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
+#include <auth/components/auth_security_component.hpp>
 #include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -24,7 +25,10 @@ SignInHandler::SignInHandler(
               .GetAuthenticationService()),
       request_meta_extractor_(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
-              .GetRequestMetaExtractor()) {}
+              .GetRequestMetaExtractor()),
+      access_token_ttl_(
+          context.FindComponent<components::AuthSecurityComponent>()
+              .GetAccessTokenTtl()) {}
 
 SignInHandler::Value SignInHandler::Handle(const HttpRequest& request,
                                            const Value& body) const {
@@ -60,7 +64,7 @@ SignInHandler::Value SignInHandler::Handle(const HttpRequest& request,
   response["user"]["is_phone_verified"] = result.user.is_phone_verified;
 
   response["session_id"] = result.session_id.Value();
-  response["tokens"]["access_token"] = result.tokens.access_token;
+  response["tokens"] = mapping::ToTokensDto(result, access_token_ttl_).ToJson();
 
   auth::SetRefreshCookie(request, result.tokens.refresh_token,
                          result.refresh_token_max_age);

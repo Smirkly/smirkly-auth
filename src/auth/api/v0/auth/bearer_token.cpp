@@ -1,5 +1,7 @@
 #include <auth/api/v0/auth/bearer_token.hpp>
 
+#include <userver/utils/str_icase.hpp>
+
 #include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/services/authentication_service.hpp>
 
@@ -9,11 +11,13 @@ std::string_view RequireBearerToken(
     const userver::server::http::HttpRequest& request) {
   constexpr std::string_view kPrefix = "Bearer ";
   const std::string_view authorization = request.GetHeader("Authorization");
-  if (!authorization.starts_with(kPrefix) ||
-      authorization.size() == kPrefix.size()) {
+  const auto token_start = authorization.find_first_not_of(' ', kPrefix.size());
+  if (!userver::utils::StrIcaseEqual{}(authorization.substr(0, kPrefix.size()),
+                                       kPrefix) ||
+      token_start == std::string_view::npos) {
     throw application::errors::MissingAccessToken("missing access token");
   }
-  return authorization.substr(kPrefix.size());
+  return authorization.substr(token_start);
 }
 
 application::contracts::AuthContext RequireAccessContext(

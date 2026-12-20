@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include <auth/api/v0/handlers/auth_json_handler.hpp>
 
 namespace smirkly::auth::infrastructure::http {
@@ -24,5 +26,6 @@ class SignInHandler final : public AuthJsonHandler {
   application::services::AuthenticationService& authentication_service_;
   smirkly::auth::infrastructure::http::RequestMetaExtractor&
       request_meta_extractor_;
+  const std::chrono::seconds access_token_ttl_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

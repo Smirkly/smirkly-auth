@@ -53,7 +53,10 @@ def userver_config_secdist(service_secdist_path):
 
 @pytest.fixture(scope="session")
 def auth_jwt_key_paths(service_source_dir):
-    def patch_config(_config_yaml, config_vars):
+    def patch_config(config_yaml, config_vars):
+        # A non-default lifetime catches hard-coded expires_in responses.
+        jwt = config_yaml["components_manager"]["components"]["auth-security"]["jwt"]
+        jwt["access-token-ttl-seconds"] = 731
         key_dir = service_source_dir / "third_party/cpp-jwt/examples/rsa_256"
         config_vars["AUTH_JWT_PRIVATE_KEY_PATH"] = str(
             key_dir / "jwtRS256.key"

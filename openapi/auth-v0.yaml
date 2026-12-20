@@ -50,6 +50,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -73,6 +75,8 @@ paths:
           description: User was not found
         '410':
           description: Verification code expired or was not found
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -93,6 +97,8 @@ paths:
           description: Resend request accepted
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -113,6 +119,8 @@ paths:
           description: Password reset request accepted
         '400':
           $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -139,6 +147,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -159,6 +169,10 @@ paths:
           headers:
             Set-Cookie:
               $ref: '#/components/headers/RefreshTokenCookie'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              $ref: '#/components/headers/NoCache'
           content:
             application/json:
               schema:
@@ -173,6 +187,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -181,6 +197,10 @@ paths:
       tags: [Auth]
       operationId: refreshToken
       summary: Rotate the refresh token and issue a new access token
+      description: |
+        Send an empty POST with the refresh_token cookie. No Content-Type is required.
+        When the browser sends Sec-Fetch-Site it must be same-origin. Clients
+        without Fetch Metadata are supported.
       security:
         - refreshCookie: []
       responses:
@@ -189,12 +209,26 @@ paths:
           headers:
             Set-Cookie:
               $ref: '#/components/headers/RefreshTokenCookie'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              $ref: '#/components/headers/NoCache'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Sec-Fetch-Site was present and differed from same-origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
 
   /auth/v0/logout:
     post:
@@ -210,7 +244,7 @@ paths:
             Set-Cookie:
               $ref: '#/components/headers/ClearRefreshTokenCookie'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
 
   /auth/v0/change-password:
     post:
@@ -235,7 +269,9 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
 
   /auth/v0/me:
     get:
@@ -252,7 +288,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MeResponse'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
 
   /auth/v0/sessions:
     get:
@@ -269,7 +305,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionsResponse'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
     delete:
       tags: [Sessions]
       operationId: revokeAllSessions
@@ -283,7 +319,7 @@ paths:
             Set-Cookie:
               $ref: '#/components/headers/ClearRefreshTokenCookie'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
 
   /auth/v0/sessions/{session_id}:
     delete:
@@ -303,7 +339,7 @@ paths:
         '204':
           description: Session revoked
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/BearerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -350,9 +386,46 @@ components:
         type: string
       example: refresh_token=; Max-Age=0; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
 
+    NoStore:
+      description: Prevents caching of credentials and session data
+      required: true
+      schema:
+        type: string
+        enum: [no-store]
+    NoCache:
+      description: Compatibility header for legacy caches
+      required: true
+      schema:
+        type: string
+        enum: [no-cache]
+
   responses:
     BadRequest:
       description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: A nonempty request body requires Content-Type application/json
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: auth.unsupported_media_type
+            message: expected application/json
+    BearerUnauthorized:
+      description: Missing or invalid bearer credentials, or incorrect current password
+      headers:
+        WWW-Authenticate:
+          required: true
+          description: Only an invalid or expired access token includes the invalid_token error
+          schema:
+            type: string
+            enum:
+              - Bearer
+              - 'Bearer error="invalid_token"'
       content:
         application/json:
           schema:
@@ -550,12 +623,7 @@ components:
           type: string
           format: uuid
         tokens:
-          type: object
-          required: [access_token]
-          additionalProperties: false
-          properties:
-            access_token:
-              type: string
+          $ref: '#/components/schemas/AccessToken'
 
     RefreshResponse:
       type: object
@@ -563,15 +631,28 @@ components:
       additionalProperties: false
       properties:
         tokens:
-          type: object
-          required: [access_token]
-          additionalProperties: false
-          properties:
-            access_token:
-              type: string
+          $ref: '#/components/schemas/AccessToken'
         session_id:
           type: string
           format: uuid
+
+    AccessToken:
+      type: object
+      required: [access_token, token_type, expires_in]
+      additionalProperties: false
+      properties:
+        access_token:
+          type: string
+          format: JWT
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Access token lifetime in seconds from issuance
+          example: 900
 
     MeResponse:
       type: object
