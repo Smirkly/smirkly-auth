@@ -462,6 +462,47 @@ UTEST(AuthenticationServiceRefresh, RotatesRefreshTokenIntoReplacementSession) {
             after + fixture.policies.current.session.refresh_token_ttl);
 }
 
+UTEST(AuthenticationServiceRefresh,
+      RejectsUnknownAndExpiredTokensWithoutIssuing) {
+  AuthenticationServiceFixture fixture;
+  auto expired =
+      MakeSession("expired-id", "user-id", "family-id", "token-hash:expired");
+  expired.expires_at =
+      std::chrono::system_clock::now() - std::chrono::minutes{1};
+  fixture.session_repo.sessions.emplace("expired-id", expired);
+
+  EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
+                   contracts::RefreshCommand{.refresh_token = ""})),
+               errors::InvalidRefreshToken);
+  EXPECT_EQ(fixture.tx_manager.begin_count, 0);
+  EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
+                   contracts::RefreshCommand{.refresh_token = "unknown"})),
+               errors::InvalidRefreshToken);
+  EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
+                   contracts::RefreshCommand{.refresh_token = "expired"})),
+               errors::RefreshSessionExpired);
+
+  EXPECT_EQ(fixture.refresh_tokens.count, 0);
+  EXPECT_EQ(fixture.session_repo.sessions.size(), 1);
+  EXPECT_FALSE(fixture.session_repo.sessions.at("expired-id").revoked_at);
+}
+
+UTEST(AuthenticationServiceRefresh, ExpiredAncestorCannotRevokeActiveSession) {
+  AuthenticationServiceFixture fixture;
+  auto old =
+      MakeSession("old-id", "user-id", "family-id", "token-hash:old", true);
+  old.expires_at = std::chrono::system_clock::now() - std::chrono::minutes{1};
+  fixture.session_repo.sessions.emplace("old-id", old);
+  fixture.session_repo.sessions.emplace(
+      "active-id",
+      MakeSession("active-id", "user-id", "family-id", "token-hash:active"));
+
+  EXPECT_THROW(static_cast<void>(fixture.authentication_service.Refresh(
+                   contracts::RefreshCommand{.refresh_token = "old"})),
+               errors::RefreshSessionExpired);
+  EXPECT_FALSE(fixture.session_repo.sessions.at("active-id").revoked_at);
+}
+
 UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
   AuthenticationServiceFixture fixture;
   fixture.session_repo.sessions.emplace(

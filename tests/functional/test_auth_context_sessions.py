@@ -1,8 +1,13 @@
+import asyncio
 import base64
 from datetime import datetime, timedelta, timezone
+import hmac
 from http.cookies import SimpleCookie
 import json
+import re
 import uuid
+
+import pytest
 
 
 REFRESH_COOKIE_MAX_AGE_SECONDS = 2592000
@@ -399,3 +404,143 @@ async def test_change_password_revokes_sessions_and_accepts_new_password(service
         },
     )
     assert new_password_response.status == 200
+
+
+def _refresh_hmac(service_secdist_path, token):
+    auth = json.loads(service_secdist_path.read_text())["auth"]
+    pepper = auth["refresh_token_pepper"].encode()
+    return "hmac-sha256:v1:" + hmac.new(pepper, token.encode(), "sha256").hexdigest()
+
+
+def _refresh(service_client, cookie):
+    return service_client.post("/auth/v0/refresh", headers={"Cookie": cookie})
+
+
+def _assert_family_revoked(pgsql, session_id):
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        """
+        SELECT COUNT(*), COUNT(revoked_at)
+        FROM sessions
+        WHERE token_family_id = (
+            SELECT token_family_id FROM sessions WHERE id = %s::uuid
+        )
+        """,
+        (session_id,),
+    )
+    total, revoked = cursor.fetchone()
+    assert total == revoked and total > 0
+
+
+async def test_refresh_issues_opaque_cookies_and_persists_only_hmac(
+    service_client, pgsql, service_secdist_path,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    original = account["refresh_cookie"].split("=", 1)[1]
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", original)
+
+    for value in (account["access_token"], original + "x"):
+        response = await _refresh(service_client, f"refresh_token={value}")
+        assert response.status == 401
+        assert response.json()["code"] == "auth.invalid_refresh_token"
+
+    wrong_kind = await service_client.get(
+        "/auth/v0/me", headers={"Authorization": f"Bearer {original}"},
+    )
+    assert wrong_kind.status == 401
+
+    response = await _refresh(service_client, account["refresh_cookie"])
+    assert response.status == 200
+    replacement = SimpleCookie(response.headers["Set-Cookie"])["refresh_token"].value
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", replacement)
+    assert replacement != original
+    assert replacement not in json.dumps(response.json())
+
+    cursor = pgsql["auth"].cursor()
+    for session_id, value in (
+        (account["session_id"], original),
+        (response.json()["session_id"], replacement),
+    ):
+        cursor.execute(
+            "SELECT refresh_token_hash FROM sessions WHERE id = %s::uuid",
+            (session_id,),
+        )
+        assert cursor.fetchone()[0] == _refresh_hmac(service_secdist_path, value)
+
+
+async def test_refresh_upgrades_a_legacy_cookie_by_exact_hmac(
+    service_client, pgsql, service_secdist_path,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    # Model the previous issuer's three-part cookie. The stored HMAC is the
+    # credential lookup key regardless of the embedded claims or signing key.
+    legacy = f"eyJhbGciOiJSUzI1NiJ9.eyJ0eXBlIjoicmVmcmVzaCJ9.{uuid.uuid4().hex}"
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        "UPDATE sessions SET refresh_token_hash = %s WHERE id = %s::uuid",
+        (_refresh_hmac(service_secdist_path, legacy), account["session_id"]),
+    )
+
+    cookie = f"refresh_token={legacy}"
+    assert (await _refresh(service_client, cookie + "x")).status == 401
+    rotated = await _refresh(service_client, cookie)
+    assert rotated.status == 200
+    replacement = SimpleCookie(rotated.headers["Set-Cookie"])["refresh_token"].value
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", replacement)
+    assert (await _refresh(service_client, cookie)).status == 401
+    _assert_family_revoked(pgsql, account["session_id"])
+
+
+async def test_concurrent_refresh_allows_one_rotation_then_revokes_family(
+    service_client, pgsql,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    responses = await asyncio.gather(
+        _refresh(service_client, account["refresh_cookie"]),
+        _refresh(service_client, account["refresh_cookie"]),
+    )
+    assert sorted(response.status for response in responses) == [200, 401]
+    _assert_family_revoked(pgsql, account["session_id"])
+
+
+async def test_replay_revokes_family_even_during_descendant_rotation(
+    service_client, pgsql,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    first = await _refresh(service_client, account["refresh_cookie"])
+    assert first.status == 200
+    current_cookie = first.headers["Set-Cookie"].split(";", 1)[0]
+
+    replay, rotate = await asyncio.gather(
+        _refresh(service_client, account["refresh_cookie"]),
+        _refresh(service_client, current_cookie),
+    )
+    assert replay.status == 401
+    assert rotate.status in (200, 401)
+    _assert_family_revoked(pgsql, account["session_id"])
+
+
+@pytest.mark.parametrize("all_sessions", [False, True])
+async def test_session_revocation_covers_concurrent_refresh(
+    service_client, pgsql, all_sessions,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    other = await service_client.post(
+        "/auth/v0/sign-in",
+        json={"username": account["username"], "password": account["password"]},
+    )
+    assert other.status == 200
+    headers = {"Authorization": f"Bearer {other.json()['tokens']['access_token']}"}
+    path = "/auth/v0/sessions"
+    if not all_sessions:
+        path += f"/{account['session_id']}"
+
+    revoke, rotate = await asyncio.gather(
+        service_client.delete(path, headers=headers),
+        _refresh(service_client, account["refresh_cookie"]),
+    )
+    assert revoke.status == 204
+    assert rotate.status in (200, 401)
+    _assert_family_revoked(pgsql, account["session_id"])
+    me = await service_client.get("/auth/v0/me", headers=headers)
+    assert me.status == (401 if all_sessions else 200)
