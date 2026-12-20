@@ -5,9 +5,12 @@
 #include <userver/server/http/http_status.hpp>
 
 #include <auth/api/v0/auth/refresh_cookie.hpp>
+#include <auth/api/v0/mapping/dto_mappers.hpp>
+#include <auth/api/v0/utils/json_error.hpp>
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
+#include <auth/components/auth_security_component.hpp>
 #include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -20,10 +23,25 @@ RefreshHandler::RefreshHandler(
               .GetAuthenticationService()),
       request_meta_extractor_(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
-              .GetRequestMetaExtractor()) {}
+              .GetRequestMetaExtractor()),
+      access_token_ttl_(
+          context.FindComponent<components::AuthSecurityComponent>()
+              .GetAccessTokenTtl()) {}
 
 RefreshHandler::Value RefreshHandler::Handle(const HttpRequest& request,
                                              const Value&) const {
+  if (request.HasHeader("Sec-Fetch-Site") &&
+      request.GetHeader("Sec-Fetch-Site") != "same-origin") {
+    request.GetHttpResponse().SetStatus(
+        userver::server::http::HttpStatus::kForbidden);
+    return utils::ErrorResponse("auth.cross_origin_request",
+                                "refresh requires a same-origin request");
+  }
+  if (!request.RequestBody().empty()) {
+    return utils::BadRequestResponse(request, "auth.refresh.unexpected_body",
+                                     "refresh requires an empty body");
+  }
+
   const application::contracts::RefreshCommand cmd{
       .refresh_token = auth::GetRefreshCookie(request)};
   const auto result = authentication_service_.Refresh(
@@ -33,7 +51,7 @@ RefreshHandler::Value RefreshHandler::Handle(const HttpRequest& request,
                          result.refresh_token_max_age);
 
   userver::formats::json::ValueBuilder response;
-  response["tokens"]["access_token"] = result.access_token;
+  response["tokens"] = mapping::ToTokensDto(result, access_token_ttl_).ToJson();
   response["session_id"] = result.session_id.Value();
 
   request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);

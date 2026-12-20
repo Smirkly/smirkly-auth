@@ -20,12 +20,15 @@ application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
 }
 
 dto::TokensResponse ToTokensDto(
-    const application::contracts::SignInResult& result) {
-  dto::TokensResponse dto;
-  const auto& tokens = result.tokens;
-  dto.access_token = tokens.access_token;
-  dto.refresh_token = tokens.refresh_token;
-  return dto;
+    const application::contracts::SignInResult& result,
+    std::chrono::seconds expires_in) {
+  return {result.tokens.access_token, expires_in};
+}
+
+dto::TokensResponse ToTokensDto(
+    const application::contracts::RefreshResult& result,
+    std::chrono::seconds expires_in) {
+  return {result.access_token, expires_in};
 }
 
 dto::UserResponse ToUserDto(const domain::entities::User& user) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 #include <userver/server/http/http_status.hpp>
 
@@ -18,6 +19,7 @@ struct HttpError final {
   userver::server::http::HttpStatus status;
   std::string code;
   std::string message;
+  std::string_view challenge{};
 };
 
 [[nodiscard]] HttpError MapAuthError(

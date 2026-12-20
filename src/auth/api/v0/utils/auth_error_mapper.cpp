@@ -72,10 +72,10 @@ HttpError MapAuthError(const application::errors::AuthError& error,
               "invalid password reset token"};
     case Code::kMissingAccessToken:
       return {HttpStatus::kUnauthorized, "auth.missing_access_token",
-              "missing access token"};
+              "missing access token", "Bearer"};
     case Code::kInvalidCurrentPassword:
       return {HttpStatus::kUnauthorized, "auth.invalid_current_password",
-              "invalid current password"};
+              "invalid current password", "Bearer"};
     case Code::kChangePasswordValidation:
       return {HttpStatus::kBadRequest, "auth.change_password.validation_failed",
               error.what()};
@@ -85,7 +85,7 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kAuthSessionExpired:
     case Code::kAuthUserNotFound:
       return {HttpStatus::kUnauthorized, "auth.invalid_access_token",
-              "invalid access token"};
+              "invalid access token", R"(Bearer error="invalid_token")"};
     case Code::kSessionForbidden:
       return {HttpStatus::kForbidden, "auth.session_forbidden",
               "session belongs to another user"};
