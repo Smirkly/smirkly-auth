@@ -6,6 +6,8 @@ INSERT INTO sessions (
     ip,
     user_agent,
     expires_at,
+    authenticated_at,
+    absolute_expires_at,
     token_family_id,
     replaced_by_session_id,
     last_used_at
@@ -18,8 +20,10 @@ VALUES (
            NULLIF($5, '')::inet,
            $6,
            $7,
-           $8::uuid,
-           $9::uuid,
+           $8,
+           $9,
+           $10::uuid,
+           $11::uuid,
            NOW()
        )
 RETURNING
@@ -32,6 +36,8 @@ RETURNING
     created_at,
     last_used_at,
     expires_at,
+    authenticated_at,
+    absolute_expires_at,
     revoked_at,
     token_family_id::text AS token_family_id,
     replaced_by_session_id::text AS replaced_by_session_id;

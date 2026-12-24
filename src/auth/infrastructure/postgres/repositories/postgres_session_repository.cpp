@@ -37,7 +37,9 @@ domain::entities::Session PostgresSessionRepository::Insert(
   const auto res = pg_tx.Native().Execute(
       sql::kSessionsInsert, data.id.Value(), data.user_id.Value(),
       data.device_id, data.refresh_token_hash, data.ip, data.user_agent,
-      USERVER_NAMESPACE::storages::postgres::TimePointTz{data.expires_at},
+      pgsql::TimePointTz{data.expires_at},
+      pgsql::TimePointTz{data.authenticated_at},
+      pgsql::TimePointTz{data.absolute_expires_at},
       data.token_family_id.Value(), replacement);
 
   const auto row =
@@ -57,6 +59,23 @@ std::optional<domain::entities::Session> PostgresSessionRepository::FindById(
   const auto row =
       res.AsSingleRow<types::SessionPg>(userver::storages::postgres::kRowTag);
   return mappers::ToDomain(row);
+}
+
+std::optional<domain::entities::Session> PostgresSessionRepository::LockById(
+    ports::DbTransaction& tx, const domain::UserId& user_id,
+    const domain::SessionId& session_id) {
+  auto& native = AsPgTx(tx, "PostgresSessionRepository::LockById").Native();
+  if (native.Execute(sql::kSessionsLockOwnerById, user_id.Value()).IsEmpty()) {
+    return std::nullopt;
+  }
+
+  const auto res = native.Execute(sql::kSessionsSelectByIdForUpdate,
+                                  session_id.Value(), user_id.Value());
+  if (res.IsEmpty()) {
+    return std::nullopt;
+  }
+
+  return mappers::ToDomain(res.AsSingleRow<types::SessionPg>(pgsql::kRowTag));
 }
 
 std::optional<domain::entities::Session>

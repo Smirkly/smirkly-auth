@@ -17,6 +17,8 @@ struct Session {
   std::chrono::system_clock::time_point created_at;
   std::optional<std::chrono::system_clock::time_point> last_used_at;
   std::chrono::system_clock::time_point expires_at;
+  std::chrono::system_clock::time_point authenticated_at{};
+  std::chrono::system_clock::time_point absolute_expires_at{};
   std::optional<std::chrono::system_clock::time_point> revoked_at;
   TokenFamilyId token_family_id;
   std::optional<SessionId> replaced_by_session_id;

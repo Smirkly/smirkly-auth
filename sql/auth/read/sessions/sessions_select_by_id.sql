@@ -8,6 +8,8 @@ SELECT
     created_at,
     last_used_at,
     expires_at,
+    authenticated_at,
+    absolute_expires_at,
     revoked_at,
     token_family_id::text AS token_family_id,
     replaced_by_session_id::text AS replaced_by_session_id

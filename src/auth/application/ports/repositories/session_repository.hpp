@@ -19,6 +19,8 @@ struct NewSessionData final {
   std::optional<std::string> ip;
   std::optional<std::string> user_agent;
   std::chrono::system_clock::time_point expires_at;
+  std::chrono::system_clock::time_point authenticated_at{};
+  std::chrono::system_clock::time_point absolute_expires_at{};
   domain::TokenFamilyId token_family_id;
   std::optional<domain::SessionId> replaced_by_session_id;
 };
@@ -33,6 +35,10 @@ class SessionRepository {
   virtual std::optional<domain::entities::Session> FindById(
       const domain::SessionId& session_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
+
+  virtual std::optional<domain::entities::Session> LockById(
+      DbTransaction& tx, const domain::UserId& user_id,
+      const domain::SessionId& session_id) = 0;
 
   // Serialize rotation and replay detection with the owner's revocations.
   // Revoked sessions must still be found so that replay can revoke descendants.
