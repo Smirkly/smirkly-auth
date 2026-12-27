@@ -41,6 +41,10 @@ class PostgresSessionRepository final : public ports::SessionRepository {
   void RevokeAllByUserId(ports::DbTransaction& tx,
                          const domain::UserId& user_id) override;
 
+  void RevokeOtherFamilies(ports::DbTransaction& tx,
+                           const domain::UserId& user_id,
+                           const domain::TokenFamilyId& keep) override;
+
   bool RevokeAndReplace(
       ports::DbTransaction& tx, const domain::SessionId& session_id,
       const domain::SessionId& replacement_session_id) override;

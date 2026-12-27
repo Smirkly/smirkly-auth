@@ -115,7 +115,7 @@
           </p>
           <p>
             Prompt for the current password before <code>absolute_expires_at</code>.
-            <code>POST /auth/v0/reauthenticate</code> uses a valid Bearer token and the current
+            <code>POST /api/v0/auth/token</code> with <code>type=reauthentication</code> uses a valid Bearer token and the current
             password. Incorrect passwords count toward the sign-in attempt limits.
             Success replaces the session and both tokens on the current device.
             Coordinate with refresh across tabs to avoid replay of a replaced cookie.
@@ -125,7 +125,7 @@
           <h2>Browser session refresh</h2>
           <p>
             Serve the web client and auth API from the same HTTPS origin. Refresh uses an empty
-            <code>POST /auth/v0/refresh</code> and a host-only <code>SameSite=Strict</code> cookie
+            <code>POST /api/v0/auth/token</code> with <code>type=refresh_token</code> and a host-only <code>SameSite=Strict</code> cookie
             scoped to this path. When <code>Sec-Fetch-Site</code> is present, only
             <code>same-origin</code> is accepted. A sibling subdomain or another port
             counts as a different origin. Rejected requests leave the session and cookie unchanged.

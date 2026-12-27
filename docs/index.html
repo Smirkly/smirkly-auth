@@ -102,47 +102,37 @@
               <tbody>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/sign-up</code></td>
+                  <td><code>/api/v0/auth/sign-up</code></td>
                   <td>Create a new user and enqueue email verification when email is present.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/verify-email</code></td>
+                  <td><code>/api/v0/auth/email/verify</code></td>
                   <td>Verify an email address with the latest active code.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/verify-email/resend</code></td>
+                  <td><code>/api/v0/auth/email/resend-code</code></td>
                   <td>Queue a fresh verification code for an unverified email address.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/sign-in</code></td>
-                  <td>Create a session, return an access token, and set the refresh cookie.</td>
+                  <td><code>/api/v0/auth/token</code></td>
+                  <td>Issue tokens for password sign-in, refresh or reauthentication.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/refresh</code></td>
-                  <td>Rotate tokens without extending the 30-day authentication window.</td>
-                </tr>
-                <tr>
-                  <td><code>POST</code></td>
-                  <td><code>/auth/v0/reauthenticate</code></td>
-                  <td>Confirm the password and renew the active session on this device.</td>
-                </tr>
-                <tr>
-                  <td><code>POST</code></td>
-                  <td><code>/auth/v0/logout</code></td>
+                  <td><code>/api/v0/auth/logout</code></td>
                   <td>Revoke the current session and clear the refresh cookie.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>
-                  <td><code>/auth/v0/change-password</code></td>
+                  <td><code>/api/v0/auth/password/change</code></td>
                   <td>Update the password and revoke all user sessions.</td>
                 </tr>
                 <tr>
                   <td><code>GET</code></td>
-                  <td><code>/auth/v0/.well-known/jwks.json</code></td>
+                  <td><code>/.well-known/jwks.json</code></td>
                   <td>Expose the public JWKS used by other services to verify access tokens.</td>
                 </tr>
               </tbody>

@@ -20,7 +20,7 @@ void SetRefreshCookie(const userver::server::http::HttpRequest& request,
   userver::server::http::Cookie cookie(kRefreshCookieName, std::move(token));
   cookie.SetHttpOnly()
       .SetSecure()
-      .SetPath("/auth/v0/refresh")
+      .SetPath("/api/v0/auth/token")
       .SetSameSite("Strict")
       .SetMaxAge(max_age);
   request.GetHttpResponse().SetCookie(std::move(cookie));

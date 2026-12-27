@@ -41,7 +41,7 @@ def _assert_token_response(response):
 def _assert_refresh_cookie(response, *, remaining=0):
     cookie = SimpleCookie(response.headers["Set-Cookie"])["refresh_token"]
     assert bool(cookie.value) == (remaining > 0)
-    assert cookie["path"] == "/auth/v0/refresh"
+    assert cookie["path"] == "/api/v0/auth/token"
     assert cookie["secure"] and cookie["httponly"]
     assert cookie["samesite"] == "Strict"
     if remaining:
@@ -58,7 +58,7 @@ async def _create_signed_in_user(service_client, pgsql):
     password = "StrongerPass123!"
 
     sign_up_response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": username,
             "email": email,
@@ -74,8 +74,9 @@ async def _create_signed_in_user(service_client, pgsql):
     )
 
     sign_in_response = await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": username,
             "password": password,
         },
@@ -96,13 +97,13 @@ async def _create_signed_in_user(service_client, pgsql):
 async def test_protected_routes_reject_missing_and_invalid_tokens(service_client):
     change_password = {"current_password": "current", "new_password": "new"}
     routes = [
-        (service_client.get, "/auth/v0/me", {}, False),
-        (service_client.get, "/auth/v0/sessions", {}, False),
-        (service_client.delete, f"/auth/v0/sessions/{uuid.uuid4()}", {}, False),
-        (service_client.delete, "/auth/v0/sessions", {}, True),
-        (service_client.post, "/auth/v0/logout", {}, True),
-        (service_client.post, "/auth/v0/reauthenticate", {"json": {"password": "valid"}}, False),
-        (service_client.post, "/auth/v0/change-password", {"json": change_password}, False),
+        (service_client.get, "/api/v0/users/me", {}, False),
+        (service_client.get, "/api/v0/users/me/sessions", {}, False),
+        (service_client.delete, f"/api/v0/users/me/sessions/{uuid.uuid4()}", {}, False),
+        (service_client.delete, "/api/v0/users/me/sessions", {}, False),
+        (service_client.post, "/api/v0/auth/logout", {}, False),
+        (service_client.post, "/api/v0/auth/token", {"json": {"type": "reauthentication", "password": "valid"}}, False),
+        (service_client.post, "/api/v0/auth/password/change", {"json": change_password}, False),
     ]
     for send, path, kwargs, clear_cookie in routes:
         for headers, code in [
@@ -129,7 +130,7 @@ async def test_me_returns_current_user(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
 
     response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"bEaReR   {account['access_token']}"},
     )
 
@@ -158,7 +159,7 @@ async def test_authenticated_request_updates_stale_session_last_used(
     before_request = cursor.fetchone()[0]
 
     response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert response.status == 200
@@ -178,12 +179,12 @@ async def test_revoke_missing_session_returns_not_found(service_client, pgsql):
 
     for session_id in ("not-a-uuid", str(uuid.uuid4())):
         response = await service_client.delete(
-            f"/auth/v0/sessions/{session_id}", headers=headers,
+            f"/api/v0/users/me/sessions/{session_id}", headers=headers,
         )
         assert response.status == 404
         assert response.json()["code"] == "auth.session_not_found"
 
-    assert (await service_client.get("/auth/v0/me", headers=headers)).status == 200
+    assert (await service_client.get("/api/v0/users/me", headers=headers)).status == 200
 
 
 async def test_sessions_list_and_revoke_current_session(service_client, pgsql):
@@ -191,7 +192,7 @@ async def test_sessions_list_and_revoke_current_session(service_client, pgsql):
     headers = {"Authorization": f"Bearer {account['access_token']}"}
 
     sessions_response = await service_client.get(
-        "/auth/v0/sessions",
+        "/api/v0/users/me/sessions",
         headers=headers,
     )
     assert sessions_response.status == 200
@@ -203,21 +204,21 @@ async def test_sessions_list_and_revoke_current_session(service_client, pgsql):
     assert current_session["current"] is True
 
     revoke_response = await service_client.delete(
-        f"/auth/v0/sessions/{account['session_id']}",
+        f"/api/v0/users/me/sessions/{account['session_id']}",
         headers=headers,
     )
     assert revoke_response.status == 204
 
     me_after_revoke_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers=headers,
     )
     assert me_after_revoke_response.status == 401
 
 
 async def test_refresh_requires_refresh_cookie(service_client):
-    response = await service_client.post("/auth/v0/refresh")
-    assert response.status == 401
+    response = await service_client.post("/api/v0/auth/token", json={"type": "refresh_token"})
+    assert response.status == 400
     assert response.json()["code"] == "auth.invalid_refresh_token"
     assert "WWW-Authenticate" not in response.headers
     assert "Set-Cookie" not in response.headers
@@ -225,12 +226,13 @@ async def test_refresh_requires_refresh_cookie(service_client):
 
 async def test_refresh_checks_fetch_metadata_and_body_before_rotation(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
-    path = "/auth/v0/refresh"
+    path = "/api/v0/auth/token"
     headers = {"Cookie": account["refresh_cookie"]}
 
     for site in ("cross-site", "same-site", "none"):
         rejected = await service_client.post(
             path,
+            json={"type": "refresh_token"},
             headers={**headers, "Sec-Fetch-Site": site},
         )
         assert rejected.status == 403
@@ -239,15 +241,16 @@ async def test_refresh_checks_fetch_metadata_and_body_before_rotation(service_cl
         assert "Access-Control-Allow-Origin" not in rejected.headers
 
     unexpected_body = await service_client.post(
-        path, headers=headers, json={"refresh_token": "ignored"},
+        path, headers=headers, json={"type": "refresh_token", "refresh_token": "ignored"},
     )
     assert unexpected_body.status == 400
-    assert unexpected_body.json()["code"] == "auth.refresh.unexpected_body"
+    assert unexpected_body.json()["code"] == "auth.token.validation_failed"
     assert "Set-Cookie" not in unexpected_body.headers
 
     # These requests must leave the original cookie usable.
     refreshed = await service_client.post(
         path,
+        json={"type": "refresh_token"},
         headers={**headers, "Sec-Fetch-Site": "same-origin"},
     )
     assert refreshed.status == 200
@@ -258,7 +261,7 @@ async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
 
     refresh_response = await service_client.post(
-        "/auth/v0/refresh",
+        "/api/v0/auth/token", json={"type": "refresh_token"},
         headers={"Cookie": account["refresh_cookie"]},
     )
     assert refresh_response.status == 200
@@ -271,28 +274,28 @@ async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
     _assert_token_response(refresh_response)
 
     old_access_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert old_access_response.status == 401
     assert old_access_response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
 
     new_access_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {new_access_token}"},
     )
     assert new_access_response.status == 200
     assert new_access_response.json()["session_id"] == new_session_id
 
     reuse_response = await service_client.post(
-        "/auth/v0/refresh",
+        "/api/v0/auth/token", json={"type": "refresh_token"},
         headers={"Cookie": account["refresh_cookie"]},
     )
-    assert reuse_response.status == 401
+    assert reuse_response.status == 400
     assert reuse_response.json()["code"] == "auth.invalid_refresh_token"
 
     new_access_after_reuse_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {new_access_token}"},
     )
     assert new_access_after_reuse_response.status == 401
@@ -302,23 +305,23 @@ async def test_logout_revokes_current_session_and_clears_refresh_cookie(service_
     account = await _create_signed_in_user(service_client, pgsql)
 
     logout_response = await service_client.post(
-        "/auth/v0/logout",
+        "/api/v0/auth/logout",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert logout_response.status == 204
     _assert_refresh_cookie(logout_response)
 
     me_after_logout_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert me_after_logout_response.status == 401
 
     refresh_after_logout_response = await service_client.post(
-        "/auth/v0/refresh",
+        "/api/v0/auth/token", json={"type": "refresh_token"},
         headers={"Cookie": account["refresh_cookie"]},
     )
-    assert refresh_after_logout_response.status == 401
+    assert refresh_after_logout_response.status == 400
 
 
 async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
@@ -329,20 +332,20 @@ async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
     second_access_token = second_sign_in_response.json()["tokens"]["access_token"]
 
     revoke_all_response = await service_client.delete(
-        "/auth/v0/sessions",
+        "/api/v0/users/me/sessions",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert revoke_all_response.status == 204
     _assert_refresh_cookie(revoke_all_response)
 
     first_me_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert first_me_response.status == 401
 
     second_me_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {second_access_token}"},
     )
     assert second_me_response.status == 401
@@ -351,7 +354,7 @@ async def test_delete_sessions_revokes_all_user_sessions(service_client, pgsql):
 async def test_change_password_checks_body_before_authenticating_a_present_token(
     service_client,
 ):
-    path = "/auth/v0/change-password"
+    path = "/api/v0/auth/password/change"
     missing = await service_client.post(path, json={})
     assert missing.status == 401
     assert missing.json()["code"] == "auth.missing_access_token"
@@ -376,7 +379,7 @@ async def test_change_password_revokes_sessions_and_accepts_new_password(service
     new_password = "NewStrongPass123!"
 
     response = await service_client.post(
-        "/auth/v0/change-password",
+        "/api/v0/auth/password/change",
         headers={"Authorization": f"Bearer {account['access_token']}"},
         json={
             "current_password": account["password"],
@@ -387,24 +390,26 @@ async def test_change_password_revokes_sessions_and_accepts_new_password(service
     _assert_refresh_cookie(response)
 
     me_after_change_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {account['access_token']}"},
     )
     assert me_after_change_response.status == 401
 
     old_password_response = await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": account["username"],
             "password": account["password"],
         },
     )
-    assert old_password_response.status == 401
+    assert old_password_response.status == 400
     assert "WWW-Authenticate" not in old_password_response.headers
 
     new_password_response = await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": account["username"],
             "password": new_password,
         },
@@ -419,7 +424,7 @@ def _refresh_hmac(service_secdist_path, token):
 
 
 def _refresh(service_client, cookie):
-    return service_client.post("/auth/v0/refresh", headers={"Cookie": cookie})
+    return service_client.post("/api/v0/auth/token", json={"type": "refresh_token"}, headers={"Cookie": cookie})
 
 
 def _assert_family_revoked(pgsql, session_id):
@@ -447,11 +452,11 @@ async def test_refresh_issues_opaque_cookies_and_persists_only_hmac(
 
     for value in (account["access_token"], original + "x"):
         response = await _refresh(service_client, f"refresh_token={value}")
-        assert response.status == 401
+        assert response.status == 400
         assert response.json()["code"] == "auth.invalid_refresh_token"
 
     wrong_kind = await service_client.get(
-        "/auth/v0/me", headers={"Authorization": f"Bearer {original}"},
+        "/api/v0/users/me", headers={"Authorization": f"Bearer {original}"},
     )
     assert wrong_kind.status == 401
 
@@ -488,12 +493,12 @@ async def test_refresh_upgrades_a_legacy_cookie_by_exact_hmac(
     )
 
     cookie = f"refresh_token={legacy}"
-    assert (await _refresh(service_client, cookie + "x")).status == 401
+    assert (await _refresh(service_client, cookie + "x")).status == 400
     rotated = await _refresh(service_client, cookie)
     assert rotated.status == 200
     replacement = SimpleCookie(rotated.headers["Set-Cookie"])["refresh_token"].value
     assert re.fullmatch(r"[A-Za-z0-9_-]{43}", replacement)
-    assert (await _refresh(service_client, cookie)).status == 401
+    assert (await _refresh(service_client, cookie)).status == 400
     _assert_family_revoked(pgsql, account["session_id"])
 
 
@@ -505,7 +510,7 @@ async def test_concurrent_refresh_allows_one_rotation_then_revokes_family(
         _refresh(service_client, account["refresh_cookie"]),
         _refresh(service_client, account["refresh_cookie"]),
     )
-    assert sorted(response.status for response in responses) == [200, 401]
+    assert sorted(response.status for response in responses) == [200, 400]
     _assert_family_revoked(pgsql, account["session_id"])
 
 
@@ -521,32 +526,34 @@ async def test_replay_revokes_family_even_during_descendant_rotation(
         _refresh(service_client, account["refresh_cookie"]),
         _refresh(service_client, current_cookie),
     )
-    assert replay.status == 401
-    assert rotate.status in (200, 401)
+    assert replay.status == 400
+    assert rotate.status in (200, 400)
     _assert_family_revoked(pgsql, account["session_id"])
 
 
-@pytest.mark.parametrize("all_sessions", [False, True])
+@pytest.mark.parametrize("mode", ["one", "all", "others"])
 async def test_session_revocation_covers_concurrent_refresh(
-    service_client, pgsql, all_sessions,
+    service_client, pgsql, mode,
 ):
     account = await _create_signed_in_user(service_client, pgsql)
     other = await _sign_in_again(service_client, account)
     assert other.status == 200
     headers = {"Authorization": f"Bearer {other.json()['tokens']['access_token']}"}
-    path = "/auth/v0/sessions"
-    if not all_sessions:
+    path = "/api/v0/users/me/sessions"
+    if mode == "one":
         path += f"/{account['session_id']}"
+    if mode == "others":
+        path += "/others"
 
     revoke, rotate = await asyncio.gather(
         service_client.delete(path, headers=headers),
         _refresh(service_client, account["refresh_cookie"]),
     )
     assert revoke.status == 204
-    assert rotate.status in (200, 401)
+    assert rotate.status in (200, 400)
     _assert_family_revoked(pgsql, account["session_id"])
-    me = await service_client.get("/auth/v0/me", headers=headers)
-    assert me.status == (401 if all_sessions else 200)
+    me = await service_client.get("/api/v0/users/me", headers=headers)
+    assert me.status == (401 if mode == "all" else 200)
 
 
 def _set_auth_window(pgsql, session_id, *, seconds_left):
@@ -568,16 +575,16 @@ def _set_auth_window(pgsql, session_id, *, seconds_left):
 
 def _reauthenticate(service_client, account, **fields):
     return service_client.post(
-        "/auth/v0/reauthenticate",
+        "/api/v0/auth/token",
         headers={"Authorization": f"Bearer {account['access_token']}"},
-        json=fields,
+        json={"type": "reauthentication", **fields},
     )
 
 
 def _sign_in_again(service_client, account):
     return service_client.post(
-        "/auth/v0/sign-in",
-        json={"username": account["username"], "password": account["password"]},
+        "/api/v0/auth/token",
+        json={"type": "password", "username": account["username"], "password": account["password"]},
     )
 
 
@@ -607,13 +614,13 @@ async def test_expired_window_requires_sign_in_and_hides_session(service_client,
     account = await _create_signed_in_user(service_client, pgsql)
     _set_auth_window(pgsql, account["session_id"], seconds_left=-1)
     headers = {"Authorization": f"Bearer {account['access_token']}"}
-    assert (await service_client.get("/auth/v0/me", headers=headers)).status == 401
+    assert (await service_client.get("/api/v0/users/me", headers=headers)).status == 401
     expired = await _reauthenticate(service_client, account, password=account["password"])
     assert expired.status == 401
     assert expired.json()["code"] == "auth.invalid_access_token"
     assert "Set-Cookie" not in expired.headers
     rejected = await _refresh(service_client, account["refresh_cookie"])
-    assert rejected.status == 401
+    assert rejected.status == 400
     assert rejected.json()["code"] == "auth.invalid_refresh_token"
     assert "Set-Cookie" not in rejected.headers
 
@@ -621,7 +628,7 @@ async def test_expired_window_requires_sign_in_and_hides_session(service_client,
     assert login.status == 200
     _assert_token_response(login)
     sessions = await service_client.get(
-        "/auth/v0/sessions",
+        "/api/v0/users/me/sessions",
         headers={"Authorization": f"Bearer {login.json()['tokens']['access_token']}"},
     )
     assert sessions.status == 200
@@ -638,7 +645,10 @@ async def test_reauthentication_rejects_malformed_password_input(service_client,
     ):
         response = await _reauthenticate(service_client, account, **fields)
         assert response.status == 400
-        assert response.json()["code"] == "auth.sign_in.validation_failed"
+        assert response.json()["code"] == (
+            "auth.sign_in.validation_failed" if fields == {"password": ""}
+            else "auth.token.validation_failed"
+        )
         assert "Set-Cookie" not in response.headers
 
 
@@ -649,9 +659,9 @@ async def test_reauthentication_shares_sign_in_limits_and_keeps_old_deadline(
     deadline = _set_auth_window(pgsql, account["session_id"], seconds_left=120)
     for _ in range(2):
         failed = await _reauthenticate(service_client, account, password="wrong")
-        assert failed.status == 401
+        assert failed.status == 400
         assert failed.json()["code"] == "auth.invalid_credentials"
-        assert failed.headers["WWW-Authenticate"] == "Bearer"
+        assert "WWW-Authenticate" not in failed.headers
         assert "Set-Cookie" not in failed.headers
 
     limited = await _reauthenticate(service_client, account, password=account["password"])
@@ -701,7 +711,7 @@ async def test_reauthentication_rotates_only_the_current_device(service_client, 
     assert rotated.json()["absolute_expires_at"] == body["absolute_expires_at"]
 
     # Reuse of the original refresh cookie still revokes this family alone.
-    assert (await _refresh(service_client, account["refresh_cookie"])).status == 401
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
     _assert_family_revoked(pgsql, account["session_id"])
     other_cookie = second.headers["Set-Cookie"].split(";", 1)[0]
     other_rotation = await _refresh(service_client, other_cookie)
@@ -718,7 +728,79 @@ async def test_concurrent_reauthentication_can_replace_a_session_only_once(servi
     assert sorted(response.status for response in responses) == [200, 401]
     winner = next(response for response in responses if response.status == 200)
     me = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {winner.json()['tokens']['access_token']}"},
     )
     assert me.status == 200
+
+
+async def test_reauthentication_does_not_use_refresh_cookie_as_authorization(
+    service_client, pgsql,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    response = await service_client.post(
+        "/api/v0/auth/token",
+        json={"type": "reauthentication", "password": account["password"]},
+        headers={"Cookie": account["refresh_cookie"]},
+    )
+    assert response.status == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert "Set-Cookie" not in response.headers
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 200
+
+
+async def test_legacy_account_can_sign_in_by_phone(service_client, pgsql):
+    account = await _create_signed_in_user(service_client, pgsql)
+    phone = "+12025550129"
+    pgsql["auth"].cursor().execute(
+        "UPDATE users SET email = NULL, phone = %s WHERE username = %s",
+        (phone, account["username"]),
+    )
+    for identifier in ({"phone": phone}, {"username": account["username"]}):
+        response = await service_client.post(
+            "/api/v0/auth/token",
+            json={"type": "password", "password": account["password"], **identifier},
+        )
+        assert response.status == 200
+
+
+async def test_cannot_revoke_another_users_session(service_client, pgsql):
+    caller = await _create_signed_in_user(service_client, pgsql)
+    target = await _create_signed_in_user(service_client, pgsql)
+    response = await service_client.delete(
+        f"/api/v0/users/me/sessions/{target['session_id']}",
+        headers={"Authorization": f"Bearer {caller['access_token']}"},
+    )
+    assert response.status == 403
+    assert "Set-Cookie" not in response.headers
+    assert (await _refresh(service_client, target["refresh_cookie"])).status == 200
+
+
+async def test_revoke_current_family_by_ancestor_clears_cookie(service_client, pgsql):
+    current = await _create_signed_in_user(service_client, pgsql)
+    rotation = await _refresh(service_client, current["refresh_cookie"])
+    assert rotation.status == 200
+    token = rotation.json()["tokens"]["access_token"]
+    response = await service_client.delete(
+        f"/api/v0/users/me/sessions/{current['session_id']}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status == 204
+    _assert_refresh_cookie(response)
+
+
+async def test_cutover_revokes_existing_sessions_and_retains_records(
+    service_client, pgsql, service_source_dir,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    cursor = pgsql["auth"].cursor()
+    migration = service_source_dir / "migrations/0015_revoke_sessions_for_auth_api_v0.up.sql"
+    cursor.execute(migration.read_text())
+    cursor.execute("SELECT revoked_at FROM sessions WHERE id = %s", (account["session_id"],))
+    assert cursor.fetchone()[0] is not None
+    response = await service_client.get(
+        "/api/v0/users/me", headers={"Authorization": f"Bearer {account['access_token']}"},
+    )
+    assert response.status == 401
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
+    assert (await _sign_in_again(service_client, account)).status == 200

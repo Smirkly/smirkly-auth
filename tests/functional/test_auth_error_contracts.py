@@ -17,7 +17,7 @@ async def _sign_up_user(service_client, *, verified, pgsql):
     password = "StrongerPass123!"
 
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": username,
             "email": email,
@@ -47,8 +47,9 @@ async def test_sign_in_rejects_unverified_email_with_error_contract(
     account = await _sign_up_user(service_client, verified=False, pgsql=pgsql)
 
     response = await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": account["username"],
             "password": account["password"],
         },
@@ -64,7 +65,7 @@ async def test_concurrent_sign_ups_cannot_bypass_rate_limit(
     async def attempt(index):
         suffix = uuid.uuid4().hex[:12]
         return await service_client.post(
-            "/auth/v0/sign-up",
+            "/api/v0/auth/sign-up",
             headers={"X-Forwarded-For": "198.51.100.40"},
             json={
                 "username": f"signup_limit_{index}_{suffix}",
@@ -98,17 +99,19 @@ async def test_sign_in_invalid_password_is_rate_limited(service_client, pgsql):
 
     for _ in range(2):
         response = await service_client.post(
-            "/auth/v0/sign-in",
+            "/api/v0/auth/token",
             json={
+                "type": "password",
                 "username": account["username"],
                 "password": "WrongPass123!",
             },
         )
-        _assert_error(response, 401, "auth.invalid_credentials")
+        _assert_error(response, 400, "auth.invalid_credentials")
 
     limited_response = await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": account["username"],
             "password": "WrongPass123!",
         },
@@ -125,8 +128,9 @@ async def test_concurrent_sign_in_failures_cannot_bypass_rate_limit(
 
     async def attempt():
         return await service_client.post(
-            "/auth/v0/sign-in",
+            "/api/v0/auth/token",
             json={
+                "type": "password",
                 "username": account["username"],
                 "password": "WrongPass123!",
             },
@@ -135,7 +139,7 @@ async def test_concurrent_sign_in_failures_cannot_bypass_rate_limit(
     responses = await asyncio.gather(*(attempt() for _ in range(8)))
     statuses = [response.status for response in responses]
 
-    assert statuses.count(401) == 2
+    assert statuses.count(400) == 2
     assert statuses.count(429) == 6
 
 
@@ -144,7 +148,7 @@ async def test_verify_email_invalid_code_is_rate_limited(service_client):
     email = f"verify-limit-{suffix}@example.com"
 
     sign_up_response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": f"verify_limit_{suffix}",
             "email": email,
@@ -155,7 +159,7 @@ async def test_verify_email_invalid_code_is_rate_limited(service_client):
 
     for _ in range(2):
         response = await service_client.post(
-            "/auth/v0/verify-email",
+            "/api/v0/auth/email/verify",
             json={
                 "email": email,
                 "code": "000000",
@@ -164,7 +168,7 @@ async def test_verify_email_invalid_code_is_rate_limited(service_client):
         _assert_error(response, 400, "auth.verify_email.invalid_code")
 
     limited_response = await service_client.post(
-        "/auth/v0/verify-email",
+        "/api/v0/auth/email/verify",
         json={
             "email": email,
             "code": "000000",
@@ -179,7 +183,7 @@ async def test_resend_email_verification_is_rate_limited(service_client):
     email = f"resend-limit-{suffix}@example.com"
 
     sign_up_response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": f"resend_limit_{suffix}",
             "email": email,
@@ -190,13 +194,13 @@ async def test_resend_email_verification_is_rate_limited(service_client):
 
     for _ in range(2):
         response = await service_client.post(
-            "/auth/v0/verify-email/resend",
+            "/api/v0/auth/email/resend-code",
             json={"email": email},
         )
         assert response.status == 204
 
     limited_response = await service_client.post(
-        "/auth/v0/verify-email/resend",
+        "/api/v0/auth/email/resend-code",
         json={"email": email},
     )
 
@@ -210,7 +214,7 @@ async def test_resend_email_verification_is_rate_limited(service_client):
 async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(service_client):
     cases = [
         (
-            "/auth/v0/sign-up",
+            "/api/v0/auth/sign-up",
             {
                 "username": 42,
                 "email": "wrong-type@example.com",
@@ -219,15 +223,16 @@ async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(servi
             "sign_up.validation_failed",
         ),
         (
-            "/auth/v0/sign-in",
+            "/api/v0/auth/token",
             {
+                "type": "password",
                 "username": "wrong_type_user",
                 "password": 42,
             },
-            "auth.sign_in.validation_failed",
+            "auth.token.validation_failed",
         ),
         (
-            "/auth/v0/verify-email",
+            "/api/v0/auth/email/verify",
             {
                 "email": 42,
                 "code": "123456",
@@ -235,17 +240,17 @@ async def test_wrong_json_shapes_and_field_types_use_stable_error_contract(servi
             "auth.verify_email.validation_failed",
         ),
         (
-            "/auth/v0/verify-email/resend",
+            "/api/v0/auth/email/resend-code",
             {"email": ["wrong-type@example.com"]},
             "auth.resend_email_verification.validation_failed",
         ),
         (
-            "/auth/v0/password-reset/request",
+            "/api/v0/auth/password/reset/request",
             {"email": False},
             "auth.password_reset.validation_failed",
         ),
         (
-            "/auth/v0/password-reset/confirm",
+            "/api/v0/auth/password/reset/confirm",
             {
                 "email": "wrong-type@example.com",
                 "token": {"value": "not-a-string"},
@@ -272,23 +277,25 @@ async def test_invalid_request_bodies_keep_v0_errors(service_client):
             {**credentials, "email": "test@example.com", "phone": None},
             "sign_up.validation_failed",
         ),
-        ("sign-in", [], "auth.sign_in.validation_failed"),
-        ("sign-in", {"username": "no_password"}, "auth.sign_in.validation_failed"),
+        ("token", [], "auth.token.validation_failed"),
+        ("token", {"username": "no_password"}, "auth.token.validation_failed"),
     ]:
-        response = await service_client.post(f"/auth/v0/{path}", json=payload)
+        response = await service_client.post(f"/api/v0/auth/{path}", json=payload)
         _assert_error(response, 400, code)
-        assert response.json()["message"] == "invalid request body"
+        assert response.json()["message"] == (
+            "invalid token request body" if path == "token" else "invalid request body"
+        )
 
 
 async def test_json_routes_reject_unsupported_media_before_parsing(service_client):
     routes = (
-        "sign-up",
-        "sign-in",
-        "verify-email",
-        "verify-email/resend",
-        "password-reset/request",
-        "password-reset/confirm",
-        "change-password",
+        "auth/sign-up",
+        "auth/token",
+        "auth/email/verify",
+        "auth/email/resend-code",
+        "auth/password/reset/request",
+        "auth/password/reset/confirm",
+        "auth/password/change",
     )
     for route in routes:
         for content_type, data in (
@@ -297,7 +304,7 @@ async def test_json_routes_reject_unsupported_media_before_parsing(service_clien
             ("application/x-www-form-urlencoded", b"invalid json"),
         ):
             response = await service_client.post(
-                f"/auth/v0/{route}", data=data, headers={"Content-Type": content_type},
+                f"/api/v0/{route}", data=data, headers={"Content-Type": content_type},
             )
             _assert_error(response, 415, "auth.unsupported_media_type")
             assert "Set-Cookie" not in response.headers
@@ -310,18 +317,18 @@ async def test_json_media_type_accepts_parameters_and_keeps_parse_errors_generic
     ):
         headers = {"Content-Type": content_type}
         malformed = await service_client.post(
-            "/auth/v0/sign-in", data=b'{"password": "unclosed', headers=headers,
+            "/api/v0/auth/token", data=b'{"password": "unclosed', headers=headers,
         )
         _assert_error(malformed, 400, "auth.invalid_json")
         assert malformed.json()["message"] == "invalid JSON body"
         invalid = await service_client.post(
-            "/auth/v0/sign-in", data=b"{}", headers=headers,
+            "/api/v0/auth/token", data=b"{}", headers=headers,
         )
-        _assert_error(invalid, 400, "auth.sign_in.validation_failed")
+        _assert_error(invalid, 400, "auth.token.validation_failed")
 
 
 async def test_jwks_keeps_public_cache_control(service_client):
-    response = await service_client.get("/auth/v0/.well-known/jwks.json")
+    response = await service_client.get("/.well-known/jwks.json")
     assert response.status == 200
     assert response.headers["Cache-Control"] == "public, max-age=300"
     assert "Pragma" not in response.headers

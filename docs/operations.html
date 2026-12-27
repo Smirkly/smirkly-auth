@@ -111,7 +111,7 @@
             <li>After SMTP config changes, restart the service process or container. Rebuild only when code changed.</li>
           </ul>
           <p>Request a fresh verification code with the resend endpoint:</p>
-          <pre><code>curl -i -X POST https://auth.example.com/auth/v0/verify-email/resend \
+          <pre><code>curl -i -X POST https://auth.example.com/api/v0/auth/email/resend-code \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com"}'</code></pre>
           <p>Inspect outbox health in a local or restricted admin session:</p>

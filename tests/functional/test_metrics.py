@@ -34,7 +34,7 @@ async def test_password_hashing_uses_dedicated_task_processor(
 
     unique = uuid.uuid4().hex
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": f"hash_{unique[:16]}",
             "email": f"hash-{unique}@example.com",
@@ -52,3 +52,24 @@ async def test_password_hashing_uses_dedicated_task_processor(
         "engine.task-processors.tasks.created",
         labels=labels,
     ) == created_before + 1
+
+
+async def test_token_metrics_label_only_supported_scenarios(service_client, monitor_client):
+    path = "/api/v0/auth/token"
+    metric = "auth.token.requests.total"
+    before = await monitor_client.metrics(prefix=metric)
+    for payload in [
+        {"type": "password", "username": "unused_metric_user", "password": "unimportant"},
+        {"type": "refresh_token"},
+        {"type": "reauthentication", "password": "unimportant"},
+        {"type": "unexpected"},
+    ]:
+        await service_client.post(path, json=payload)
+
+    after = await monitor_client.metrics(prefix=metric)
+    for kind in ("password", "refresh_token", "reauthentication"):
+        labels = {"type": kind}
+        assert after.value_at(metric, labels=labels) == (
+            before.value_at(metric, labels=labels, default=0) + 1
+        )
+    assert after.value_at(metric, labels={"type": "unexpected"}, default=0) == 0

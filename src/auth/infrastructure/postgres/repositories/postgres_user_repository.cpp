@@ -61,6 +61,14 @@ std::optional<domain::entities::User> PostgresUserRepository::FindById(
   return mappers::ToDomain(row);
 }
 
+std::optional<domain::entities::User> PostgresUserRepository::LockById(
+    ports::DbTransaction& tx, std::string_view id) {
+  auto& native = AsPgTx(tx, "PostgresUserRepository::LockById").Native();
+  const auto res = native.Execute(sql::kUsersSelectByIdForUpdate, id);
+  if (res.IsEmpty()) return std::nullopt;
+  return mappers::ToDomain(res.AsSingleRow<types::UserPg>(pgsql::kRowTag));
+}
+
 std::optional<domain::entities::User> PostgresUserRepository::FindByUsername(
     std::string_view username, ports::ReadConsistency consistency) {
   const auto res = pg_cluster_->Execute(ToPgHost(consistency),

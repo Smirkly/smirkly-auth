@@ -63,14 +63,14 @@ curl -v --connect-timeout 10 smtp://smtp.gmail.com:587</code></pre>
           </ol>
           <pre><code>docker compose exec -T smirkly-postgres   psql -U smirkly_auth -d smirkly_auth   -c "SELECT id, to_email, status, attempts, next_attempt_at, locked_until, left(coalesce(last_error, ''), 300) AS last_error, created_at, updated_at FROM email_outbox ORDER BY created_at DESC LIMIT 10;"
 
-curl -i -X POST http://localhost:8080/auth/v0/verify-email/resend   -H 'Content-Type: application/json'   -d '{"email":"user@example.com"}'</code></pre>
+curl -i -X POST http://localhost:8080/api/v0/auth/email/resend-code   -H 'Content-Type: application/json'   -d '{"email":"user@example.com"}'</code></pre>
 
           <h2>Verification Code Expired</h2>
           <p>
             Expired or missing codes return <code>410</code>. Request a fresh code and submit the latest value from the
             newest email, not an older message.
           </p>
-          <pre><code>curl -i -X POST http://localhost:8080/auth/v0/verify-email   -H 'Content-Type: application/json'   -d '{"email":"user@example.com","code":"123456"}'</code></pre>
+          <pre><code>curl -i -X POST http://localhost:8080/api/v0/auth/email/verify   -H 'Content-Type: application/json'   -d '{"email":"user@example.com","code":"123456"}'</code></pre>
 
           <h2>Config Changed But Behavior Did Not</h2>
           <ul>

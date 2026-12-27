@@ -144,11 +144,11 @@ ctest --test-dir build-debug --output-on-failure</code></pre>
 
           <h2>Email Verification</h2>
           <p>Request a fresh verification code when the previous one expired or was not delivered:</p>
-          <pre><code>curl -i -X POST http://localhost:8080/auth/v0/verify-email/resend \
+          <pre><code>curl -i -X POST http://localhost:8080/api/v0/auth/email/resend-code \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com"}'</code></pre>
           <p>Submit the latest code from the email body:</p>
-          <pre><code>curl -i -X POST http://localhost:8080/auth/v0/verify-email \
+          <pre><code>curl -i -X POST http://localhost:8080/api/v0/auth/email/verify \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com","code":"123456"}'</code></pre>
           <p>Inspect local outbox state:</p>

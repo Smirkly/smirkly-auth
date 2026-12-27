@@ -30,6 +30,9 @@ class UserRepository {
       std::string_view id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
 
+  [[nodiscard]] virtual std::optional<domain::entities::User> LockById(
+      DbTransaction& tx, std::string_view id) = 0;
+
   [[nodiscard]] virtual std::optional<domain::entities::User> FindByUsername(
       std::string_view username,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;

@@ -32,14 +32,13 @@
 #include <auth/api/v0/handlers/me_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_confirm_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_request_handler.hpp>
-#include <auth/api/v0/handlers/reauthenticate_handler.hpp>
-#include <auth/api/v0/handlers/refresh_token_handler.hpp>
 #include <auth/api/v0/handlers/resend_email_verification_handler.hpp>
 #include <auth/api/v0/handlers/session_revoke_handler.hpp>
 #include <auth/api/v0/handlers/sessions_handler.hpp>
 #include <auth/api/v0/handlers/sessions_revoke_all_handler.hpp>
-#include <auth/api/v0/handlers/sign_in_handler.hpp>
+#include <auth/api/v0/handlers/sessions_revoke_others_handler.hpp>
 #include <auth/api/v0/handlers/sign_up_handler.hpp>
+#include <auth/api/v0/handlers/token_handler.hpp>
 #include <auth/api/v0/handlers/verify_email_handler.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
@@ -88,15 +87,15 @@ int main(int argc, char* argv[]) {
               smirkly::auth::api::v0::handlers::PasswordResetRequestHandler>()
           .Append<
               smirkly::auth::api::v0::handlers::PasswordResetConfirmHandler>()
-          .Append<smirkly::auth::api::v0::handlers::SignInHandler>()
-          .Append<smirkly::auth::api::v0::handlers::RefreshHandler>()
-          .Append<smirkly::auth::api::v0::handlers::ReauthenticateHandler>()
+          .Append<smirkly::auth::api::v0::handlers::TokenHandler>()
           .Append<smirkly::auth::api::v0::handlers::LogoutHandler>()
           .Append<smirkly::auth::api::v0::handlers::ChangePasswordHandler>()
           .Append<smirkly::auth::api::v0::handlers::MeHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionsHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionsRevokeAllHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionRevokeHandler>()
+          .Append<
+              smirkly::auth::api::v0::handlers::SessionsRevokeOthersHandler>()
           .Append<smirkly::auth::api::v0::handlers::JwksHandler>();
 
   return userver::utils::DaemonMain(argc, argv, components);

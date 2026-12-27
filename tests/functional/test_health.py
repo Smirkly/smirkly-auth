@@ -13,7 +13,7 @@ async def test_readiness_checks_dependencies_on_monitor_listener(monitor_client)
     assert body["status"] == "ok"
     assert body["checks"]["postgres"]["ok"] is True
     assert body["checks"]["migrations"]["ok"] is True
-    assert body["checks"]["migrations"]["details"]["expected_version"] == 11
+    assert body["checks"]["migrations"]["details"]["expected_version"] == 15
     assert body["checks"]["migrations"]["details"]["schema_ready"] is True
     assert body["checks"]["dynamic_config"]["ok"] is True
 

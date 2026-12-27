@@ -6,6 +6,7 @@
 #include <userver/http/common_headers.hpp>
 #include <userver/server/handlers/exceptions.hpp>
 #include <userver/utils/str_icase.hpp>
+#include <userver/utils/text_light.hpp>
 
 #include <auth/api/v0/utils/json_error.hpp>
 #include <common/strings/trim.hpp>
@@ -38,7 +39,7 @@ void AuthJsonHandler::ParseRequestData(const HttpRequest& request,
   response.SetHeader(headers::kCacheControl, "no-store");
   response.SetHeader(headers::kPragma, "no-cache");
 
-  if (!request.RequestBody().empty() &&
+  if ((RequiresJsonContentType() || !request.RequestBody().empty()) &&
       !IsJson(request.GetHeader(headers::kContentType))) {
     throw server_handlers::CustomHandlerException(
         server_handlers::HandlerErrorCode::kUnsupportedMediaType,
@@ -46,6 +47,11 @@ void AuthJsonHandler::ParseRequestData(const HttpRequest& request,
         server_handlers::ExternalBody{"expected application/json"});
   }
   try {
+    if (RequiresJsonContentType() &&
+        !userver::utils::text::IsUtf8(request.RequestBody())) {
+      throw server_handlers::RequestParseError(
+          server_handlers::InternalMessage{"token body is not UTF-8"});
+    }
     HttpHandlerJsonBase::ParseRequestData(request, context);
   } catch (const server_handlers::RequestParseError&) {
     throw server_handlers::RequestParseError(

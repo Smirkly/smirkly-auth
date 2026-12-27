@@ -12,7 +12,7 @@ async def test_sign_up_basic(service_client):
     }
 
     response = await service_client.post(
-        '/auth/v0/sign-up',
+        '/api/v0/auth/sign-up',
         json=payload,
     )
 
@@ -25,9 +25,9 @@ async def test_sign_up_basic(service_client):
     assert body["user"]["is_phone_verified"] is False
 
 
-async def test_sign_up_with_phone_only(service_client):
+async def test_sign_up_requires_email(service_client):
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": "phone_user",
             "phone": "+1 (202) 555-0123",
@@ -35,11 +35,8 @@ async def test_sign_up_with_phone_only(service_client):
         },
     )
 
-    assert response.status == 201
-    user = response.json()["user"]
-    assert user["phone"] == "+12025550123"
-    assert user["is_phone_verified"] is False
-    assert "email" not in user
+    assert response.status == 400
+    assert response.json()["code"] == "sign_up.validation_failed"
 
 
 async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
@@ -47,7 +44,7 @@ async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
     email = f"verify-{suffix}@example.com"
 
     sign_up_response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": f"verify_{suffix}",
             "email": email,
@@ -85,13 +82,13 @@ async def test_sign_up_code_is_hmac_hashed_and_verifies(service_client, pgsql):
     assert hash_row[0].startswith("hmac-sha256:v1:")
 
     verify_response = await service_client.post(
-        "/auth/v0/verify-email",
+        "/api/v0/auth/email/verify",
         json={"email": email, "code": code},
     )
     assert verify_response.status == 204
 
     repeated = await service_client.post(
-        "/auth/v0/verify-email",
+        "/api/v0/auth/email/verify",
         json={"email": email, "code": code},
     )
     assert repeated.status == 204
@@ -112,13 +109,13 @@ async def test_sign_up_duplicate_email_conflict(service_client):
     }
 
     first_response = await service_client.post(
-        '/auth/v0/sign-up',
+        '/api/v0/auth/sign-up',
         json=payload,
     )
     assert first_response.status == 201
 
     second_response = await service_client.post(
-        '/auth/v0/sign-up',
+        '/api/v0/auth/sign-up',
         json={
             "username": "duplicate_email_two",
             "email": "DUPLICATE@example.com",

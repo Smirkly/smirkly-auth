@@ -52,6 +52,10 @@ class SessionRepository {
   virtual void RevokeAllByUserId(DbTransaction& tx,
                                  const domain::UserId& user_id) = 0;
 
+  virtual void RevokeOtherFamilies(DbTransaction& tx,
+                                   const domain::UserId& user_id,
+                                   const domain::TokenFamilyId& keep) = 0;
+
   virtual bool RevokeAndReplace(
       DbTransaction& tx, const domain::SessionId& session_id,
       const domain::SessionId& replacement_session_id) = 0;
