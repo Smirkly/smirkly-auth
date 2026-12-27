@@ -95,7 +95,7 @@ UTEST(SessionService, RejectsSessionOwnedByAnotherUser) {
       "target-session-id", MakeSession("target-session-id", "other-user-id",
                                        "family-id", "token-hash:target"));
 
-  EXPECT_THROW(fixture.session_service.RevokeSession(
+  EXPECT_THROW((void)fixture.session_service.RevokeSession(
                    kContext, auth::domain::SessionId{"target-session-id"}),
                errors::SessionForbidden);
   EXPECT_FALSE(fixture.session_repo.sessions.at("target-session-id")

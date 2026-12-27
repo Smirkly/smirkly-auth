@@ -291,7 +291,7 @@ class FakeSessionRepository final : public ports::SessionRepository {
   }
 
   void RevokeOtherFamilies(ports::DbTransaction&, const UserId& user_id,
-                           const domain::TokenFamilyId& keep) override {
+                           const auth::domain::TokenFamilyId& keep) override {
     for (auto& [_, session] : sessions) {
       if (session.user_id == user_id && session.token_family_id != keep &&
           !session.revoked_at) {
