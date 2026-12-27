@@ -42,3 +42,11 @@ async def test_legacy_routes_are_gone(service_client, method, path):
     response = await send(f"/auth/v0/{path}", allow_redirects=False)
     assert response.status == 404
     assert "Location" not in response.headers
+
+
+async def test_rejects_non_utf8_json(service_client):
+    response = await service_client.post(
+        TOKEN, data=b'{"type":"passw\xffrd"}', headers={"Content-Type": "application/json"},
+    )
+    assert response.status == 400
+    assert response.json()["code"] == "auth.invalid_json"

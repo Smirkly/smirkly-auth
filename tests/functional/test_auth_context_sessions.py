@@ -298,7 +298,7 @@ async def test_refresh_rotates_session_and_detects_reuse(service_client, pgsql):
         "/api/v0/users/me",
         headers={"Authorization": f"Bearer {new_access_token}"},
     )
-    assert new_access_after_reuse_response.status == 400
+    assert new_access_after_reuse_response.status == 401
 
 
 async def test_logout_revokes_current_session_and_clears_refresh_cookie(service_client, pgsql):
@@ -762,3 +762,45 @@ async def test_legacy_account_can_sign_in_by_phone(service_client, pgsql):
             json={"type": "password", "password": account["password"], **identifier},
         )
         assert response.status == 200
+
+
+async def test_cannot_revoke_another_users_session(service_client, pgsql):
+    caller = await _create_signed_in_user(service_client, pgsql)
+    target = await _create_signed_in_user(service_client, pgsql)
+    response = await service_client.delete(
+        f"/api/v0/users/me/sessions/{target['session_id']}",
+        headers={"Authorization": f"Bearer {caller['access_token']}"},
+    )
+    assert response.status == 403
+    assert "Set-Cookie" not in response.headers
+    assert (await _refresh(service_client, target["refresh_cookie"])).status == 200
+
+
+async def test_revoke_current_family_by_ancestor_clears_cookie(service_client, pgsql):
+    current = await _create_signed_in_user(service_client, pgsql)
+    rotation = await _refresh(service_client, current["refresh_cookie"])
+    assert rotation.status == 200
+    token = rotation.json()["tokens"]["access_token"]
+    response = await service_client.delete(
+        f"/api/v0/users/me/sessions/{current['session_id']}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status == 204
+    _assert_refresh_cookie(response)
+
+
+async def test_cutover_revokes_existing_sessions_and_retains_records(
+    service_client, pgsql, service_source_dir,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    cursor = pgsql["auth"].cursor()
+    migration = service_source_dir / "migrations/0015_revoke_sessions_for_auth_api_v0.up.sql"
+    cursor.execute(migration.read_text())
+    cursor.execute("SELECT revoked_at FROM sessions WHERE id = %s", (account["session_id"],))
+    assert cursor.fetchone()[0] is not None
+    response = await service_client.get(
+        "/api/v0/users/me", headers={"Authorization": f"Bearer {account['access_token']}"},
+    )
+    assert response.status == 401
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
+    assert (await _sign_in_again(service_client, account)).status == 200

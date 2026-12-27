@@ -225,7 +225,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '415':
-          $ref: '#/components/responses/UnsupportedMediaType'
+          description: Content-Type must be application/json even if the body is empty
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -440,7 +444,7 @@ components:
             code: auth.unsupported_media_type
             message: expected application/json
     BearerUnauthorized:
-      description: Missing or invalid bearer credentials, or incorrect current password
+      description: Missing or invalid bearer credentials
       headers:
         WWW-Authenticate:
           required: true

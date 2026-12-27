@@ -273,7 +273,7 @@ async def test_invalid_request_bodies_keep_v0_errors(service_client):
         ("sign-up", [], "sign_up.validation_failed"),
         ("sign-up", {"email": "test@example.com"}, "sign_up.validation_failed"),
         (
-            "auth/sign-up",
+            "sign-up",
             {**credentials, "email": "test@example.com", "phone": None},
             "sign_up.validation_failed",
         ),

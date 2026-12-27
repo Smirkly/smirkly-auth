@@ -52,3 +52,18 @@ async def test_password_hashing_uses_dedicated_task_processor(
         "engine.task-processors.tasks.created",
         labels=labels,
     ) == created_before + 1
+
+
+async def test_token_metrics_label_only_supported_scenarios(service_client, monitor_client):
+    path = "/api/v0/auth/token"
+    for payload in [
+        {"type": "password", "username": "unused_metric_user", "password": "unimportant"},
+        {"type": "refresh_token"},
+        {"type": "reauthentication", "password": "unimportant"},
+        {"type": "unexpected"},
+    ]:
+        await service_client.post(path, json=payload)
+
+    metrics = await monitor_client.metrics(prefix="auth.token.requests.total")
+    for kind in ("password", "refresh_token", "reauthentication"):
+        assert metrics.value_at("auth.token.requests.total", labels={"type": kind}) == 1
