@@ -103,6 +103,10 @@ components_manager:
                 port: $server-port
                 port#fallback: 8080
                 task_processor: main-task-processor
+                handler-defaults:
+                    request_body_size_log_limit: 0
+                    request_headers_size_log_limit: 0
+                    response_data_size_log_limit: 0
 
             listener-monitor:
                 port: $monitor-server-port
