@@ -28,7 +28,8 @@ HttpError MapAuthError(const application::errors::AuthError& error,
               error.what()};
     case Code::kInvalidCredentials:
       return {HttpStatus::kUnauthorized, "auth.invalid_credentials",
-              "invalid credentials"};
+              "invalid credentials",
+              context == AuthErrorContext::kReauthenticate ? "Bearer" : ""};
     case Code::kEmailNotVerified:
       return {HttpStatus::kForbidden, "auth.email_not_verified",
               "email is not verified"};
@@ -92,9 +93,14 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kSessionNotFound:
       return {HttpStatus::kNotFound, "auth.session_not_found",
               "session not found"};
+    case Code::kRefreshSessionRevoked:
+      if (context == AuthErrorContext::kReauthenticate) {
+        return {HttpStatus::kUnauthorized, "auth.invalid_access_token",
+                "invalid access token", R"(Bearer error="invalid_token")"};
+      }
+      [[fallthrough]];
     case Code::kInvalidRefreshToken:
     case Code::kRefreshSessionNotFound:
-    case Code::kRefreshSessionRevoked:
     case Code::kRefreshTokenReuseDetected:
     case Code::kRefreshSessionExpired:
       return {HttpStatus::kUnauthorized, "auth.invalid_refresh_token",

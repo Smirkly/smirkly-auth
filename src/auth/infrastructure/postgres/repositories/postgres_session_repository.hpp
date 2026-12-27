@@ -27,6 +27,10 @@ class PostgresSessionRepository final : public ports::SessionRepository {
       const domain::SessionId& session_id,
       ports::ReadConsistency consistency) override;
 
+  std::optional<domain::entities::Session> LockById(
+      ports::DbTransaction& tx, const domain::UserId& user_id,
+      const domain::SessionId& session_id) override;
+
   std::optional<domain::entities::Session> LockByRefreshTokenHash(
       ports::DbTransaction& tx, const std::string& refresh_token_hash) override;
 

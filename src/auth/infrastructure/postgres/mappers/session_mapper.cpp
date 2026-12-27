@@ -17,6 +17,8 @@ std::optional<std::chrono::system_clock::time_point> ToSysOpt(
 
 domain::entities::Session ToDomain(const types::SessionPg& r) {
   const auto expires_at = ToSys(r.expires_at);
+  const auto absolute_expires_at = ToSys(r.absolute_expires_at);
+  const auto now = std::chrono::system_clock::now();
   return domain::entities::Session{
       .id = domain::SessionId{r.id},
       .user_id = domain::UserId{r.user_id},
@@ -27,12 +29,14 @@ domain::entities::Session ToDomain(const types::SessionPg& r) {
       .created_at = ToSys(r.created_at),
       .last_used_at = ToSysOpt(r.last_used_at),
       .expires_at = expires_at,
+      .authenticated_at = ToSys(r.authenticated_at),
+      .absolute_expires_at = absolute_expires_at,
       .revoked_at = ToSysOpt(r.revoked_at),
       .token_family_id = domain::TokenFamilyId{r.token_family_id},
       .replaced_by_session_id =
           std::optional<domain::SessionId>{r.replaced_by_session_id},
-      .is_active = !r.revoked_at.has_value() &&
-                   expires_at > std::chrono::system_clock::now(),
+      .is_active = !r.revoked_at.has_value() && expires_at > now &&
+                   absolute_expires_at > now,
   };
 }
 }  // namespace smirkly::auth::infrastructure::postgres::mappers

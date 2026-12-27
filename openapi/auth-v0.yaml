@@ -1,12 +1,14 @@
 openapi: 3.0.3
 info:
   title: Smirkly Auth API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Authentication API for Smirkly clients and backend services.
 
     Access tokens are RS256 JWTs. Refresh tokens are opaque and rotate on each
-    refresh. Clients receive them only in the `refresh_token` HttpOnly Secure cookie.
+    refresh or password reauthentication. Clients receive them only in the
+    `refresh_token` HttpOnly Secure cookie. Only sign-in and successful password
+    reauthentication start a new 30-day authentication window.
 servers:
   - url: '{baseUrl}'
     description: Configurable auth service base URL
@@ -200,7 +202,9 @@ paths:
       description: |
         Send an empty POST with the refresh_token cookie. No Content-Type is required.
         When the browser sends Sec-Fetch-Site it must be same-origin. Clients
-        without Fetch Metadata are supported.
+        without Fetch Metadata are supported. Refresh preserves the original
+        authenticated_at and absolute_expires_at values and cannot extend the
+        authentication window. Sign in again after that deadline.
       security:
         - refreshCookie: []
       responses:
@@ -229,6 +233,54 @@ paths:
                 $ref: '#/components/schemas/Error'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+
+  /auth/v0/reauthenticate:
+    post:
+      tags: [Auth]
+      operationId: reauthenticate
+      summary: Confirm the password and renew an active session
+      description: |
+        Send the current access token and only the account password. The bearer
+        token identifies the account. This route does not use a refresh cookie.
+        Success replaces the session ID and both tokens for this device and
+        starts a new 30-day authentication window. Serialize this call with
+        refresh. After the absolute deadline, use sign-in instead.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReauthenticateRequest'
+      responses:
+        '200':
+          description: Password confirmed and current session renewed
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/RefreshTokenCookie'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Pragma:
+              $ref: '#/components/headers/NoCache'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+        '403':
+          description: The current sign-in policy requires a verified email address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /auth/v0/logout:
     post:
@@ -382,7 +434,8 @@ components:
     RefreshTokenCookie:
       description: |
         Opaque HttpOnly Secure cookie scoped to `/auth/v0/refresh`.
-        Max-Age matches the configured refresh-token TTL.
+        Max-Age is capped by the remaining authentication window and the
+        configured refresh-token TTL.
       schema:
         type: string
       example: refresh_token=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8; Max-Age=2592000; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
@@ -554,6 +607,18 @@ components:
           format: password
           maxLength: 256
 
+    ReauthenticateRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+
     VerifyEmailRequest:
       type: object
       required: [email, code]
@@ -627,13 +692,26 @@ components:
           minLength: 15
           maxLength: 256
 
+    AuthenticatedAt:
+      type: integer
+      format: int64
+      description: Unix seconds of the latest successful sign-in or password reauthentication
+    AbsoluteExpiresAt:
+      type: integer
+      format: int64
+      description: Unix seconds when this authentication window ends regardless of refresh
+
     SignInResponse:
       type: object
-      required: [user, session_id, tokens]
+      required: [user, session_id, tokens, authenticated_at, absolute_expires_at]
       additionalProperties: false
       properties:
         user:
           $ref: '#/components/schemas/User'
+        authenticated_at:
+          $ref: '#/components/schemas/AuthenticatedAt'
+        absolute_expires_at:
+          $ref: '#/components/schemas/AbsoluteExpiresAt'
         session_id:
           type: string
           format: uuid
@@ -642,11 +720,15 @@ components:
 
     RefreshResponse:
       type: object
-      required: [tokens, session_id]
+      required: [tokens, session_id, authenticated_at, absolute_expires_at]
       additionalProperties: false
       properties:
         tokens:
           $ref: '#/components/schemas/AccessToken'
+        authenticated_at:
+          $ref: '#/components/schemas/AuthenticatedAt'
+        absolute_expires_at:
+          $ref: '#/components/schemas/AbsoluteExpiresAt'
         session_id:
           type: string
           format: uuid
@@ -666,7 +748,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: Access token lifetime in seconds from issuance
+          description: Actual access token lifetime from issuance, in seconds, capped by the session deadline
           example: 900
 
     MeResponse:

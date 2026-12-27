@@ -18,6 +18,8 @@ struct SessionPg final {
   std::optional<USERVER_NAMESPACE::storages::postgres::TimePointTz>
       last_used_at;
   USERVER_NAMESPACE::storages::postgres::TimePointTz expires_at;
+  USERVER_NAMESPACE::storages::postgres::TimePointTz authenticated_at;
+  USERVER_NAMESPACE::storages::postgres::TimePointTz absolute_expires_at;
   std::optional<USERVER_NAMESPACE::storages::postgres::TimePointTz> revoked_at;
   std::string token_family_id;
   std::optional<std::string> replaced_by_session_id;

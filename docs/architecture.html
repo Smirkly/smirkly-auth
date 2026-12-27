@@ -116,6 +116,14 @@
             Other sign-ins have independent token families.
           </p>
 
+          <p>
+            Sign-in and password reauthentication record <code>authenticated_at</code> and
+            <code>absolute_expires_at</code> 30 days apart. Refresh copies both timestamps to the
+            replacement row. The session, JWT and refresh cookie cannot outlive this deadline.
+            Password reauthentication checks the current session under lock before replacing it.
+            Clients must sign in again once the window has closed.
+          </p>
+
           <h2>Password Change</h2>
           <p>
             <code>PasswordService</code> verifies the current password, validates the new password with the same

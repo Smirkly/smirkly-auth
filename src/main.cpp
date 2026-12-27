@@ -32,6 +32,7 @@
 #include <auth/api/v0/handlers/me_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_confirm_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_request_handler.hpp>
+#include <auth/api/v0/handlers/reauthenticate_handler.hpp>
 #include <auth/api/v0/handlers/refresh_token_handler.hpp>
 #include <auth/api/v0/handlers/resend_email_verification_handler.hpp>
 #include <auth/api/v0/handlers/session_revoke_handler.hpp>
@@ -89,6 +90,7 @@ int main(int argc, char* argv[]) {
               smirkly::auth::api::v0::handlers::PasswordResetConfirmHandler>()
           .Append<smirkly::auth::api::v0::handlers::SignInHandler>()
           .Append<smirkly::auth::api::v0::handlers::RefreshHandler>()
+          .Append<smirkly::auth::api::v0::handlers::ReauthenticateHandler>()
           .Append<smirkly::auth::api::v0::handlers::LogoutHandler>()
           .Append<smirkly::auth::api::v0::handlers::ChangePasswordHandler>()
           .Append<smirkly::auth::api::v0::handlers::MeHandler>()

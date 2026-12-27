@@ -34,7 +34,7 @@
             <h1>Authentication, sessions, token rotation, and verification flows.</h1>
             <p class="lead">
               This service owns user sign-up, sign-in, email verification, JWT access tokens,
-              refresh-token rotation, session revocation, logout, and password changes.
+              refresh-token rotation, password reauthentication, session revocation, logout, and password changes.
             </p>
             <div class="actions">
               <a class="button button--primary" href="api.html">Open API Reference</a>
@@ -123,7 +123,12 @@
                 <tr>
                   <td><code>POST</code></td>
                   <td><code>/auth/v0/refresh</code></td>
-                  <td>Rotate the refresh token and return a new access token.</td>
+                  <td>Rotate tokens without extending the 30-day authentication window.</td>
+                </tr>
+                <tr>
+                  <td><code>POST</code></td>
+                  <td><code>/auth/v0/reauthenticate</code></td>
+                  <td>Confirm the password and renew the active session on this device.</td>
                 </tr>
                 <tr>
                   <td><code>POST</code></td>

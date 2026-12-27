@@ -1,6 +1,28 @@
 #include <auth/api/v0/mapping/dto_mappers.hpp>
 
+#include <chrono>
+
+#include <userver/formats/json/value_builder.hpp>
+
+#include <auth/api/v0/dto/tokens_response.hpp>
+
 namespace smirkly::auth::api::v0::mapping {
+namespace {
+namespace json = userver::formats::json;
+
+void WriteSession(json::ValueBuilder& response, const auto& result,
+                  const std::string& access_token) {
+  using namespace std::chrono;
+  response["session_id"] = result.session_id.Value();
+  response["authenticated_at"] =
+      floor<seconds>(result.authenticated_at.time_since_epoch()).count();
+  response["absolute_expires_at"] =
+      floor<seconds>(result.absolute_expires_at.time_since_epoch()).count();
+  response["tokens"] =
+      dto::TokensResponse{access_token, result.access_token_ttl}.ToJson();
+}
+}  // namespace
+
 application::contracts::SignUpCommand ToCommand(const dto::SignUpRequest& dto) {
   application::contracts::SignUpCommand cmd;
   cmd.username = dto.username;
@@ -19,16 +41,34 @@ application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
   return cmd;
 }
 
-dto::TokensResponse ToTokensDto(
-    const application::contracts::SignInResult& result,
-    std::chrono::seconds expires_in) {
-  return {result.tokens.access_token, expires_in};
+json::Value ToSessionJson(const application::contracts::SignInResult& result) {
+  json::ValueBuilder response;
+  WriteSession(response, result, result.tokens.access_token);
+  response["user"]["id"] = result.user.id;
+  response["user"]["username"] = result.user.username;
+
+  if (result.user.email) {
+    response["user"]["email"] = *result.user.email;
+  } else {
+    response["user"]["email"] = nullptr;
+  }
+
+  if (result.user.phone) {
+    response["user"]["phone"] = *result.user.phone;
+  } else {
+    response["user"]["phone"] = nullptr;
+  }
+
+  response["user"]["is_email_verified"] = result.user.is_email_verified;
+  response["user"]["is_phone_verified"] = result.user.is_phone_verified;
+
+  return response.ExtractValue();
 }
 
-dto::TokensResponse ToTokensDto(
-    const application::contracts::RefreshResult& result,
-    std::chrono::seconds expires_in) {
-  return {result.access_token, expires_in};
+json::Value ToSessionJson(const application::contracts::RefreshResult& result) {
+  json::ValueBuilder response;
+  WriteSession(response, result, result.access_token);
+  return response.ExtractValue();
 }
 
 dto::UserResponse ToUserDto(const domain::entities::User& user) {

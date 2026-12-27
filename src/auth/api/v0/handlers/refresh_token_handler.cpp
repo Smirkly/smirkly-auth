@@ -1,7 +1,6 @@
 #include <auth/api/v0/handlers/refresh_token_handler.hpp>
 
 #include <userver/components/component_context.hpp>
-#include <userver/formats/json/value_builder.hpp>
 #include <userver/server/http/http_status.hpp>
 
 #include <auth/api/v0/auth/refresh_cookie.hpp>
@@ -10,7 +9,6 @@
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
-#include <auth/components/auth_security_component.hpp>
 #include <auth/infrastructure/http/request_meta_extractor.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -23,10 +21,7 @@ RefreshHandler::RefreshHandler(
               .GetAuthenticationService()),
       request_meta_extractor_(
           context.FindComponent<smirkly::auth::components::AuthHttpComponent>()
-              .GetRequestMetaExtractor()),
-      access_token_ttl_(
-          context.FindComponent<components::AuthSecurityComponent>()
-              .GetAccessTokenTtl()) {}
+              .GetRequestMetaExtractor()) {}
 
 RefreshHandler::Value RefreshHandler::Handle(const HttpRequest& request,
                                              const Value&) const {
@@ -50,11 +45,7 @@ RefreshHandler::Value RefreshHandler::Handle(const HttpRequest& request,
   auth::SetRefreshCookie(request, result.refresh_token,
                          result.refresh_token_max_age);
 
-  userver::formats::json::ValueBuilder response;
-  response["tokens"] = mapping::ToTokensDto(result, access_token_ttl_).ToJson();
-  response["session_id"] = result.session_id.Value();
-
   request.GetHttpResponse().SetStatus(userver::server::http::HttpStatus::kOk);
-  return response.ExtractValue();
+  return mapping::ToSessionJson(result);
 }
 }  // namespace smirkly::auth::api::v0::handlers

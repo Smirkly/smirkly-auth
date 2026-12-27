@@ -118,9 +118,10 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
             <li>Prepare runtime YAML from <code>configs/config_vars.prod.example.yaml</code>. For Compose, set <code>SMIRKLY_CONFIG_VARS_PATH</code> to the host file and <code>SMIRKLY_SECRETS_PATH</code> to the host secrets directory.</li>
             <li>Render the <a href="configuration.html#secdist">required secdist file</a> and check both PEM paths. For upgrades, <a href="configuration.html#secdist-migration">preserve both existing peppers</a>.</li>
             <li>Seed or update config-service with validated auth/outbox dynamic config values.</li>
+            <li>For migration <code>0014</code>, <a href="#authentication-window">stop all old auth processes</a> before migrating.</li>
             <li>Run migrations once per database.</li>
             <li>Start the new service version with <code>static_config.prod.yaml</code>. Coordinate a restart across instances for secret changes. The service loads secrets only at startup.</li>
-            <li>Check JWKS, sign-up, sign-in, refresh, logout, and email verification smoke tests.</li>
+            <li>Check JWKS, sign-up, sign-in, refresh, reauthentication, logout, and email verification smoke tests.</li>
             <li>Watch logs, SMTP outbox backlog, DB errors, latency, and 4xx/5xx rate for the rollout window.</li>
           </ol>
 
@@ -132,15 +133,24 @@ docker compose --profile prod up --build -d smirkly-auth</code></pre>
           </ol>
           <p>
             The existing <code>auth-security.jwt.refresh-token-ttl-seconds</code> setting controls
-            the database session and cookie lifetime. Rotating a JWT signing key alone does
+            the upper bound on the session and cookie lifetime within the authentication window. Rotating a JWT signing key alone does
             not invalidate refresh cookies. Revoke sessions explicitly when required.
           </p>
 
+          <h2 id="authentication-window">Upgrading to a fixed authentication window</h2>
+          <ol>
+            <li>Schedule a maintenance window. Migration <code>0014</code> updates the sessions table, including revoked rows. Check backfill time and disk usage on a representative copy.</li>
+            <li>Stop all old auth processes before migrating. Older binaries cannot insert sessions after the migration because the new columns are required and have no defaults.</li>
+            <li>Apply migration <code>0014</code> and start the new version. Each family inherits its earliest recorded creation time as <code>authenticated_at</code>. The deadline is 720 hours later. Expiry can only move earlier during this upgrade.</li>
+            <li>Verify that refresh preserves the deadline, password confirmation renews it, and already expired sessions require sign-in.</li>
+          </ol>
+
           <h2>Rollback</h2>
           <p>
-            Prefer forward-compatible migrations. If rollback is required, stop the new service version first, deploy the
-            previous image with its matching runtime config, and only then decide whether a down migration is safe. Never
-            run a destructive down migration while a newer binary can still write to the database.
+            To roll back across <code>0014</code>, stop all new auth processes, run the
+            <code>0014</code> down migration and only then start the previous binary.
+            The down migration keeps shortened expiry times and removes the two authentication
+            timestamps. The previous binary resumes sliding expiration on subsequent refreshes.
           </p>
 
         </div>

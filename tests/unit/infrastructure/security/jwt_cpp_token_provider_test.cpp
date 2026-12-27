@@ -19,12 +19,16 @@ using smirkly::auth::domain::TokenFamilyId;
 using smirkly::auth::domain::UserId;
 
 using GenerateAccessToken = decltype(&JwtTokenProvider::GenerateAccessToken);
-static_assert(std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
-                                  UserId, SessionId>);
-static_assert(!std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
-                                   SessionId, UserId>);
-static_assert(!std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&,
-                                   UserId, TokenFamilyId>);
+static_assert(std::is_invocable_v<
+              GenerateAccessToken, const JwtTokenProvider&, UserId, SessionId,
+              std::chrono::system_clock::time_point, std::chrono::seconds>);
+static_assert(!std::is_invocable_v<
+              GenerateAccessToken, const JwtTokenProvider&, SessionId, UserId,
+              std::chrono::system_clock::time_point, std::chrono::seconds>);
+static_assert(
+    !std::is_invocable_v<GenerateAccessToken, const JwtTokenProvider&, UserId,
+                         TokenFamilyId, std::chrono::system_clock::time_point,
+                         std::chrono::seconds>);
 
 const UserId kUserId{"7c03fcb2-88a9-482c-a6f1-a95f86210aaa"};
 const SessionId kSessionId{"8296d634-a545-4d34-a48b-557b246e8038"};
@@ -75,7 +79,11 @@ MakeProvider() {
 UTEST(JwtCppTokenProvider, GenerateAndParseAccessTokenRs256) {
   auto provider = MakeProvider();
 
-  const auto access_token = provider.GenerateAccessToken(kUserId, kSessionId);
+  const auto issued = provider.GenerateAccessToken(
+      kUserId, kSessionId, std::chrono::system_clock::now(),
+      std::chrono::hours{1});
+  EXPECT_EQ(issued.ttl, std::chrono::seconds{900});
+  const auto& access_token = issued.token;
 
   EXPECT_FALSE(access_token.empty());
 
@@ -87,13 +95,28 @@ UTEST(JwtCppTokenProvider, GenerateAndParseAccessTokenRs256) {
 UTEST(JwtCppTokenProvider, ParsesCompactUuidClaimsAsCanonical) {
   auto provider = MakeProvider();
 
-  const auto access_token = provider.GenerateAccessToken(
-      UserId{"7c03fcb288a9482ca6f1a95f86210aaa"},
-      SessionId{"8296d634a5454d34a48b557b246e8038"});
+  const auto access_token =
+      provider
+          .GenerateAccessToken(UserId{"7c03fcb288a9482ca6f1a95f86210aaa"},
+                               SessionId{"8296d634a5454d34a48b557b246e8038"},
+                               std::chrono::system_clock::now(),
+                               std::chrono::seconds{90})
+          .token;
 
   const auto claims = provider.ParseAccessToken(access_token);
   EXPECT_EQ(claims.user_id, kUserId);
   EXPECT_EQ(claims.session_id, kSessionId);
+}
+
+UTEST(JwtCppTokenProvider, BoundsAccessByRemainingSessionLifetime) {
+  auto provider = MakeProvider();
+  const auto now = std::chrono::system_clock::now();
+  const auto issued = provider.GenerateAccessToken(kUserId, kSessionId, now,
+                                                   std::chrono::seconds{42});
+  EXPECT_EQ(issued.ttl, std::chrono::seconds{42});
+  EXPECT_THROW(static_cast<void>(provider.GenerateAccessToken(
+                   kUserId, kSessionId, now, std::chrono::seconds::zero())),
+               smirkly::auth::application::errors::AuthSessionExpired);
 }
 
 UTEST(JwtCppTokenProvider, RejectsLegacyRefreshJwtAsAccessToken) {

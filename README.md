@@ -13,7 +13,8 @@ sessions, password changes, and password recovery.
 | `POST` | `/auth/v0/verify-email` | Verify an email address |
 | `POST` | `/auth/v0/verify-email/resend` | Send a new verification code |
 | `POST` | `/auth/v0/sign-in` | Sign in and create a session |
-| `POST` | `/auth/v0/refresh` | Rotate the refresh token and issue a new access token |
+| `POST` | `/auth/v0/refresh` | Rotate tokens within the current authentication window |
+| `POST` | `/auth/v0/reauthenticate` | Confirm the current password and renew this device's session |
 | `POST` | `/auth/v0/logout` | Revoke the current session |
 | `POST` | `/auth/v0/change-password` | Change the password and revoke existing sessions |
 | `POST` | `/auth/v0/password-reset/request` | Request a password reset |
@@ -24,7 +25,7 @@ sessions, password changes, and password recovery.
 | `DELETE` | `/auth/v0/sessions/{session_id}` | Revoke one session |
 | `GET` | `/auth/v0/.well-known/jwks.json` | Return public JWT signing keys |
 
-### Signing in and refreshing a session
+### Signing in and renewing a session
 
 Send a UTF-8 JSON body with `Content-Type: application/json` to
 `POST /auth/v0/sign-in`. A nonempty body with a missing or unsupported media
@@ -32,14 +33,37 @@ type gets `415`. Malformed JSON gets `400`. To refresh, send an empty
 `POST /auth/v0/refresh` with the `refresh_token` cookie. Omit the request body
 and its Content-Type. Even an empty JSON object is a body.
 
-Both responses include `session_id` and a `tokens` object with `access_token`,
-`token_type` (`Bearer`) and `expires_in` (access lifetime in seconds). The
-refresh token is only sent in Set-Cookie. Use the replacement cookie on the
-next refresh. Both responses have `Cache-Control: no-store` and `Pragma: no-cache`.
+Sign-in starts a 30-day window. Refresh keeps its original deadline. Before
+the deadline, an active client can confirm the current password over HTTPS.
+The Bearer token identifies the account. Send only the password in the body.
+
+```http
+POST /auth/v0/reauthenticate HTTP/1.1
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"password":"<current password>"}
+```
+
+A successful confirmation replaces this device's session ID and both tokens,
+and starts a new 30-day window. If just the access token has expired, refresh
+it first. After the absolute deadline, sign in again. Coordinate refresh and
+reauthentication across tabs so they never race on the same session.
+
+All three responses contain `session_id`, `authenticated_at` and
+`absolute_expires_at` (Unix timestamps in seconds). The `tokens` object
+contains `access_token`, `token_type` (`Bearer`) and `expires_in` (actual
+access lifetime in seconds). Both the access token lifetime and the refresh
+cookie's Max-Age are capped by the remaining window. Use the replacement
+cookie from Set-Cookie on the next refresh. All three responses have
+`Cache-Control: no-store` and `Pragma: no-cache`.
 
 Send `Authorization: Bearer <access_token>` to protected routes. A missing
 bearer credential gets a `401` with `WWW-Authenticate: Bearer`. An invalid,
 expired or revoked token gets `WWW-Authenticate: Bearer error="invalid_token"`.
+An incorrect password on reauthentication returns `401` with
+`auth.invalid_credentials` and a plain Bearer challenge. Failed attempts
+share the sign-in rate limits and do not reset the deadline.
 See the [OpenAPI contract](openapi/auth-v0.yaml) for all operations.
 
 ## Development
@@ -123,7 +147,7 @@ and PostgreSQL on `5432`.
 Access tokens are short-lived RS256 JWTs. Other Smirkly services verify them
 with the public keys from `/auth/v0/.well-known/jwks.json`.
 
-Each sign-in and refresh issues an opaque token made from 32 random bytes.
+Sign-in, refresh and reauthentication issue opaque tokens made from 32 random bytes.
 The client receives it only in the HttpOnly Secure `refresh_token` cookie.
 PostgreSQL stores a unique HMAC-SHA256 digest. The session row supplies the
 user, device, family and expiration time. Refresh replaces the session and
@@ -215,6 +239,13 @@ must not be exposed to the public internet. Runtime rate limits and outbox
 policy are provided through userver dynamic config.
 
 ## Upgrading an existing installation
+
+Before applying [migration 0014](docs/deployment.html#authentication-window),
+stop all old auth processes. The new session columns are mandatory and have
+no defaults. Existing sessions inherit a deadline 30 days after the earliest
+recorded sign-in in their family. Older sessions require a fresh sign-in.
+
+### Migrating legacy secrets to secdist
 
 1. Prepare `secdist.json` using [the example](configs/secdist.example.json).
    Copy the existing values exactly, including both peppers.
