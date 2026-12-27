@@ -27,15 +27,18 @@ async def test_rejects_short_or_blocked_enrollment(service_client, password):
     assert password not in response.content.decode()
 
 
-async def test_unicode_passphrases_across_registration_and_change(service_client):
+async def test_unicode_passphrases_across_registration_and_change(service_client, pgsql):
     username = "unicode_reader"
     password = "  un café près de la rivière  "
     decomposed = unicodedata.normalize("NFD", password)
     signup = await service_client.post(
         "/api/v0/auth/sign-up",
-        json={"username": username, "phone": "+12025550129", "password": decomposed},
+        json={"username": username, "email": "unicode-reader@example.com", "password": decomposed},
     )
     assert signup.status == 201
+    pgsql["auth"].cursor().execute(
+        "UPDATE users SET is_email_verified = TRUE WHERE username = %s", (username,),
+    )
 
     async def sign_in(value):
         return await service_client.post(
