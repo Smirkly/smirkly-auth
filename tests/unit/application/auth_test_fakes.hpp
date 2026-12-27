@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/application/services/identity_service.hpp>
 #include <auth/application/services/session_service.hpp>
@@ -115,9 +117,12 @@ class FakeTokenHasher final : public ports::security::TokenHasher {
 
 class FakeJwtTokenProvider final : public ports::security::JwtTokenProvider {
  public:
-  [[nodiscard]] std::string GenerateAccessToken(
-      const UserId&, const SessionId& session_id) const override {
-    return "access:" + session_id.Value();
+  [[nodiscard]] ports::security::IssuedAccessToken GenerateAccessToken(
+      const UserId&, const SessionId& session_id,
+      std::chrono::system_clock::time_point,
+      std::chrono::seconds max_age) const override {
+    return {"access:" + session_id.Value(),
+            std::min(max_age, std::chrono::seconds{900})};
   }
 
   [[nodiscard]] ports::security::AccessTokenClaims ParseAccessToken(
@@ -169,6 +174,8 @@ inline domain::Session MakeSession(std::string id, std::string user_id,
       .created_at = now,
       .last_used_at = now,
       .expires_at = now + std::chrono::hours{24},
+      .authenticated_at = now,
+      .absolute_expires_at = now + std::chrono::days{30},
       .revoked_at = revoked ? std::make_optional(now) : std::nullopt,
       .token_family_id = TokenFamilyId{std::move(token_family_id)},
       .replaced_by_session_id = std::nullopt,
@@ -218,6 +225,8 @@ class FakeSessionRepository final : public ports::SessionRepository {
         .created_at = now,
         .last_used_at = now,
         .expires_at = data.expires_at,
+        .authenticated_at = data.authenticated_at,
+        .absolute_expires_at = data.absolute_expires_at,
         .revoked_at = std::nullopt,
         .token_family_id = data.token_family_id,
         .replaced_by_session_id = data.replaced_by_session_id,
@@ -238,6 +247,14 @@ class FakeSessionRepository final : public ports::SessionRepository {
       return std::nullopt;
     }
     return it->second;
+  }
+
+  std::optional<domain::Session> LockById(ports::DbTransaction&,
+                                          const UserId& user_id,
+                                          const SessionId& id) override {
+    auto session = FindById(id, ports::ReadConsistency::kStrong);
+    if (!session || session->user_id != user_id) return std::nullopt;
+    return session;
   }
 
   std::optional<domain::Session> LockByRefreshTokenHash(

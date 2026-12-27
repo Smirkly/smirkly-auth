@@ -22,9 +22,11 @@ class JwtCppTokenProvider final
  public:
   explicit JwtCppTokenProvider(JwtConfig config);
 
-  [[nodiscard]] std::string GenerateAccessToken(
-      const domain::UserId& user_id,
-      const domain::SessionId& session_id) const override;
+  [[nodiscard]] application::ports::security::IssuedAccessToken
+  GenerateAccessToken(const domain::UserId& user_id,
+                      const domain::SessionId& session_id,
+                      std::chrono::system_clock::time_point issued_at,
+                      std::chrono::seconds max_age) const override;
 
   [[nodiscard]] application::ports::security::AccessTokenClaims
   ParseAccessToken(std::string_view access_token) const override;

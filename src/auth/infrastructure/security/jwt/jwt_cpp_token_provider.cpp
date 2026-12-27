@@ -1,5 +1,6 @@
 #include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -30,10 +31,6 @@ constexpr std::string_view kSessionIdClaim = "sid";
 constexpr std::string_view kTokenTypeClaim = "type";
 constexpr std::string_view kKeyIdHeader = "kid";
 constexpr std::string_view kAlgorithm = "RS256";
-
-std::chrono::system_clock::time_point Now() {
-  return std::chrono::system_clock::now();
-}
 
 template <typename Id>
 Id ReadUuidClaim(const ::jwt::jwt_payload& payload, std::string_view name) {
@@ -174,9 +171,15 @@ JwtCppTokenProvider::JwtCppTokenProvider(JwtConfig config)
   public_jwks_json_ = BuildPublicJwksJson(config_);
 }
 
-std::string JwtCppTokenProvider::GenerateAccessToken(
-    const domain::UserId& user_id, const domain::SessionId& session_id) const {
-  const auto now = Now();
+application::ports::security::IssuedAccessToken
+JwtCppTokenProvider::GenerateAccessToken(
+    const domain::UserId& user_id, const domain::SessionId& session_id,
+    std::chrono::system_clock::time_point issued_at,
+    std::chrono::seconds max_age) const {
+  const auto ttl = std::min(config_.access_ttl, max_age);
+  if (ttl <= std::chrono::seconds::zero()) {
+    throw application::errors::AuthSessionExpired("session expired");
+  }
 
   ::jwt::jwt_object obj{::jwt::params::algorithm(std::string{kAlgorithm}),
                         ::jwt::params::secret(config_.private_key_pem),
@@ -189,8 +192,8 @@ std::string JwtCppTokenProvider::GenerateAccessToken(
 
   obj.add_claim("iss", config_.issuer)
       .add_claim("aud", config_.audience)
-      .add_claim("iat", now)
-      .add_claim("exp", now + config_.access_ttl);
+      .add_claim("iat", issued_at)
+      .add_claim("exp", issued_at + ttl);
 
   std::error_code ec;
   auto token = obj.signature(ec);
@@ -199,7 +202,7 @@ std::string JwtCppTokenProvider::GenerateAccessToken(
                              ec.message());
   }
 
-  return token;
+  return {.token = std::move(token), .ttl = ttl};
 }
 
 application::ports::security::AccessTokenClaims

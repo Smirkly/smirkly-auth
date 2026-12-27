@@ -526,4 +526,23 @@ UTEST(AuthenticationServiceRefresh, RevokesTokenFamilyOnRefreshTokenReuse) {
                   .revoked_at.has_value());
 }
 
+UTEST(SessionWindow, RefreshNeverAdvancesTheAuthenticationDeadline) {
+  using auth::application::policies::SessionWindow;
+  using namespace std::chrono;
+  const auto start = system_clock::time_point{seconds{1000}};
+  const auto initial = SessionWindow::AfterAuthentication(start, days{90});
+  EXPECT_EQ(initial.MaxAge(), days{30});
+  auto old = MakeSession("old", "owner", "family", "hash");
+  old.authenticated_at = initial.authenticated_at;
+  old.absolute_expires_at = initial.absolute_expires_at;
+  old.expires_at = initial.expires_at;
+  const auto last = SessionWindow::AfterRefresh(
+      old.absolute_expires_at - milliseconds{1500}, days{90}, old);
+  EXPECT_EQ(last.MaxAge(), seconds{1});
+  EXPECT_EQ(last.absolute_expires_at, initial.absolute_expires_at);
+  EXPECT_EQ(last.authenticated_at, start);
+  EXPECT_TRUE(
+      auth::application::policies::IsExpired(old, old.absolute_expires_at));
+}
+
 }  // namespace

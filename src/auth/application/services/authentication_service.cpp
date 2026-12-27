@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -18,36 +19,12 @@ namespace smirkly::auth::application::services {
 
 AuthenticationService::AuthenticationService(Dependencies deps) : deps_(deps) {}
 
-contracts::AuthTokens AuthenticationService::IssueTokens(
-    const domain::UserId& user_id, const domain::SessionId& session_id) const {
-  return {
-      .access_token =
-          deps_.access_tokens.GenerateAccessToken(user_id, session_id),
-      .refresh_token = deps_.refresh_tokens.Generate(),
-  };
-}
-
-contracts::SignInResult AuthenticationService::SignIn(
-    const contracts::SignInCommand& cmd, const contracts::RequestMeta& meta) {
-  const auto runtime = deps_.policies.Get();
-  const auto& sign_in_policy = runtime.sign_in;
-  const auto& session_policy = runtime.session;
-  const auto input = sign_in_validator_.ValidateAndNormalize(cmd);
+void AuthenticationService::VerifyCredentials(
+    const std::optional<domain::entities::User>& user_opt,
+    std::string_view password, std::string_view login_identifier,
+    const contracts::RequestMeta& meta,
+    const policies::SignInPolicy& sign_in_policy) {
   const auto now = std::chrono::system_clock::now();
-  const auto& login_identifier = input.rate_limit_identifier;
-
-  std::optional<domain::entities::User> user_opt;
-  if (input.username) {
-    user_opt = deps_.users.FindByUsername(*input.username,
-                                          ports::ReadConsistency::kStrong);
-  } else if (input.email) {
-    user_opt =
-        deps_.users.FindByEmail(*input.email, ports::ReadConsistency::kStrong);
-  } else if (input.phone) {
-    user_opt =
-        deps_.users.FindByPhone(*input.phone, ports::ReadConsistency::kStrong);
-  }
-
   std::optional<std::string> user_id;
   if (user_opt) {
     user_id = user_opt->id;
@@ -84,7 +61,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   }
   const auto& user = *user_opt;
 
-  if (!validation::VerifyExistingPassword(deps_.passwords, cmd.password,
+  if (!validation::VerifyExistingPassword(deps_.passwords, password,
                                           user.password)) {
     record_failed_attempt();
     throw errors::InvalidCredentials("invalid credentials");
@@ -95,11 +72,41 @@ contracts::SignInResult AuthenticationService::SignIn(
     record_failed_attempt();
     throw errors::EmailNotVerified("email is not verified");
   }
+}
 
+contracts::SignInResult AuthenticationService::SignIn(
+    const contracts::SignInCommand& cmd, const contracts::RequestMeta& meta) {
+  const auto runtime = deps_.policies.Get();
+  const auto& sign_in_policy = runtime.sign_in;
+  const auto& session_policy = runtime.session;
+  const auto input = sign_in_validator_.ValidateAndNormalize(cmd);
+  const auto& login_identifier = input.rate_limit_identifier;
+
+  std::optional<domain::entities::User> user_opt;
+  if (input.username) {
+    user_opt = deps_.users.FindByUsername(*input.username,
+                                          ports::ReadConsistency::kStrong);
+  } else if (input.email) {
+    user_opt =
+        deps_.users.FindByEmail(*input.email, ports::ReadConsistency::kStrong);
+  } else if (input.phone) {
+    user_opt =
+        deps_.users.FindByPhone(*input.phone, ports::ReadConsistency::kStrong);
+  }
+
+  VerifyCredentials(user_opt, cmd.password, login_identifier, meta,
+                    sign_in_policy);
+  const auto& user = *user_opt;
+  const auto window = policies::SessionWindow::AfterAuthentication(
+      std::chrono::system_clock::now(), session_policy.refresh_token_ttl);
   const domain::UserId subject{user.id};
   const domain::SessionId session_id{deps_.ids.Generate()};
   const domain::TokenFamilyId token_family_id{deps_.ids.Generate()};
-  auto tokens = IssueTokens(subject, session_id);
+  auto access = deps_.access_tokens.GenerateAccessToken(
+      subject, session_id, window.issued_at, window.MaxAge());
+  contracts::AuthTokens tokens{
+      .access_token = std::move(access.token),
+      .refresh_token = deps_.refresh_tokens.Generate()};
   auto refresh_token_hash =
       deps_.refresh_token_hasher.Hash(tokens.refresh_token);
 
@@ -108,7 +115,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   auto device = deps_.devices.Insert(*tx, new_device_data);
   auto new_session_data = factories::SessionFactory::CreateForSignIn(
       session_id, subject, device.id, std::move(refresh_token_hash),
-      token_family_id, meta, session_policy.refresh_token_ttl);
+      token_family_id, meta, window);
   domain::entities::Session session =
       deps_.sessions.Insert(*tx, new_session_data);
   tx->Commit();
@@ -117,7 +124,10 @@ contracts::SignInResult AuthenticationService::SignIn(
       .user = user,
       .tokens = std::move(tokens),
       .session_id = session.id,
-      .refresh_token_max_age = session_policy.refresh_token_ttl,
+      .refresh_token_max_age = window.MaxAge(),
+      .access_token_ttl = access.ttl,
+      .authenticated_at = session.authenticated_at,
+      .absolute_expires_at = session.absolute_expires_at,
   };
 }
 
@@ -136,7 +146,8 @@ contracts::RefreshResult AuthenticationService::Refresh(
   }
 
   const auto& session = *session_opt;
-  if (session.expires_at <= std::chrono::system_clock::now()) {
+  const auto now = std::chrono::system_clock::now();
+  if (policies::IsExpired(session, now)) {
     throw errors::RefreshSessionExpired("session expired");
   }
 
@@ -147,28 +158,76 @@ contracts::RefreshResult AuthenticationService::Refresh(
     throw errors::RefreshTokenReuseDetected("refresh token reuse detected");
   }
 
-  const domain::SessionId new_session_id{deps_.ids.Generate()};
-  auto tokens = IssueTokens(session.user_id, new_session_id);
-  auto new_refresh_token_hash =
-      deps_.refresh_token_hasher.Hash(tokens.refresh_token);
-  auto replacement_session_data =
-      factories::SessionFactory::CreateForRefreshRotation(
-          new_session_id, session, std::move(new_refresh_token_hash), meta,
-          session_policy.refresh_token_ttl);
+  const auto window = policies::SessionWindow::AfterRefresh(
+      now, session_policy.refresh_token_ttl, session);
+  if (window.MaxAge() <= std::chrono::seconds::zero()) {
+    throw errors::RefreshSessionExpired("session expired");
+  }
+  return Rotate(*tx, session, meta, window);
+}
 
-  const auto replacement_session =
-      deps_.sessions.Insert(*tx, replacement_session_data);
-  if (!deps_.sessions.RevokeAndReplace(*tx, session.id,
-                                       replacement_session.id)) {
+contracts::RefreshResult AuthenticationService::Reauthenticate(
+    const contracts::AuthContext& context, std::string_view password,
+    const contracts::RequestMeta& meta) {
+  try {
+    validation::PasswordValidator::ValidateExisting(password);
+  } catch (const std::invalid_argument& error) {
+    throw errors::SignInValidation(error.what());
+  }
+
+  const auto policy = deps_.policies.Get();
+  const auto user = deps_.users.FindById(context.user_id.Value(),
+                                         ports::ReadConsistency::kStrong);
+  if (!user) {
+    throw errors::AuthUserNotFound("user not found");
+  }
+  VerifyCredentials(user, password, "username:" + user->username, meta,
+                    policy.sign_in);
+
+  // Argon2 runs without holding database locks. Recheck the session under
+  // the same owner lock as refresh, password reset and revocation.
+  auto tx = deps_.transactions.Begin("auth.reauthenticate");
+  const auto current =
+      deps_.sessions.LockById(*tx, context.user_id, context.session_id);
+  if (!current) {
+    throw errors::AuthSessionNotFound("session not found");
+  }
+  if (current->revoked_at) {
+    throw errors::AuthSessionRevoked("session revoked");
+  }
+  const auto now = std::chrono::system_clock::now();
+  if (policies::IsExpired(*current, now)) {
+    throw errors::AuthSessionExpired("session expired");
+  }
+  return Rotate(*tx, *current, meta,
+                policies::SessionWindow::AfterAuthentication(
+                    now, policy.session.refresh_token_ttl));
+}
+
+contracts::RefreshResult AuthenticationService::Rotate(
+    ports::DbTransaction& tx, const domain::entities::Session& session,
+    const contracts::RequestMeta& meta, const policies::SessionWindow& window) {
+  const domain::SessionId new_session_id{deps_.ids.Generate()};
+  auto access = deps_.access_tokens.GenerateAccessToken(
+      session.user_id, new_session_id, window.issued_at, window.MaxAge());
+  auto refresh = deps_.refresh_tokens.Generate();
+  auto data = factories::SessionFactory::CreateForRotation(
+      new_session_id, session, deps_.refresh_token_hasher.Hash(refresh), meta,
+      window);
+  const auto replacement = deps_.sessions.Insert(tx, data);
+  if (!deps_.sessions.RevokeAndReplace(tx, session.id, replacement.id)) {
     throw errors::RefreshSessionRevoked("session already rotated");
   }
-  tx->Commit();
+  tx.Commit();
 
   return {
-      .access_token = std::move(tokens.access_token),
-      .refresh_token = std::move(tokens.refresh_token),
-      .session_id = replacement_session.id,
-      .refresh_token_max_age = session_policy.refresh_token_ttl,
+      .access_token = std::move(access.token),
+      .refresh_token = std::move(refresh),
+      .session_id = replacement.id,
+      .refresh_token_max_age = window.MaxAge(),
+      .access_token_ttl = access.ttl,
+      .authenticated_at = replacement.authenticated_at,
+      .absolute_expires_at = replacement.absolute_expires_at,
   };
 }
 
@@ -195,7 +254,7 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
   }
 
   const auto now = std::chrono::system_clock::now();
-  if (session.expires_at <= now) {
+  if (policies::IsExpired(session, now)) {
     throw errors::AuthSessionExpired("session expired");
   }
 

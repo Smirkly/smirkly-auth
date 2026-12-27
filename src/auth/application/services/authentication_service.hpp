@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 #include <auth/application/contracts/auth_context.hpp>
@@ -7,6 +8,7 @@
 #include <auth/application/contracts/refresh.hpp>
 #include <auth/application/contracts/request_meta.hpp>
 #include <auth/application/contracts/sign_in.hpp>
+#include <auth/application/policies/session_window.hpp>
 #include <auth/application/ports/config/auth_runtime_policy_provider.hpp>
 #include <auth/application/ports/repositories/device_repository.hpp>
 #include <auth/application/ports/repositories/session_repository.hpp>
@@ -46,11 +48,23 @@ class AuthenticationService final {
   contracts::RefreshResult Refresh(const contracts::RefreshCommand& cmd,
                                    const contracts::RequestMeta& meta = {});
 
+  contracts::RefreshResult Reauthenticate(
+      const contracts::AuthContext& context, std::string_view password,
+      const contracts::RequestMeta& meta = {});
+
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
 
  private:
-  contracts::AuthTokens IssueTokens(const domain::UserId& user_id,
-                                    const domain::SessionId& session_id) const;
+  void VerifyCredentials(const std::optional<domain::entities::User>& user,
+                         std::string_view password,
+                         std::string_view login_identifier,
+                         const contracts::RequestMeta& meta,
+                         const policies::SignInPolicy& policy);
+
+  contracts::RefreshResult Rotate(ports::DbTransaction& tx,
+                                  const domain::entities::Session& session,
+                                  const contracts::RequestMeta& meta,
+                                  const policies::SessionWindow& window);
 
   Dependencies deps_;
   validation::SignInValidator sign_in_validator_;
