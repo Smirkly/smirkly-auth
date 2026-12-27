@@ -38,7 +38,7 @@ void AuthJsonHandler::ParseRequestData(const HttpRequest& request,
   response.SetHeader(headers::kCacheControl, "no-store");
   response.SetHeader(headers::kPragma, "no-cache");
 
-  if (!request.RequestBody().empty() &&
+  if ((RequiresJsonContentType() || !request.RequestBody().empty()) &&
       !IsJson(request.GetHeader(headers::kContentType))) {
     throw server_handlers::CustomHandlerException(
         server_handlers::HandlerErrorCode::kUnsupportedMediaType,

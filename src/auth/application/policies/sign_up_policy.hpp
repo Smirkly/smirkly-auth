@@ -7,7 +7,7 @@ namespace smirkly::auth::application::policies {
 struct SignUpPolicy final {
   PasswordPolicy password;
 
-  bool require_email{false};
+  bool require_email{true};
   bool require_phone{false};
   bool require_contact{true};
 };

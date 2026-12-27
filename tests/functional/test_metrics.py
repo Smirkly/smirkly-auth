@@ -34,7 +34,7 @@ async def test_password_hashing_uses_dedicated_task_processor(
 
     unique = uuid.uuid4().hex
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": f"hash_{unique[:16]}",
             "email": f"hash-{unique}@example.com",

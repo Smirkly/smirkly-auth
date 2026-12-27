@@ -30,6 +30,9 @@ class PostgresUserRepository : public ports::UserRepository {
   [[nodiscard]] std::optional<domain::entities::User> FindById(
       std::string_view id, ports::ReadConsistency consistency) override;
 
+  [[nodiscard]] std::optional<domain::entities::User> LockById(
+      ports::DbTransaction& tx, std::string_view id) override;
+
   [[nodiscard]] std::optional<domain::entities::User> FindByUsername(
       std::string_view username, ports::ReadConsistency consistency) override;
 

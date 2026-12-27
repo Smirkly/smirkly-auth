@@ -11,14 +11,16 @@ class AuthenticationService;
 }
 
 namespace smirkly::auth::api::v0::handlers {
-class SignInHandler final : public AuthJsonHandler {
+class TokenHandler final : public AuthJsonHandler {
  public:
-  static constexpr std::string_view kName = "handler-auth-sign-in";
+  static constexpr std::string_view kName = "handler-auth-token";
 
-  SignInHandler(const userver::components::ComponentConfig& config,
-                const userver::components::ComponentContext& context);
+  TokenHandler(const userver::components::ComponentConfig& config,
+               const userver::components::ComponentContext& context);
 
  private:
+  bool RequiresJsonContentType() const override { return true; }
+
   Value Handle(const HttpRequest& request, const Value& body) const override;
 
   application::services::AuthenticationService& authentication_service_;

@@ -58,6 +58,8 @@ class MockUserRepository : public ports::UserRepository {
   MOCK_METHOD(bool, ExistsByPhone, (std::string_view), (override));
   MOCK_METHOD((std::optional<domain::User>), FindById,
               (std::string_view, ports::ReadConsistency), (override));
+  MOCK_METHOD((std::optional<domain::User>), LockById,
+              (ports::DbTransaction&, std::string_view), (override));
   MOCK_METHOD((std::optional<domain::User>), FindByUsername,
               (std::string_view, ports::ReadConsistency), (override));
   MOCK_METHOD((std::optional<domain::User>), FindByEmail,
@@ -93,6 +95,10 @@ class MockSessionRepository : public ports::SessionRepository {
               (ports::DbTransaction&, const std::string&), (override));
   MOCK_METHOD((std::vector<domain::Session>), ListActiveByUserId,
               (const auth::domain::UserId&, ports::ReadConsistency),
+              (override));
+  MOCK_METHOD(void, RevokeOtherFamilies,
+              (ports::DbTransaction&, const auth::domain::UserId&,
+               const auth::domain::TokenFamilyId&),
               (override));
   MOCK_METHOD(void, RevokeAllByUserId,
               (ports::DbTransaction&, const auth::domain::UserId&), (override));

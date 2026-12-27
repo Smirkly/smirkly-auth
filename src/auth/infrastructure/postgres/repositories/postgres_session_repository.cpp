@@ -129,6 +129,15 @@ void PostgresSessionRepository::RevokeAllByUserId(
   pg_tx.Native().Execute(sql::kSessionsRevokeAllByUserId, user_id.Value());
 }
 
+void PostgresSessionRepository::RevokeOtherFamilies(
+    ports::DbTransaction& tx, const domain::UserId& user_id,
+    const domain::TokenFamilyId& keep) {
+  auto& native =
+      AsPgTx(tx, "PostgresSessionRepository::RevokeOtherFamilies").Native();
+  native.Execute(sql::kSessionsRevokeOtherFamilies, user_id.Value(),
+                 keep.Value());
+}
+
 bool PostgresSessionRepository::RevokeAndReplace(
     ports::DbTransaction& tx, const domain::SessionId& session_id,
     const domain::SessionId& replacement_session_id) {

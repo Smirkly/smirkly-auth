@@ -85,6 +85,24 @@ UTEST(AuthenticationServiceConsistency,
             ports::ReadConsistency::kStrong);
 }
 
+UTEST(AuthenticationServiceSignIn, RejectsPasswordChangedBeforeSessionInsert) {
+  AuthenticationServiceFixture fixture;
+  auto user = MakeUser("user-id", "hash:OldStrongPass123!");
+  fixture.user_repo.users.emplace(user.id, user);
+  user.password = "hash:NewStrongPass123!";
+  fixture.user_repo.locked_user_override = user;
+  fixture.id_generator.ids.push_back("session-id");
+  fixture.id_generator.ids.push_back("family-id");
+
+  EXPECT_THROW(fixture.authentication_service.SignIn(
+                   contracts::SignInCommand{.username = user.username,
+                                            .password = "OldStrongPass123!"},
+                   contracts::RequestMeta{}),
+               errors::InvalidCredentials);
+  EXPECT_EQ(fixture.password_hasher.verify_count, 1);
+  EXPECT_TRUE(fixture.session_repo.sessions.empty());
+}
+
 UTEST(AuthenticationServiceSignIn,
       UsesSessionPolicyForSessionExpiryAndCookieMaxAge) {
   AuthenticationServiceFixture fixture;

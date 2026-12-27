@@ -7,6 +7,7 @@
 #include <userver/utils/boost_uuid4.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/services/session_service.hpp>
 #include <auth/components/auth_application_component.hpp>
@@ -40,8 +41,10 @@ SessionRevokeHandler::Value SessionRevokeHandler::Handle(
     const HttpRequest& request, const Value&) const {
   const auto context =
       auth::RequireAccessContext(request, authentication_service_);
-  session_service_.RevokeSession(
-      context, ParseSessionId(request.GetPathArg("session_id")));
+  if (session_service_.RevokeSession(
+          context, ParseSessionId(request.GetPathArg("session_id")))) {
+    auth::ClearRefreshCookie(request);
+  }
 
   return NoContent(request);
 }

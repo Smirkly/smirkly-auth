@@ -15,10 +15,11 @@ class SessionService final {
   contracts::SessionsResult ListSessions(
       const contracts::AuthContext& context) const;
 
-  void RevokeSession(const contracts::AuthContext& context,
-                     const domain::SessionId& session_id);
-
   void RevokeCurrentSession(const contracts::AuthContext& context);
+
+  void RevokeOtherSessions(const contracts::AuthContext& context);
+  [[nodiscard]] bool RevokeSession(const contracts::AuthContext& context,
+                                   const domain::SessionId& session_id);
 
   void RevokeAllSessions(const contracts::AuthContext& context);
 

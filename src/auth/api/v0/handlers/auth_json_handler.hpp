@@ -22,6 +22,8 @@ class AuthJsonHandler : public userver::server::handlers::HttpHandlerJsonBase {
   Value HandleRequestJsonThrow(const HttpRequest& request, const Value& body,
                                RequestContext&) const final;
 
+  virtual bool RequiresJsonContentType() const { return false; }
+
   virtual Value Handle(const HttpRequest& request, const Value& body) const = 0;
 
   const utils::AuthErrorContext error_context_;

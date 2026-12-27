@@ -74,16 +74,9 @@ UTEST(AuthErrorMapper, HidesInternalSessionDetails) {
   EXPECT_EQ(revoked.message, "invalid access token");
   EXPECT_EQ(revoked.challenge, R"(Bearer error="invalid_token")");
 
-  const auto expired_during_confirmation = utils::MapAuthError(
-      errors::RefreshSessionRevoked{"expired during rotation"},
-      utils::AuthErrorContext::kReauthenticate);
-  EXPECT_EQ(expired_during_confirmation.code, "auth.invalid_access_token");
-  EXPECT_EQ(expired_during_confirmation.challenge,
-            R"(Bearer error="invalid_token")");
-
   const auto reuse =
       utils::MapAuthError(errors::RefreshTokenReuseDetected{"reuse"});
-  EXPECT_EQ(reuse.status, HttpStatus::kUnauthorized);
+  EXPECT_EQ(reuse.status, HttpStatus::kBadRequest);
   EXPECT_EQ(reuse.code, "auth.invalid_refresh_token");
   EXPECT_EQ(reuse.message, "invalid refresh token");
   EXPECT_TRUE(reuse.challenge.empty());
@@ -100,15 +93,10 @@ UTEST(AuthErrorMapper, DoesNotReportInvalidTokensForWrongPasswords) {
       utils::MapAuthError(errors::InvalidCredentials{"incorrect password"});
   EXPECT_TRUE(sign_in.challenge.empty());
 
-  const auto reauth =
-      utils::MapAuthError(errors::InvalidCredentials{"incorrect password"},
-                          utils::AuthErrorContext::kReauthenticate);
-  EXPECT_EQ(reauth.code, "auth.invalid_credentials");
-  EXPECT_EQ(reauth.challenge, "Bearer");
-
   const auto change = utils::MapAuthError(
       errors::InvalidCurrentPassword{"incorrect current password"});
-  EXPECT_EQ(change.challenge, "Bearer");
+  EXPECT_EQ(change.status, HttpStatus::kBadRequest);
+  EXPECT_TRUE(change.challenge.empty());
 }
 
 }  // namespace

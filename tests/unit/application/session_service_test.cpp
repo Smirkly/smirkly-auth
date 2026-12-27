@@ -54,7 +54,11 @@ UTEST(SessionService, RevokesOwnedSessionTransactionally) {
       "target-session-id", MakeSession("target-session-id", "user-id",
                                        "family-id", "token-hash:target"));
 
-  fixture.session_service.RevokeSession(
+  fixture.session_repo.sessions.emplace(
+      "current-session-id",
+      MakeSession("current-session-id", "user-id", "current-family",
+                  "token-hash:current"));
+  (void)fixture.session_service.RevokeSession(
       kContext, auth::domain::SessionId{"target-session-id"});
 
   EXPECT_TRUE(fixture.session_repo.sessions.at("target-session-id")
@@ -77,8 +81,8 @@ UTEST(SessionService, RevokesRotatedSessionWithoutAffectingOtherDevices) {
       "current-session-id", MakeSession("current-session-id", "user-id",
                                         "other-family", "token-hash:current"));
 
-  fixture.session_service.RevokeSession(kContext,
-                                        auth::domain::SessionId{"previous-id"});
+  (void)fixture.session_service.RevokeSession(
+      kContext, auth::domain::SessionId{"previous-id"});
 
   EXPECT_TRUE(fixture.session_repo.sessions.at("replacement-id").revoked_at);
   EXPECT_FALSE(

@@ -290,6 +290,17 @@ class FakeSessionRepository final : public ports::SessionRepository {
     }
   }
 
+  void RevokeOtherFamilies(ports::DbTransaction&, const UserId& user_id,
+                           const domain::TokenFamilyId& keep) override {
+    for (auto& [_, session] : sessions) {
+      if (session.user_id == user_id && session.token_family_id != keep &&
+          !session.revoked_at) {
+        session.revoked_at = std::chrono::system_clock::now();
+        session.is_active = false;
+      }
+    }
+  }
+
   bool RevokeAndReplace(ports::DbTransaction&, const SessionId& session_id,
                         const SessionId& replacement_session_id) override {
     auto& session = sessions.at(session_id.Value());
@@ -357,6 +368,14 @@ class FakeUserRepository final : public ports::UserRepository {
     }
     return std::nullopt;
   }
+  std::optional<domain::User> locked_user_override;
+
+  [[nodiscard]] std::optional<domain::User> LockById(
+      ports::DbTransaction&, std::string_view id) override {
+    if (locked_user_override) return locked_user_override;
+    return FindById(id, ports::ReadConsistency::kStrong);
+  }
+
   [[nodiscard]] std::optional<domain::User> FindByUsername(
       std::string_view username, ports::ReadConsistency consistency) override {
     last_find_consistency = consistency;

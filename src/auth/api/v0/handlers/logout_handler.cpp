@@ -21,11 +21,10 @@ LogoutHandler::LogoutHandler(
 
 LogoutHandler::Value LogoutHandler::Handle(const HttpRequest& request,
                                            const Value&) const {
-  auth::ClearRefreshCookie(request);
-
   const auto context =
       auth::RequireAccessContext(request, authentication_service_);
   session_service_.RevokeCurrentSession(context);
+  auth::ClearRefreshCookie(request);
 
   return NoContent(request);
 }

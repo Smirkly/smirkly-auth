@@ -15,7 +15,7 @@ import pytest
 )
 async def test_rejects_short_or_blocked_enrollment(service_client, password):
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": "policy_candidate",
             "phone": "+12025550129",
@@ -32,24 +32,24 @@ async def test_unicode_passphrases_across_registration_and_change(service_client
     password = "  un café près de la rivière  "
     decomposed = unicodedata.normalize("NFD", password)
     signup = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={"username": username, "phone": "+12025550129", "password": decomposed},
     )
     assert signup.status == 201
 
     async def sign_in(value):
         return await service_client.post(
-            "/auth/v0/sign-in", json={"username": username, "password": value}
+            "/api/v0/auth/token", json={"type": "password", "username": username, "password": value}
         )
 
-    assert (await sign_in(password.strip())).status == 401
+    assert (await sign_in(password.strip())).status == 400
     login = await sign_in(password)
     assert login.status == 200
     bearer = {"Authorization": f"Bearer {login.json()['tokens']['access_token']}"}
 
     async def change(value):
         return await service_client.post(
-            "/auth/v0/change-password",
+            "/api/v0/auth/password/change",
             headers=bearer,
             json={"current_password": decomposed, "new_password": value},
         )
@@ -64,7 +64,7 @@ async def test_unicode_passphrases_across_registration_and_change(service_client
 async def test_reset_applies_enrollment_rules_before_token_lookup(service_client):
     for password in ("StrongPass123!", "passwordpassword"):
         response = await service_client.post(
-            "/auth/v0/password-reset/confirm",
+            "/api/v0/auth/password/reset/confirm",
             json={
                 "email": "policy@example.org",
                 "token": "test-token",

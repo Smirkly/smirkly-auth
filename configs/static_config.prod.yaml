@@ -213,77 +213,72 @@ components_manager:
             task_processor: monitor-task-processor
 
         handler-auth-sign-up:
-            path: /auth/v0/sign-up
+            path: /api/v0/auth/sign-up
             method: POST
             task_processor: main-task-processor
 
         handler-verify-email:
-            path: /auth/v0/verify-email
+            path: /api/v0/auth/email/verify
             method: POST
             task_processor: main-task-processor
 
         handler-resend-email-verification:
-            path: /auth/v0/verify-email/resend
+            path: /api/v0/auth/email/resend-code
             method: POST
             task_processor: main-task-processor
 
 
         handler-auth-password-reset-request:
-            path: /auth/v0/password-reset/request
+            path: /api/v0/auth/password/reset/request
             method: POST
             task_processor: main-task-processor
 
         handler-auth-password-reset-confirm:
-            path: /auth/v0/password-reset/confirm
+            path: /api/v0/auth/password/reset/confirm
             method: POST
             task_processor: main-task-processor
 
-        handler-auth-sign-in:
-            path: /auth/v0/sign-in
-            method: POST
-            task_processor: main-task-processor
-
-        handler-auth-refresh:
-            path: /auth/v0/refresh
-            method: POST
-            task_processor: main-task-processor
-
-        handler-auth-reauthenticate:
-            path: /auth/v0/reauthenticate
+        handler-auth-token:
+            path: /api/v0/auth/token
             method: POST
             task_processor: main-task-processor
 
         handler-auth-logout:
-            path: /auth/v0/logout
+            path: /api/v0/auth/logout
             method: POST
             task_processor: main-task-processor
 
         handler-auth-change-password:
-            path: /auth/v0/change-password
+            path: /api/v0/auth/password/change
             method: POST
             task_processor: main-task-processor
 
         handler-auth-me:
-            path: /auth/v0/me
+            path: /api/v0/users/me
             method: GET
             task_processor: main-task-processor
 
         handler-auth-sessions:
-            path: /auth/v0/sessions
+            path: /api/v0/users/me/sessions
             method: GET
             task_processor: main-task-processor
 
         handler-auth-sessions-revoke-all:
-            path: /auth/v0/sessions
+            path: /api/v0/users/me/sessions
+            method: DELETE
+            task_processor: main-task-processor
+
+        handler-auth-sessions-revoke-others:
+            path: /api/v0/users/me/sessions/others
             method: DELETE
             task_processor: main-task-processor
 
         handler-auth-session-revoke:
-            path: /auth/v0/sessions/{session_id}
+            path: /api/v0/users/me/sessions/{session_id}
             method: DELETE
             task_processor: main-task-processor
 
         handler-auth-jwks:
-            path: /auth/v0/.well-known/jwks.json
+            path: /.well-known/jwks.json
             method: GET
             task_processor: main-task-processor

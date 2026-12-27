@@ -9,41 +9,35 @@ sessions, password changes, and password recovery.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/auth/v0/sign-up` | Create an account |
-| `POST` | `/auth/v0/verify-email` | Verify an email address |
-| `POST` | `/auth/v0/verify-email/resend` | Send a new verification code |
-| `POST` | `/auth/v0/sign-in` | Sign in and create a session |
-| `POST` | `/auth/v0/refresh` | Rotate tokens within the current authentication window |
-| `POST` | `/auth/v0/reauthenticate` | Confirm the current password and renew this device's session |
-| `POST` | `/auth/v0/logout` | Revoke the current session |
-| `POST` | `/auth/v0/change-password` | Change the password and revoke existing sessions |
-| `POST` | `/auth/v0/password-reset/request` | Request a password reset |
-| `POST` | `/auth/v0/password-reset/confirm` | Confirm a password reset |
-| `GET` | `/auth/v0/me` | Return the authenticated user |
-| `GET` | `/auth/v0/sessions` | List active sessions |
-| `DELETE` | `/auth/v0/sessions` | Revoke all sessions |
-| `DELETE` | `/auth/v0/sessions/{session_id}` | Revoke one session |
-| `GET` | `/auth/v0/.well-known/jwks.json` | Return public JWT signing keys |
+| `POST` | `/api/v0/auth/sign-up` | Create an account |
+| `POST` | `/api/v0/auth/email/verify` | Verify an email address |
+| `POST` | `/api/v0/auth/email/resend-code` | Send a new verification code |
+| `POST` | `/api/v0/auth/token` | Sign in, refresh or reauthenticate |
+| `POST` | `/api/v0/auth/logout` | Revoke the current session |
+| `POST` | `/api/v0/auth/password/change` | Change the password and revoke existing sessions |
+| `POST` | `/api/v0/auth/password/reset/request` | Request a password reset |
+| `POST` | `/api/v0/auth/password/reset/confirm` | Confirm a password reset |
+| `GET` | `/api/v0/users/me` | Return the authenticated user |
+| `GET` | `/api/v0/users/me/sessions` | List active sessions |
+| `DELETE` | `/api/v0/users/me/sessions` | Revoke all sessions |
+| `DELETE` | `/api/v0/users/me/sessions/others` | Revoke all other sessions |
+| `DELETE` | `/api/v0/users/me/sessions/{session_id}` | Revoke one session |
+| `GET` | `/.well-known/jwks.json` | Return public JWT signing keys |
 
 ### Signing in and renewing a session
 
-Send a UTF-8 JSON body with `Content-Type: application/json` to
-`POST /auth/v0/sign-in`. A nonempty body with a missing or unsupported media
-type gets `415`. Malformed JSON gets `400`. To refresh, send an empty
-`POST /auth/v0/refresh` with the `refresh_token` cookie. Omit the request body
-and its Content-Type. Even an empty JSON object is a body.
+Send a UTF-8 JSON object with `Content-Type: application/json` to
+`POST /api/v0/auth/token`. The case-sensitive `type` selects the operation.
 
-Sign-in starts a 30-day window. Refresh keeps its original deadline. Before
-the deadline, an active client can confirm the current password over HTTPS.
-The Bearer token identifies the account. Send only the password in the body.
+| Type | Additional JSON fields | Credentials |
+| --- | --- | --- |
+| `password` | `password` and exactly one of `username`, `email`, `phone` | The credentials in the JSON body |
+| `refresh_token` | None | The `refresh_token` cookie |
+| `reauthentication` | `password` | Current Bearer token and password |
 
-```http
-POST /auth/v0/reauthenticate HTTP/1.1
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{"password":"<current password>"}
-```
+Sign-in starts a 30-day window. Refresh keeps the original deadline.
+Reauthentication renews the window while the current session is active.
+Keep a separate cookie jar and Bearer token for each client session.
 
 A successful confirmation replaces this device's session ID and both tokens,
 and starts a new 30-day window. If just the access token has expired, refresh
@@ -61,9 +55,16 @@ cookie from Set-Cookie on the next refresh. All three responses have
 Send `Authorization: Bearer <access_token>` to protected routes. A missing
 bearer credential gets a `401` with `WWW-Authenticate: Bearer`. An invalid,
 expired or revoked token gets `WWW-Authenticate: Bearer error="invalid_token"`.
-An incorrect password on reauthentication returns `401` with
-`auth.invalid_credentials` and a plain Bearer challenge. Failed attempts
-share the sign-in rate limits and do not reset the deadline.
+Invalid passwords and refresh tokens return `400` with specific error codes.
+Failed password confirmation and sign-in share rate limits.
+
+New accounts require an email address. Existing accounts without an email can
+still sign in by username or phone, with password recovery unavailable.
+
+For the API cutover, stop old auth instances before applying migration
+`0015`, which revokes existing sessions and retains their records. Update
+clients and chat's JWKS URL together. Clients sign in again. Chat can accept a
+previously issued JWT until its original expiry.
 See the [OpenAPI contract](openapi/auth-v0.yaml) for all operations.
 
 ## Development
@@ -145,7 +146,7 @@ and PostgreSQL on `5432`.
 ## Tokens and sessions
 
 Access tokens are short-lived RS256 JWTs. Other Smirkly services verify them
-with the public keys from `/auth/v0/.well-known/jwks.json`.
+with the public keys from `/.well-known/jwks.json`.
 
 Sign-in, refresh and reauthentication issue opaque tokens made from 32 random bytes.
 The client receives it only in the HttpOnly Secure `refresh_token` cookie.

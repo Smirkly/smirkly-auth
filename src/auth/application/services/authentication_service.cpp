@@ -111,6 +111,10 @@ contracts::SignInResult AuthenticationService::SignIn(
       deps_.refresh_token_hasher.Hash(tokens.refresh_token);
 
   auto tx = deps_.transactions.Begin("auth.sign_in");
+  const auto current = deps_.users.LockById(*tx, user.id);
+  if (!current || current->password != user.password) {
+    throw errors::InvalidCredentials("invalid credentials");
+  }
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   auto device = deps_.devices.Insert(*tx, new_device_data);
   auto new_session_data = factories::SessionFactory::CreateForSignIn(
@@ -199,9 +203,13 @@ contracts::RefreshResult AuthenticationService::Reauthenticate(
   if (policies::IsExpired(*current, now)) {
     throw errors::AuthSessionExpired("session expired");
   }
-  return Rotate(*tx, *current, meta,
-                policies::SessionWindow::AfterAuthentication(
-                    now, policy.session.refresh_token_ttl));
+  try {
+    return Rotate(*tx, *current, meta,
+                  policies::SessionWindow::AfterAuthentication(
+                      now, policy.session.refresh_token_ttl));
+  } catch (const errors::RefreshSessionRevoked&) {
+    throw errors::AuthSessionRevoked("current session is no longer active");
+  }
 }
 
 contracts::RefreshResult AuthenticationService::Rotate(

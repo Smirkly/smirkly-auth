@@ -21,11 +21,10 @@ SessionsRevokeAllHandler::SessionsRevokeAllHandler(
 
 SessionsRevokeAllHandler::Value SessionsRevokeAllHandler::Handle(
     const HttpRequest& request, const Value&) const {
-  auth::ClearRefreshCookie(request);
-
   const auto context =
       auth::RequireAccessContext(request, authentication_service_);
   session_service_.RevokeAllSessions(context);
+  auth::ClearRefreshCookie(request);
 
   return NoContent(request);
 }

@@ -27,9 +27,8 @@ HttpError MapAuthError(const application::errors::AuthError& error,
       return {HttpStatus::kBadRequest, "auth.sign_in.validation_failed",
               error.what()};
     case Code::kInvalidCredentials:
-      return {HttpStatus::kUnauthorized, "auth.invalid_credentials",
-              "invalid credentials",
-              context == AuthErrorContext::kReauthenticate ? "Bearer" : ""};
+      return {HttpStatus::kBadRequest, "auth.invalid_credentials",
+              "invalid credentials"};
     case Code::kEmailNotVerified:
       return {HttpStatus::kForbidden, "auth.email_not_verified",
               "email is not verified"};
@@ -75,8 +74,8 @@ HttpError MapAuthError(const application::errors::AuthError& error,
       return {HttpStatus::kUnauthorized, "auth.missing_access_token",
               "missing access token", "Bearer"};
     case Code::kInvalidCurrentPassword:
-      return {HttpStatus::kUnauthorized, "auth.invalid_current_password",
-              "invalid current password", "Bearer"};
+      return {HttpStatus::kBadRequest, "auth.invalid_current_password",
+              "invalid current password"};
     case Code::kChangePasswordValidation:
       return {HttpStatus::kBadRequest, "auth.change_password.validation_failed",
               error.what()};
@@ -94,16 +93,11 @@ HttpError MapAuthError(const application::errors::AuthError& error,
       return {HttpStatus::kNotFound, "auth.session_not_found",
               "session not found"};
     case Code::kRefreshSessionRevoked:
-      if (context == AuthErrorContext::kReauthenticate) {
-        return {HttpStatus::kUnauthorized, "auth.invalid_access_token",
-                "invalid access token", R"(Bearer error="invalid_token")"};
-      }
-      [[fallthrough]];
     case Code::kInvalidRefreshToken:
     case Code::kRefreshSessionNotFound:
     case Code::kRefreshTokenReuseDetected:
     case Code::kRefreshSessionExpired:
-      return {HttpStatus::kUnauthorized, "auth.invalid_refresh_token",
+      return {HttpStatus::kBadRequest, "auth.invalid_refresh_token",
               "invalid refresh token"};
   }
   throw std::logic_error("unmapped auth error code");

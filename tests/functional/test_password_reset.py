@@ -9,7 +9,7 @@ async def _sign_up_verified_user(service_client, pgsql):
     password = "StrongerPass123!"
 
     response = await service_client.post(
-        "/auth/v0/sign-up",
+        "/api/v0/auth/sign-up",
         json={
             "username": username,
             "email": email,
@@ -33,8 +33,9 @@ async def _sign_up_verified_user(service_client, pgsql):
 
 async def _sign_in(service_client, *, username, password):
     return await service_client.post(
-        "/auth/v0/sign-in",
+        "/api/v0/auth/token",
         json={
+            "type": "password",
             "username": username,
             "password": password,
         },
@@ -62,7 +63,7 @@ async def test_password_reset_request_is_enumeration_safe(service_client, pgsql)
     email = f"missing-reset-{uuid.uuid4().hex[:12]}@example.com"
 
     response = await service_client.post(
-        "/auth/v0/password-reset/request",
+        "/api/v0/auth/password/reset/request",
         json={"email": email},
     )
 
@@ -91,7 +92,7 @@ async def test_password_reset_confirm_changes_password_and_revokes_sessions(
     access_token = sign_in_response.json()["tokens"]["access_token"]
 
     request_response = await service_client.post(
-        "/auth/v0/password-reset/request",
+        "/api/v0/auth/password/reset/request",
         json={"email": account["email"]},
     )
     assert request_response.status == 204
@@ -100,7 +101,7 @@ async def test_password_reset_confirm_changes_password_and_revokes_sessions(
     new_password = "NewStrongPass123!"
 
     confirm_response = await service_client.post(
-        "/auth/v0/password-reset/confirm",
+        "/api/v0/auth/password/reset/confirm",
         json={
             "email": account["email"],
             "token": reset_token,
@@ -110,7 +111,7 @@ async def test_password_reset_confirm_changes_password_and_revokes_sessions(
     assert confirm_response.status == 204
 
     me_response = await service_client.get(
-        "/auth/v0/me",
+        "/api/v0/users/me",
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert me_response.status == 401
@@ -120,7 +121,7 @@ async def test_password_reset_confirm_changes_password_and_revokes_sessions(
         username=account["username"],
         password=account["password"],
     )
-    assert old_password_response.status == 401
+    assert old_password_response.status == 400
 
     new_password_response = await _sign_in(
         service_client,
@@ -134,14 +135,14 @@ async def test_password_reset_invalid_token_consumes_attempts(service_client, pg
     account = await _sign_up_verified_user(service_client, pgsql)
 
     request_response = await service_client.post(
-        "/auth/v0/password-reset/request",
+        "/api/v0/auth/password/reset/request",
         json={"email": account["email"]},
     )
     assert request_response.status == 204
 
     for _ in range(2):
         response = await service_client.post(
-            "/auth/v0/password-reset/confirm",
+            "/api/v0/auth/password/reset/confirm",
             json={
                 "email": account["email"],
                 "token": "wrong-token",
@@ -152,7 +153,7 @@ async def test_password_reset_invalid_token_consumes_attempts(service_client, pg
         assert response.json()["code"] == "auth.password_reset.invalid_token"
 
     expired_response = await service_client.post(
-        "/auth/v0/password-reset/confirm",
+        "/api/v0/auth/password/reset/confirm",
         json={
             "email": account["email"],
             "token": _latest_reset_token(pgsql, account["email"]),
@@ -168,13 +169,13 @@ async def test_password_reset_request_is_rate_limited(service_client):
 
     for _ in range(4):
         response = await service_client.post(
-            "/auth/v0/password-reset/request",
+            "/api/v0/auth/password/reset/request",
             json={"email": email},
         )
         assert response.status == 204
 
     limited_response = await service_client.post(
-        "/auth/v0/password-reset/request",
+        "/api/v0/auth/password/reset/request",
         json={"email": email},
     )
 
@@ -190,7 +191,7 @@ async def test_concurrent_password_reset_requests_are_serialized(
 
     async def request_reset():
         return await service_client.post(
-            "/auth/v0/password-reset/request",
+            "/api/v0/auth/password/reset/request",
             json={"email": account["email"]},
         )
 
@@ -224,7 +225,7 @@ async def test_password_reset_token_is_consumed_once_under_concurrency(
 ):
     account = await _sign_up_verified_user(service_client, pgsql)
     request_response = await service_client.post(
-        "/auth/v0/password-reset/request",
+        "/api/v0/auth/password/reset/request",
         json={"email": account["email"]},
     )
     assert request_response.status == 204
@@ -234,7 +235,7 @@ async def test_password_reset_token_is_consumed_once_under_concurrency(
 
     async def confirm_reset():
         return await service_client.post(
-            "/auth/v0/password-reset/confirm",
+            "/api/v0/auth/password/reset/confirm",
             json={
                 "email": account["email"],
                 "token": reset_token,

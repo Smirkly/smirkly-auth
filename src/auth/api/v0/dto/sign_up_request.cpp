@@ -17,8 +17,8 @@ SignUpRequest Parse(const userver::formats::json::Value& body,
   if (body.HasMember("email")) {
     dto.email = body["email"].As<std::string>();
   }
-  if (!dto.phone && !dto.email) {
-    throw userver::formats::json::ParseException("email or phone is required");
+  if (!dto.email) {
+    throw userver::formats::json::ParseException("email is required");
   }
   return dto;
 }

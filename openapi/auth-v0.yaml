@@ -21,7 +21,7 @@ tags:
   - name: Sessions
   - name: Discovery
 paths:
-  /auth/v0/sign-up:
+  /api/v0/auth/sign-up:
     post:
       tags: [Auth]
       operationId: signUp
@@ -57,7 +57,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/verify-email:
+  /api/v0/auth/email/verify:
     post:
       tags: [Auth]
       operationId: verifyEmail
@@ -82,7 +82,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/verify-email/resend:
+  /api/v0/auth/email/resend-code:
     post:
       tags: [Auth]
       operationId: resendEmailVerification
@@ -104,7 +104,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/password-reset/request:
+  /api/v0/auth/password/reset/request:
     post:
       tags: [Auth]
       operationId: requestPasswordReset
@@ -126,7 +126,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/password-reset/confirm:
+  /api/v0/auth/password/reset/confirm:
     post:
       tags: [Auth]
       operationId: confirmPasswordReset
@@ -154,108 +154,49 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/sign-in:
+  /api/v0/auth/token:
     post:
       tags: [Auth]
-      operationId: signIn
-      summary: Sign in and create a session
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SignInRequest'
-      responses:
-        '200':
-          description: Signed in
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/RefreshTokenCookie'
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-            Pragma:
-              $ref: '#/components/headers/NoCache'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SignInResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Email is not verified when sign-in policy requires verified email addresses
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '415':
-          $ref: '#/components/responses/UnsupportedMediaType'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-
-  /auth/v0/refresh:
-    post:
-      tags: [Auth]
-      operationId: refreshToken
-      summary: Rotate the refresh token and issue a new access token
+      operationId: issueToken
+      summary: Sign in, refresh or reauthenticate
       description: |
-        Send an empty POST with the refresh_token cookie. No Content-Type is required.
-        When the browser sends Sec-Fetch-Site it must be same-origin. Clients
-        without Fetch Metadata are supported. Refresh preserves the original
-        authenticated_at and absolute_expires_at values and cannot extend the
-        authentication window. Sign in again after that deadline.
+        Send UTF-8 application/json. The case-sensitive type selects one scenario.
+        Password sign-in requires exactly one login identifier and a password.
+        Refresh requires the refresh_token cookie. If Sec-Fetch-Site is present,
+        it must be same-origin. Reauthentication requires a current Bearer
+        token and the current password. Sign-in requires no HTTP credentials.
+        Cookie and Bearer credentials cannot substitute for each other.
+        Serialize refresh and reauthentication for each session. Refresh does not
+        extend the absolute deadline. After that deadline, sign in again.
       security:
+        - {}
         - refreshCookie: []
-      responses:
-        '200':
-          description: Token refreshed
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/RefreshTokenCookie'
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-            Pragma:
-              $ref: '#/components/headers/NoCache'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RefreshResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Sec-Fetch-Site was present and differed from same-origin
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '415':
-          $ref: '#/components/responses/UnsupportedMediaType'
-
-  /auth/v0/reauthenticate:
-    post:
-      tags: [Auth]
-      operationId: reauthenticate
-      summary: Confirm the password and renew an active session
-      description: |
-        Send the current access token and only the account password. The bearer
-        token identifies the account. This route does not use a refresh cookie.
-        Success replaces the session ID and both tokens for this device and
-        starts a new 30-day authentication window. Serialize this call with
-        refresh. After the absolute deadline, use sign-in instead.
-      security:
         - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ReauthenticateRequest'
+              oneOf:
+                - $ref: '#/components/schemas/SignInRequest'
+                - $ref: '#/components/schemas/RefreshRequest'
+                - $ref: '#/components/schemas/ReauthenticateRequest'
+              discriminator:
+                propertyName: type
+                mapping:
+                  password: '#/components/schemas/SignInRequest'
+                  refresh_token: '#/components/schemas/RefreshRequest'
+                  reauthentication: '#/components/schemas/ReauthenticateRequest'
+            examples:
+              password:
+                value: {type: password, email: user@example.com, password: example}
+              refresh:
+                value: {type: refresh_token}
+              reauthentication:
+                value: {type: reauthentication, password: example}
       responses:
         '200':
-          description: Password confirmed and current session renewed
+          description: Tokens issued. Only password sign-in returns user.
           headers:
             Set-Cookie:
               $ref: '#/components/headers/RefreshTokenCookie'
@@ -266,13 +207,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RefreshResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/SignInResponse'
+                  - $ref: '#/components/schemas/RefreshResponse'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Invalid body, invalid password or invalid refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
         '403':
-          description: The current sign-in policy requires a verified email address
+          description: Email is unverified or refresh is not same-origin
           content:
             application/json:
               schema:
@@ -282,7 +229,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /auth/v0/logout:
+  /api/v0/auth/logout:
     post:
       tags: [Auth]
       operationId: logout
@@ -298,7 +245,7 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
-  /auth/v0/change-password:
+  /api/v0/auth/password/change:
     post:
       tags: [Auth]
       operationId: changePassword
@@ -325,7 +272,7 @@ paths:
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
 
-  /auth/v0/me:
+  /api/v0/users/me:
     get:
       tags: [Auth]
       operationId: getMe
@@ -342,7 +289,7 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
-  /auth/v0/sessions:
+  /api/v0/users/me/sessions:
     get:
       tags: [Sessions]
       operationId: listSessions
@@ -373,7 +320,20 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
-  /auth/v0/sessions/{session_id}:
+  /api/v0/users/me/sessions/others:
+    delete:
+      tags: [Sessions]
+      operationId: revokeOtherSessions
+      summary: Revoke all other sessions for the current user
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Other sessions revoked. The current session and cookie are unchanged.
+        '401':
+          $ref: '#/components/responses/BearerUnauthorized'
+
+  /api/v0/users/me/sessions/{session_id}:
     delete:
       tags: [Sessions]
       operationId: revokeSession
@@ -391,6 +351,11 @@ paths:
       responses:
         '204':
           description: Session revoked
+          headers:
+            Set-Cookie:
+              description: Present only when revoking the current session family
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
         '403':
@@ -398,7 +363,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /auth/v0/.well-known/jwks.json:
+  /.well-known/jwks.json:
     get:
       tags: [Discovery]
       operationId: getJwks
@@ -433,17 +398,17 @@ components:
   headers:
     RefreshTokenCookie:
       description: |
-        Opaque HttpOnly Secure cookie scoped to `/auth/v0/refresh`.
+        Opaque HttpOnly Secure cookie scoped to `/api/v0/auth/token`.
         Max-Age is capped by the remaining authentication window and the
         configured refresh-token TTL.
       schema:
         type: string
-      example: refresh_token=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8; Max-Age=2592000; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
+      example: refresh_token=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8; Max-Age=2592000; Path=/api/v0/auth/token; HttpOnly; Secure; SameSite=Strict
     ClearRefreshTokenCookie:
       description: Expired refresh-token cookie.
       schema:
         type: string
-      example: refresh_token=; Max-Age=0; Path=/auth/v0/refresh; HttpOnly; Secure; SameSite=Strict
+      example: refresh_token=; Max-Age=0; Path=/api/v0/auth/token; HttpOnly; Secure; SameSite=Strict
 
     NoStore:
       description: Prevents caching of credentials and session data
@@ -559,11 +524,8 @@ components:
 
     SignUpRequest:
       type: object
-      required: [username, password]
+      required: [username, email, password]
       additionalProperties: false
-      anyOf:
-        - required: [email]
-        - required: [phone]
       properties:
         username:
           type: string
@@ -588,13 +550,16 @@ components:
 
     SignInRequest:
       type: object
-      required: [password]
+      required: [type, password]
       additionalProperties: false
-      anyOf:
+      oneOf:
         - required: [username]
         - required: [email]
         - required: [phone]
       properties:
+        type:
+          type: string
+          enum: [password]
         username:
           type: string
         email:
@@ -607,11 +572,23 @@ components:
           format: password
           maxLength: 256
 
-    ReauthenticateRequest:
+    RefreshRequest:
       type: object
-      required: [password]
+      required: [type]
       additionalProperties: false
       properties:
+        type:
+          type: string
+          enum: [refresh_token]
+
+    ReauthenticateRequest:
+      type: object
+      required: [type, password]
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum: [reauthentication]
         password:
           type: string
           format: password
