@@ -248,6 +248,11 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-reauthenticate:
+            path: /auth/v0/reauthenticate
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-logout:
             path: /auth/v0/logout
             method: POST

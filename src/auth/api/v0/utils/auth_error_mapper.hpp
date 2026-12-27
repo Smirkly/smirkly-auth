@@ -11,6 +11,7 @@ namespace smirkly::auth::api::v0::utils {
 
 enum class AuthErrorContext {
   kGeneric,
+  kReauthenticate,
   kVerifyEmail,
   kResendEmailVerification,
 };

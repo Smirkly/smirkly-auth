@@ -225,10 +225,6 @@ const std::string& AuthSecurityComponent::GetPublicJwksJson() const noexcept {
   return impl_->token_provider.GetPublicJwksJson();
 }
 
-std::chrono::seconds AuthSecurityComponent::GetAccessTokenTtl() const noexcept {
-  return impl_->settings.jwt.access_ttl;
-}
-
 std::chrono::seconds AuthSecurityComponent::GetRefreshTokenTtl()
     const noexcept {
   return impl_->settings.refresh_token_ttl;
