@@ -1,5 +1,6 @@
 #include <auth/api/health/readiness_handler.hpp>
 
+#include <cstdint>
 #include <exception>
 #include <string>
 #include <utility>
@@ -23,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 15;
+constexpr int kExpectedSchemaVersion = 16;
 
 struct CheckResult final {
   bool ok{false};
@@ -75,15 +76,22 @@ SELECT
   AND to_regclass('public.email_outbox') IS NOT NULL
   AND to_regclass('public.email_verifications') IS NOT NULL
   AND to_regclass('public.email_verification_attempts') IS NOT NULL
+  AND to_regclass('public.sign_up_attempts') IS NOT NULL
   AND to_regclass('public.sign_in_attempts') IS NOT NULL
   AND to_regclass('public.password_resets') IS NOT NULL
   AND to_regclass('public.password_reset_attempts') IS NOT NULL
-  AND EXISTS (
-    SELECT 1
+  AND NOT EXISTS (
+    SELECT * FROM (VALUES
+      ('email_outbox', 'lease_id'),
+      ('sessions', 'authenticated_at'),
+      ('sessions', 'absolute_expires_at'),
+      ('email_verification_attempts', 'purpose'),
+      ('password_reset_attempts', 'purpose')
+    ) AS required(table_name, column_name)
+    EXCEPT
+    SELECT table_name, column_name
     FROM information_schema.columns
     WHERE table_schema = 'public'
-      AND table_name = 'email_outbox'
-      AND column_name = 'lease_id'
   ) AS schema_ready,
   to_regclass('public.schema_migrations') IS NOT NULL AS has_schema_migrations
 )SQL",
@@ -114,10 +122,11 @@ SELECT
 
     const auto migration_result = cluster->Execute(
         pgsql::ClusterHostType::kMaster,
-        pgsql::Query{"SELECT version, dirty FROM schema_migrations ORDER BY "
-                     "version DESC LIMIT 1",
-                     pgsql::Query::Name{"health.postgres.schema_migrations"},
-                     pgsql::Query::LogMode::kNameOnly});
+        pgsql::Query{
+            "SELECT version::bigint, dirty FROM schema_migrations ORDER BY "
+            "version DESC LIMIT 1",
+            pgsql::Query::Name{"health.postgres.schema_migrations"},
+            pgsql::Query::LogMode::kNameOnly});
 
     if (migration_result.IsEmpty()) {
       details["mode"] = "schema-migrations";
@@ -127,7 +136,7 @@ SELECT
     }
 
     const auto migration_row = migration_result.Front();
-    const auto version = migration_row["version"].As<int>();
+    const auto version = migration_row["version"].As<std::int64_t>();
     const auto dirty = migration_row["dirty"].As<bool>();
     details["mode"] = "schema-migrations";
     details["version"] = version;

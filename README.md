@@ -201,9 +201,12 @@ There are no required character classes or scheduled password changes. ASCII
 control characters and invalid UTF-8 are rejected. Install ICU development
 headers (`libicu-dev` on Ubuntu) for local builds.
 
-Existing accounts keep working. Sign-in and current password checks skip the
-new enrollment rules. If NFC changes the input and the normalized credentials
-fail, verification also tries the original bytes for pre-upgrade hashes.
+Existing Argon2id accounts can sign in by username or phone even without
+email. Email recovery requires a verified address. Before upgrading older
+databases, [check for unsupported password formats](docs/auth-v0-review.md#reproducing-the-remaining-local-checks).
+Sign-in and current password checks skip the new enrollment rules. If NFC
+changes the input and the normalized credentials fail, verification also
+tries the original bytes for pre-upgrade hashes.
 
 New passwords are checked as whole values against a local, case-folded blocklist
 and predictable variants of the username and service name. No password is sent

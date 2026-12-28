@@ -50,8 +50,7 @@ userver_add_sql_library(
         read/email_outbox/*.sql
         read/password_resets/*.sql
         read/sign_in_attempts/*.sql
-        read/email_verifications/email_verification_attempts_count_recent.sql
-        read/email_verifications/email_verifications_find_active_by_user_id.sql
+        read/email_verifications/*.sql
         read/sessions/*.sql
         read/users/*.sql
         write/devices/*.sql
@@ -59,13 +58,7 @@ userver_add_sql_library(
         write/password_resets/*.sql
         write/sign_in_attempts/*.sql
         write/sign_up_attempts/*.sql
-        write/email_verifications/email_verification_attempts_insert.sql
-        write/email_verifications/email_verification_attempts_lock_scopes.sql
-        write/email_verifications/email_verification_attempts_try_record.sql
-        write/email_verifications/email_verifications_increment_attempts.sql
-        write/email_verifications/email_verifications_insert.sql
-        write/email_verifications/email_verifications_mark_active_used_by_user_id.sql
-        write/email_verifications/email_verifications_mark_used.sql
+        write/email_verifications/*.sql
         write/sessions/*.sql
         write/users/*.sql
 )

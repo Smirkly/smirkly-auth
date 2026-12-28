@@ -45,8 +45,13 @@ FROM dev AS builder
 
 USER root
 
-COPY . /src
 WORKDIR /src
+COPY CMakeLists.txt CMakePresets.json ./
+COPY cmake cmake
+COPY third_party/cpp-jwt third_party/cpp-jwt
+COPY configs/static_config.prod.yaml configs/
+COPY sql sql
+COPY src src
 
 RUN cmake --preset release -DSMIRKLY_AUTH_ENABLE_TESTSUITE=OFF -DSMIRKLY_AUTH_ENABLE_TEST_CONTROL=OFF -DSMIRKLY_AUTH_ENABLE_PUBLIC_PING=OFF \
     && cmake --build build-release -j"$(nproc)" --target smirkly-auth \

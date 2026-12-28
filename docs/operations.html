@@ -265,9 +265,10 @@ psql -X -v ON_ERROR_STOP=1 -x -f scripts/retention.sql</code></pre>
           </ol>
 
           <h2>Release Gate</h2>
-          <pre><code>cmake --build cmake-build-debug -j$(nproc) --target smirkly-auth smirkly-auth_unittest
+          <pre><code>cmake --preset debug
+cmake --build build-debug --parallel 2
 # Run from a non-root user; testsuite PostgreSQL initdb refuses root.
-ctest --test-dir cmake-build-debug --output-on-failure
+ctest --test-dir build-debug --output-on-failure
 ruby -e "require 'yaml'; YAML.load_file('openapi/auth-v0.yaml')"</code></pre>
         </div>
       </main>
