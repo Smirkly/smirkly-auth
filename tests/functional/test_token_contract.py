@@ -52,47 +52,82 @@ async def test_rejects_non_utf8_json(service_client):
     assert response.json()["code"] == "auth.invalid_json"
 
 
-async def test_live_token_responses_match_openapi(service_client, pgsql, service_source_dir):
+@pytest.fixture(scope="session")
+def token_contract(service_source_dir):
     import yaml
+    from openapi_schema_validator import OAS30ReadValidator, oas30_format_checker
 
-    from test_auth_context_sessions import (
-        _create_signed_in_user, _reauthenticate, _refresh, _sign_in_again,
-    )
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    root = OAS30ReadValidator(spec, format_checker=oas30_format_checker)
+    responses = spec["paths"][TOKEN]["post"]["responses"]
 
-    contract = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
-    operation = contract["paths"][TOKEN]["post"]
+    def resolve(item):
+        if "$ref" in item:
+            section, name = item["$ref"].removeprefix("#/components/").split("/")
+            return spec["components"][section][name]
+        return item
 
-    def resolve(schema):
-        if "$ref" not in schema:
-            return schema
-        value = contract
-        for key in schema["$ref"].removeprefix("#/").split("/"):
-            value = value[key]
-        return value
+    def validate(response, expected, *, scenario=None):
+        assert response.status == expected
+        declared = resolve(responses[str(expected)])
+        for name, header in declared.get("headers", {}).items():
+            definition = resolve(header)
+            if definition.get("required"):
+                assert name in response.headers
+            if name in response.headers:
+                root.evolve(schema=definition["schema"]).validate(response.headers[name])
+        media_type = response.headers["Content-Type"].split(";")[0]
+        schema = declared["content"][media_type]["schema"]
+        validator = root.evolve(schema=schema)
+        payload = response.json()
+        validator.validate(payload)
+        if expected == 200:
+            assert scenario in {"password", "refresh_token", "reauthentication"}
+            assert ("user" in payload) == (scenario == "password")
+        return validator
+
+    return validate
+
+
+async def test_live_token_responses_match_openapi(service_client, pgsql, token_contract):
+    from test_auth_context_sessions import _create_signed_in_user, _reauthenticate, _refresh, _sign_in_again
 
     account = await _create_signed_in_user(service_client, pgsql)
     sign_in = await _sign_in_again(service_client, account)
+    validator = token_contract(sign_in, 200, scenario="password")
     reauth = await _reauthenticate(service_client, account, password=account["password"])
+    token_contract(reauth, 200, scenario="reauthentication")
     cookie = reauth.headers["Set-Cookie"].split(";", 1)[0]
     rotated = await _refresh(service_client, cookie)
-    invalid = await _refresh(service_client, "refresh_token=invalid")
-    for result, expected in (
-        (sign_in, 200), (reauth, 200), (rotated, 200), (invalid, 400),
+    token_contract(rotated, 200, scenario="refresh_token")
+
+    payload = sign_in.json()
+    user = dict(payload["user"])
+    del user["username"]
+    for change in (
+        {"session_id": "invalid"},
+        {"authenticated_at": 1.5},
+        {"tokens": {**payload["tokens"], "expires_in": "900"}},
+        {"tokens": {**payload["tokens"], "expires_in": 0}},
+        {"user": user},
+        {"user": {**user, "username": "alice", "extra": True}},
     ):
-        assert result.status == expected
-        declared = resolve(operation["responses"][str(result.status)])
-        for name, header in declared.get("headers", {}).items():
-            if resolve(header).get("required"):
-                assert name in result.headers
-        schema = declared["content"]["application/json"]["schema"]
-        payload = result.json()
-        variants = [resolve(variant) for variant in schema.get("oneOf", [schema])]
-        matching = [variant for variant in variants
-                    if set(variant.get("required", ())) <= payload.keys()
-                    and (variant.get("additionalProperties") is not False
-                         or payload.keys() <= variant["properties"].keys())]
-        assert len(matching) == 1
-        if result.status == 200:
-            access = resolve(matching[0]["properties"]["tokens"])
-            assert payload["tokens"].keys() == access["properties"].keys()
-            assert payload["tokens"]["token_type"] in access["properties"]["token_type"]["enum"]
+        assert not validator.is_valid({**payload, **change})
+
+
+async def test_live_token_errors_match_openapi(service_client, pgsql, token_contract):
+    from test_auth_context_sessions import _create_signed_in_user, _refresh
+
+    account = await _create_signed_in_user(service_client, pgsql)
+    token_contract(await _refresh(service_client, "refresh_token=invalid"), 400)
+    token_contract(await service_client.post(
+        TOKEN, json={"type": "reauthentication", "password": "valid"},
+    ), 401)
+    token_contract(await service_client.post(
+        TOKEN, json={"type": "refresh_token"}, headers={"Sec-Fetch-Site": "cross-site"},
+    ), 403)
+    token_contract(await service_client.post(TOKEN), 415)
+    for expected in (400, 400, 429):
+        token_contract(await service_client.post(
+            TOKEN, json={"type": "password", "username": account["username"], "password": "wrong"},
+        ), expected)
