@@ -38,6 +38,12 @@ def _assert_token_response(response):
     _assert_refresh_cookie(response, remaining=remaining)
 
 
+def _refresh_cookie_header(response):
+    cookie = SimpleCookie(response.headers["Set-Cookie"])["refresh_token"]
+    assert cookie.value
+    return f"{cookie.key}={cookie.coded_value}"
+
+
 def _assert_refresh_cookie(response, *, remaining=0):
     cookie = SimpleCookie(response.headers["Set-Cookie"])["refresh_token"]
     assert bool(cookie.value) == (remaining > 0)
@@ -91,8 +97,15 @@ async def _create_signed_in_user(service_client, pgsql):
         "password": password,
         "access_token": body["tokens"]["access_token"],
         "session_id": body["session_id"],
-        "refresh_cookie": sign_in_response.headers["Set-Cookie"].split(";", 1)[0],
+        "refresh_cookie": _refresh_cookie_header(sign_in_response),
     }
+
+
+async def _two_sessions(service_client, pgsql):
+    account = await _create_signed_in_user(service_client, pgsql)
+    other = await _sign_in_again(service_client, account)
+    assert other.status == 200
+    return account, other
 
 
 async def test_protected_routes_reject_missing_and_invalid_tokens(service_client):
@@ -521,7 +534,7 @@ async def test_replay_revokes_family_even_during_descendant_rotation(
     account = await _create_signed_in_user(service_client, pgsql)
     first = await _refresh(service_client, account["refresh_cookie"])
     assert first.status == 200
-    current_cookie = first.headers["Set-Cookie"].split(";", 1)[0]
+    current_cookie = _refresh_cookie_header(first)
 
     replay, rotate = await asyncio.gather(
         _refresh(service_client, account["refresh_cookie"]),
@@ -536,9 +549,7 @@ async def test_replay_revokes_family_even_during_descendant_rotation(
 async def test_session_revocation_covers_concurrent_refresh(
     service_client, pgsql, mode,
 ):
-    account = await _create_signed_in_user(service_client, pgsql)
-    other = await _sign_in_again(service_client, account)
-    assert other.status == 200
+    account, other = await _two_sessions(service_client, pgsql)
     headers = {"Authorization": f"Bearer {other.json()['tokens']['access_token']}"}
     path = "/api/v0/users/me/sessions"
     if mode == "one":
@@ -600,7 +611,7 @@ async def test_refresh_preserves_absolute_deadline_and_caps_both_tokens(service_
         body = response.json()
         assert body["absolute_expires_at"] == deadline
         assert body["authenticated_at"] == deadline - AUTH_WINDOW_SECONDS
-        cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        cookie = _refresh_cookie_header(response)
         cursor = pgsql["auth"].cursor()
         cursor.execute(
             "SELECT expires_at, absolute_expires_at FROM sessions WHERE id = %s::uuid",
@@ -701,9 +712,7 @@ async def test_reauthentication_shares_sign_in_limits_and_keeps_old_deadline(
 
 
 async def test_reauthentication_rotates_only_the_current_device(service_client, pgsql):
-    account = await _create_signed_in_user(service_client, pgsql)
-    second = await _sign_in_again(service_client, account)
-    assert second.status == 200
+    account, second = await _two_sessions(service_client, pgsql)
     other = second.json()
     _set_auth_window(pgsql, account["session_id"], seconds_left=120)
     other_deadline = _set_auth_window(pgsql, other["session_id"], seconds_left=300)
@@ -716,7 +725,7 @@ async def test_reauthentication_rotates_only_the_current_device(service_client, 
     after = int(datetime.now(timezone.utc).timestamp())
     assert before <= body["authenticated_at"] <= after
     assert body["session_id"] != account["session_id"]
-    cookie = renewed.headers["Set-Cookie"].split(";", 1)[0]
+    cookie = _refresh_cookie_header(renewed)
     assert cookie != account["refresh_cookie"]
     cursor = pgsql["auth"].cursor()
     cursor.execute(
@@ -738,7 +747,7 @@ async def test_reauthentication_rotates_only_the_current_device(service_client, 
     # Reuse of the original refresh cookie still revokes this family alone.
     assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
     _assert_family_revoked(pgsql, account["session_id"])
-    other_cookie = second.headers["Set-Cookie"].split(";", 1)[0]
+    other_cookie = _refresh_cookie_header(second)
     other_rotation = await _refresh(service_client, other_cookie)
     assert other_rotation.status == 200
     assert other_rotation.json()["absolute_expires_at"] == other_deadline

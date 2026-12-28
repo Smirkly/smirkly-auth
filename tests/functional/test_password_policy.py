@@ -1,3 +1,4 @@
+import json
 import unicodedata
 
 import pytest
@@ -20,7 +21,7 @@ async def test_rejects_short_or_blocked_enrollment(service_client, password, rea
     assert response.status == 400
     assert response.json()["code"] == "sign_up.validation_failed"
     assert reason in response.json()["message"]
-    assert password not in response.json()["message"]
+    assert password not in json.dumps(response.json(), ensure_ascii=False)
 
     valid = await service_client.post(path, json={**registration, "password": "Maple harbor June!"})
     assert valid.status == 201

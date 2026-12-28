@@ -1,5 +1,9 @@
 import pytest
 
+from test_auth_context_sessions import (
+    _create_signed_in_user, _reauthenticate, _refresh, _refresh_cookie_header, _two_sessions,
+)
+
 TOKEN = "/api/v0/auth/token"
 
 
@@ -75,12 +79,16 @@ def token_contract(service_source_dir):
             if definition.get("required"):
                 assert name in response.headers
             if name in response.headers:
-                root.evolve(schema=definition["schema"]).validate(response.headers[name])
+                if not root.evolve(schema=definition["schema"]).is_valid(response.headers[name]):
+                    pytest.fail(f"Invalid {name} header for HTTP {expected}")
         media_type = response.headers["Content-Type"].split(";")[0]
         schema = declared["content"][media_type]["schema"]
         validator = root.evolve(schema=schema)
         payload = response.json()
-        validator.validate(payload)
+        error = next(validator.iter_errors(payload), None)
+        if error is not None:
+            # ValidationError messages include the response, which may contain a token.
+            pytest.fail(f"HTTP {expected} violates {error.validator} at {error.json_path}")
         if expected == 200:
             assert scenario in {"password", "refresh_token", "reauthentication"}
             assert ("user" in payload) == (scenario == "password")
@@ -90,14 +98,11 @@ def token_contract(service_source_dir):
 
 
 async def test_live_token_responses_match_openapi(service_client, pgsql, token_contract):
-    from test_auth_context_sessions import _create_signed_in_user, _reauthenticate, _refresh, _sign_in_again
-
-    account = await _create_signed_in_user(service_client, pgsql)
-    sign_in = await _sign_in_again(service_client, account)
+    account, sign_in = await _two_sessions(service_client, pgsql)
     validator = token_contract(sign_in, 200, scenario="password")
     reauth = await _reauthenticate(service_client, account, password=account["password"])
     token_contract(reauth, 200, scenario="reauthentication")
-    cookie = reauth.headers["Set-Cookie"].split(";", 1)[0]
+    cookie = _refresh_cookie_header(reauth)
     rotated = await _refresh(service_client, cookie)
     token_contract(rotated, 200, scenario="refresh_token")
 
@@ -116,8 +121,6 @@ async def test_live_token_responses_match_openapi(service_client, pgsql, token_c
 
 
 async def test_live_token_errors_match_openapi(service_client, pgsql, token_contract):
-    from test_auth_context_sessions import _create_signed_in_user, _refresh
-
     account = await _create_signed_in_user(service_client, pgsql)
     token_contract(await _refresh(service_client, "refresh_token=invalid"), 400)
     token_contract(await service_client.post(

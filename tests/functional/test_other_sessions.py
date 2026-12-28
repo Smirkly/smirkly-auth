@@ -1,6 +1,6 @@
 import json
 
-from test_auth_context_sessions import _create_signed_in_user, _refresh, _sign_in_again
+from test_auth_context_sessions import _refresh, _set_auth_window, _two_sessions
 
 
 SESSIONS = "/api/v0/users/me/sessions"
@@ -8,9 +8,7 @@ OTHERS = SESSIONS + "/others"
 
 
 async def test_revoke_others_rejects_body_before_authorization(service_client, pgsql):
-    account = await _create_signed_in_user(service_client, pgsql)
-    other = await _sign_in_again(service_client, account)
-    assert other.status == 200
+    account, other = await _two_sessions(service_client, pgsql)
     bearer = {"Authorization": f"Bearer {account['access_token']}"}
 
     for headers in (bearer, {}):
@@ -34,10 +32,9 @@ async def test_revoke_others_rejects_body_before_authorization(service_client, p
 
 
 async def test_revoke_others_requires_current_bearer_and_is_idempotent(service_client, pgsql):
-    account = await _create_signed_in_user(service_client, pgsql)
-    other = await _sign_in_again(service_client, account)
-    assert other.status == 200
+    account, other = await _two_sessions(service_client, pgsql)
     bearer = {"Authorization": f"Bearer {account['access_token']}"}
+    deadline = _set_auth_window(pgsql, account["session_id"], seconds_left=120)
     for headers, challenge in (
         ({}, "Bearer"),
         ({"Authorization": "Bearer invalid"}, 'Bearer error="invalid_token"'),
@@ -58,4 +55,6 @@ async def test_revoke_others_requires_current_bearer_and_is_idempotent(service_c
         assert "Set-Cookie" not in response.headers
         listed = await service_client.get(SESSIONS, headers=bearer)
         assert listed.json()["sessions"] == [current]
-    assert (await _refresh(service_client, account["refresh_cookie"])).status == 200
+    rotated = await _refresh(service_client, account["refresh_cookie"])
+    assert rotated.status == 200
+    assert rotated.json()["absolute_expires_at"] == deadline

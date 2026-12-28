@@ -4,7 +4,9 @@ from contextlib import closing
 import psycopg2
 import pytest
 
-from test_auth_context_sessions import _create_signed_in_user, _refresh, _sign_in_again
+from test_auth_context_sessions import (
+    _create_signed_in_user, _refresh, _refresh_cookie_header, _sign_in_again, _two_sessions,
+)
 from test_password_reset import _latest_reset_token
 
 
@@ -19,7 +21,7 @@ async def _wait_for_waiter(cursor, blocker, task):
             return waiter[0]
         if task.done():
             pytest.fail(f"Request finished before reaching the owner lock: HTTP {task.result().status}")
-        await asyncio.sleep(0)
+        await asyncio.sleep(0.01)
 
 
 async def _race(pgsql_local, username, first, second):
@@ -49,10 +51,8 @@ async def _race(pgsql_local, username, first, second):
 
 @pytest.mark.parametrize("rotate_first", [True, False])
 async def test_revoke_others_racing_current_rotation(service_client, pgsql, pgsql_local, rotate_first):
-    account = await _create_signed_in_user(service_client, pgsql)
-    other = await _sign_in_again(service_client, account)
-    assert other.status == 200
-    other_cookie = other.headers["Set-Cookie"].split(";", 1)[0]
+    account, other = await _two_sessions(service_client, pgsql)
+    other_cookie = _refresh_cookie_header(other)
 
     def rotate():
         return _refresh(service_client, account["refresh_cookie"])
@@ -72,7 +72,7 @@ async def test_revoke_others_racing_current_rotation(service_client, pgsql, pgsq
     assert "Set-Cookie" not in revoked.headers
     if rotate_first:
         assert revoked.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
-    replacement = rotation.headers["Set-Cookie"].split(";", 1)[0]
+    replacement = _refresh_cookie_header(rotation)
     assert (await _refresh(service_client, replacement)).status == 200
     assert (await _refresh(service_client, other_cookie)).status == (200 if rotate_first else 400)
 
@@ -113,7 +113,7 @@ async def test_password_update_racing_sign_in(
     assert updated.status == 204
     if login_first:
         assert signed_in.status == 200
-        cookie = signed_in.headers["Set-Cookie"].split(";", 1)[0]
+        cookie = _refresh_cookie_header(signed_in)
         rejected = await _refresh(service_client, cookie)
         assert rejected.status == 400
         assert rejected.json()["code"] == "auth.invalid_refresh_token"
