@@ -569,7 +569,7 @@ components:
             Use 15 to 256 Unicode code points after NFC normalization.
             Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     SignInRequest:
@@ -665,7 +665,7 @@ components:
             Use 15 to 256 Unicode code points after NFC normalization.
             Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     ChangePasswordRequest:
@@ -685,7 +685,7 @@ components:
             Use 15 to 256 Unicode code points after NFC normalization.
             Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     AuthenticatedAt:

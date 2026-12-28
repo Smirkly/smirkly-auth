@@ -80,6 +80,7 @@ async def test_reset_applies_enrollment_rules_before_token_lookup(service_client
 
 @pytest.mark.parametrize("password, expected", [
     ("🌊" * 15, 201),
+    ("Aa1-Example34\u0344", 201),  # NFC expands the final combining mark.
     ("🌊" * 256, 201),
     ("🌊" * 257, 400),
     ("e\u0301" * 14, 400),  # Too short after NFC.
@@ -94,3 +95,23 @@ async def test_unicode_length_boundaries(service_client, password, expected):
     assert response.status == expected
     if expected == 400:
         assert response.json()["code"] == "sign_up.validation_failed"
+
+
+def test_enrollment_schemas_allow_passwords_that_expand_under_nfc(service_source_dir):
+    import yaml
+    from openapi_schema_validator import OAS30WriteValidator
+
+    password = "Aa1-Example34\u0344"
+    assert len(password) == 14
+    assert len(unicodedata.normalize("NFC", password)) == 15
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    for name, body in [
+        ("SignUpRequest", {"username": "riverside", "email": "river@example.com",
+                           "password": password}),
+        ("ChangePasswordRequest", {"current_password": "Long winter night",
+                                   "new_password": password}),
+        ("PasswordResetConfirmRequest", {"email": "river@example.com", "token": "test-token",
+                                         "new_password": password}),
+    ]:
+        validator = OAS30WriteValidator(spec).evolve(schema=spec["components"]["schemas"][name])
+        assert validator.is_valid(body), name
