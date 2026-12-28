@@ -36,13 +36,13 @@ ChangePasswordHandler::Value ChangePasswordHandler::Handle(
         "current_password and new_password are required");
   }
 
+  const auto change = password_service_.PrepareChange({
+      .current_password = std::move(*current_password),
+      .new_password = std::move(*new_password),
+  });
   const auto context =
       authentication_service_.AuthenticateAccessToken(access_token);
-  password_service_.ChangePassword(
-      context, application::contracts::ChangePasswordCommand{
-                   .current_password = std::move(*current_password),
-                   .new_password = std::move(*new_password),
-               });
+  password_service_.ChangePassword(context, change);
   auth::ClearRefreshCookie(request);
 
   return NoContent(request);

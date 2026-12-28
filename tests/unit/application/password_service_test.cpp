@@ -259,10 +259,10 @@ UTEST(PasswordServiceChange, UsesStrongUserRead) {
                    contracts::AuthContext{
                        .user_id = auth::domain::UserId{"user-id"},
                        .session_id = auth::domain::SessionId{"session-id"}},
-                   contracts::ChangePasswordCommand{
+                   fixture.password_service.PrepareChange({
                        .current_password = "OldStrongPass123!",
                        .new_password = "AnotherStrongPass123!",
-                   }),
+                   })),
                errors::InvalidCurrentPassword);
 }
 
@@ -275,10 +275,10 @@ UTEST(PasswordServiceChange, RejectsOversizedCurrentPasswordBeforeUserRead) {
                    contracts::AuthContext{
                        .user_id = auth::domain::UserId{"user-id"},
                        .session_id = auth::domain::SessionId{"session-id"}},
-                   contracts::ChangePasswordCommand{
+                   fixture.password_service.PrepareChange({
                        .current_password = std::string(257, 'a'),
                        .new_password = "NewStrongPass123!",
-                   }),
+                   })),
                errors::ChangePasswordValidation);
 }
 
@@ -304,10 +304,10 @@ UTEST(PasswordServiceChange, UpdatesHashAndRevokesAllSessions) {
       contracts::AuthContext{
           .user_id = auth::domain::UserId{"user-id"},
           .session_id = auth::domain::SessionId{"session-id"}},
-      contracts::ChangePasswordCommand{
+      fixture.password_service.PrepareChange({
           .current_password = "CurrentPass123!",
           .new_password = "NewStrongPass123!",
-      });
+      }));
 
   EXPECT_EQ(fixture.tx_manager.transaction_names,
             std::vector<std::string>{"auth.change_password"});

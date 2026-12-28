@@ -388,6 +388,34 @@ async def test_change_password_checks_body_before_authenticating_a_present_token
         assert "Set-Cookie" not in response.headers
 
 
+async def test_invalid_password_change_never_touches_session(service_client, pgsql):
+    account = await _create_signed_in_user(service_client, pgsql)
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        """UPDATE sessions SET last_used_at = NOW() - INTERVAL '10 minutes'
+           WHERE id = %s RETURNING last_used_at""", (account["session_id"],),
+    )
+    before = cursor.fetchone()
+    assert before is not None
+    data = {"current_password": account["password"], "new_password": "NewStrongPass123!"}
+    for invalid in [
+        {"current_password": ""}, {"current_password": "🌊" * 257},
+        {"new_password": ""}, {"new_password": "🌊" * 257},
+        {"new_password": "Too short"}, {"new_password": "passwordpassword"},
+    ]:
+        for token in (account["access_token"], "invalid"):
+            response = await service_client.post(
+                "/api/v0/auth/password/change", json={**data, **invalid},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert response.status == 400
+            assert response.json()["code"] == "auth.change_password.validation_failed"
+            assert "Set-Cookie" not in response.headers
+    cursor.execute("SELECT last_used_at FROM sessions WHERE id = %s", (account["session_id"],))
+    assert cursor.fetchone() == before
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 200
+
+
 async def test_change_password_revokes_sessions_and_accepts_new_password(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
     new_password = "NewStrongPass123!"

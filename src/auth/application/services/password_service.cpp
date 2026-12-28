@@ -19,17 +19,25 @@ PasswordService::PasswordService(Dependencies deps,
                                  policies::PasswordPolicy password_policy)
     : deps_(deps), password_validator_(std::move(password_policy)) {}
 
-void PasswordService::ChangePassword(
-    const contracts::AuthContext& context,
-    const contracts::ChangePasswordCommand& cmd) {
-  std::string new_password;
+PasswordService::PreparedChange PasswordService::PrepareChange(
+    contracts::ChangePasswordCommand cmd) const {
+  PreparedChange change;
   try {
     validation::PasswordValidator::ValidateExisting(cmd.current_password);
-    new_password = password_validator_.ValidateAndNormalize(cmd.new_password);
+    change.normalized_password =
+        password_validator_.ValidateAndNormalize(cmd.new_password);
   } catch (const std::invalid_argument& e) {
     throw errors::ChangePasswordValidation(e.what());
   }
+  // Keep the original bytes for comparison against pre-NFC hashes.
+  change.command = std::move(cmd);
+  return change;
+}
 
+void PasswordService::ChangePassword(const contracts::AuthContext& context,
+                                     const PreparedChange& change) {
+  const auto& cmd = change.command;
+  const auto& new_password = change.normalized_password;
   const auto user_opt = deps_.users.FindById(context.user_id.Value(),
                                              ports::ReadConsistency::kStrong);
   if (!user_opt) {
