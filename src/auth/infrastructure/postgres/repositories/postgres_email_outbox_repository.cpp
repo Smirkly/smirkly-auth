@@ -26,51 +26,33 @@ void PostgresEmailOutboxRepository::Insert(
       job.correlation_id);
 }
 
-std::vector<application::ports::EmailOutboxEntry>
-PostgresEmailOutboxRepository::ClaimBatch(
-    application::ports::DbTransaction& tx, std::size_t batch_size,
-    std::chrono::system_clock::time_point now,
-    std::chrono::seconds stuck_timeout, std::size_t max_attempts) {
-  auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::ClaimBatch");
+std::optional<application::ports::EmailOutboxEntry>
+PostgresEmailOutboxRepository::ClaimNext(
+    application::ports::DbTransaction& tx,
+    const application::ports::EmailOutboxClaim& options) {
+  auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::ClaimNext");
+  const auto res = pg_tx.Native().Execute(
+      sql::kEmailOutboxClaimBatch, options.delivery_enabled,
+      static_cast<std::int32_t>(options.lease.count()),
+      static_cast<std::int32_t>(options.max_attempts),
+      static_cast<std::int32_t>(options.max_code_attempts),
+      static_cast<std::int32_t>(options.max_token_attempts));
+  if (res.IsEmpty()) return std::nullopt;
 
-  const auto lock_until = now + stuck_timeout;
-
-  const auto limit = static_cast<std::int32_t>(batch_size);
-  const auto max_attempts_i32 = static_cast<std::int32_t>(max_attempts);
-
-  const USERVER_NAMESPACE::storages::postgres::TimePointTz now_tz{now};
-  const USERVER_NAMESPACE::storages::postgres::TimePointTz lock_until_tz{
-      lock_until};
-
-  auto res = pg_tx.Native().Execute(sql::kEmailOutboxClaimBatch, limit, now_tz,
-                                    lock_until_tz, max_attempts_i32);
-
-  std::vector<application::ports::EmailOutboxEntry> result;
-  result.reserve(res.Size());
-
-  for (const auto& row : res) {
-    application::ports::EmailOutboxEntry entry;
-
-    entry.id = row["id"].As<std::string>();
-    entry.lease_id = row["lease_id"].As<std::string>();
-    entry.to_email = row["to_email"].As<std::string>();
-    entry.correlation_id = row["correlation_id"].As<std::string>();
-    entry.template_name = row["template"].As<std::string>();
-    entry.attempts = row["attempts"].As<std::int32_t>();
-
-    const auto payload =
-        row["payload"].As<USERVER_NAMESPACE::formats::json::Value>();
-    entry.payload_json = USERVER_NAMESPACE::formats::json::ToString(payload);
-
-    const auto next_attempt_at_tz =
-        row["next_attempt_at"]
-            .As<USERVER_NAMESPACE::storages::postgres::TimePointTz>();
-    entry.next_attempt_at = next_attempt_at_tz.GetUnderlying();
-
-    result.emplace_back(std::move(entry));
-  }
-
-  return result;
+  const auto row = res[0];
+  application::ports::EmailOutboxEntry entry;
+  entry.id = row["id"].As<std::string>();
+  entry.discarded = row["status"].As<std::string>() == "dead";
+  if (entry.discarded) return entry;
+  entry.expires_utc = row["expires_utc"].As<std::string>();
+  entry.lease_id = row["lease_id"].As<std::string>();
+  entry.to_email = row["to_email"].As<std::string>();
+  entry.correlation_id = row["correlation_id"].As<std::string>();
+  entry.template_name = row["template"].As<std::string>();
+  entry.attempts = row["attempts"].As<std::int32_t>();
+  entry.payload_json = USERVER_NAMESPACE::formats::json::ToString(
+      row["payload"].As<USERVER_NAMESPACE::formats::json::Value>());
+  return entry;
 }
 
 bool PostgresEmailOutboxRepository::MarkSent(

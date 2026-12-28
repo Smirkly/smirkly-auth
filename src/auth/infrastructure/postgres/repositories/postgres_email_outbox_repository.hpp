@@ -9,10 +9,9 @@ class PostgresEmailOutboxRepository final
   void Insert(application::ports::DbTransaction& tx,
               const application::ports::EnqueueEmail& job) override;
 
-  std::vector<application::ports::EmailOutboxEntry> ClaimBatch(
-      application::ports::DbTransaction& tx, std::size_t batch_size,
-      std::chrono::system_clock::time_point now,
-      std::chrono::seconds stuck_timeout, std::size_t max_attempts) override;
+  std::optional<application::ports::EmailOutboxEntry> ClaimNext(
+      application::ports::DbTransaction& tx,
+      const application::ports::EmailOutboxClaim& options) override;
 
   [[nodiscard]] bool MarkSent(application::ports::DbTransaction& tx,
                               std::string_view id, std::string_view lease_id,

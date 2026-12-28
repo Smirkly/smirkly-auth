@@ -11,14 +11,16 @@ struct VerificationEmail {
   std::string to_email;
   std::string code;
   std::string correlation_id;
-  std::string locale{"ru"};
+  std::string locale{"en"};
+  std::string expires_utc;
 };
 
 struct PasswordResetEmail {
   std::string to_email;
   std::string token;
   std::string correlation_id;
-  std::string locale{"ru"};
+  std::string locale{"en"};
+  std::string expires_utc;
 };
 
 class EmailDeliveryError : public std::runtime_error {

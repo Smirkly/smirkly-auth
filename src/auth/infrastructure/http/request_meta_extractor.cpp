@@ -44,6 +44,41 @@ std::string_view Trim(std::string_view value) {
   return value;
 }
 
+std::string EmailLocale(std::string_view header) {
+  std::string preferred = "en";
+  double best = 0;
+  while (!header.empty()) {
+    const auto comma = header.find(',');
+    const auto item = Trim(header.substr(0, comma));
+    header = comma == std::string_view::npos ? std::string_view{}
+                                             : header.substr(comma + 1);
+    const auto separator = item.find(';');
+    auto language = Trim(item.substr(0, separator));
+    language = language.substr(0, language.find('-'));
+    if (language.size() != 2) continue;
+    std::string tag{language};
+    for (auto& ch : tag)
+      ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (tag != "ru" && tag != "en") continue;
+    double quality = 1;
+    if (separator != std::string_view::npos) {
+      auto weight = Trim(item.substr(separator + 1));
+      if (!weight.starts_with("q=")) continue;
+      weight.remove_prefix(2);
+      const auto* end = weight.data() + weight.size();
+      const auto parsed = std::from_chars(weight.data(), end, quality,
+                                          std::chars_format::fixed);
+      if (parsed.ec != std::errc{} || parsed.ptr != end || quality > 1)
+        continue;
+    }
+    if (quality > best) {
+      preferred = tag;
+      best = quality;
+    }
+  }
+  return preferred;
+}
+
 std::string InetToString(int family, const void* addr) {
   std::array<char, INET6_ADDRSTRLEN> buffer{};
   if (::inet_ntop(family, addr, buffer.data(), buffer.size()) == nullptr) {
@@ -263,6 +298,7 @@ application::contracts::RequestMeta RequestMetaExtractor::Extract(
     const userver::server::http::HttpRequest& request) const {
   application::contracts::RequestMeta meta;
   meta.ip = client_ip_extractor_.Extract(request);
+  meta.email_locale = EmailLocale(request.GetHeader("Accept-Language"));
 
   if (const auto user_agent = request.GetHeader("User-Agent");
       !user_agent.empty()) {

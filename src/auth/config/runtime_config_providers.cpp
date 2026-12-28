@@ -33,7 +33,11 @@ DynamicConfigEmailOutboxRuntimeConfigProvider::
 infrastructure::workers::EmailOutboxRuntimeConfig
 DynamicConfigEmailOutboxRuntimeConfigProvider::Get() const {
   const auto snapshot = source_.GetSnapshot();
-  return snapshot[kEmailOutboxRuntimeConfig];
+  auto config = snapshot[kEmailOutboxRuntimeConfig];
+  const auto& policies = snapshot[kAuthRuntimeConfig];
+  config.max_code_attempts = policies.email_verification.max_code_attempts;
+  config.max_token_attempts = policies.password_reset.max_token_attempts;
+  return config;
 }
 
 }  // namespace smirkly::auth::config

@@ -71,10 +71,11 @@ contracts::SignUpResult IdentityService::SignUp(
 
     auto verification_data = factories::EmailVerificationFactory::Create(
         user.id, code_hash, meta, now, runtime.email_verification.code_ttl);
-    deps_.verifications.Insert(*tx, verification_data);
+    const auto verification =
+        deps_.verifications.Insert(*tx, verification_data);
 
     auto job = factories::EmailOutboxFactory::VerificationEmail(
-        *user.email, raw_code, user.id, "ru");
+        *user.email, raw_code, verification.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 
@@ -171,10 +172,11 @@ void IdentityService::ResendEmailVerification(
         deps_.code_hasher.Hash(user_opt->id, raw_code);
     auto verification_data = factories::EmailVerificationFactory::Create(
         user_opt->id, code_hash, meta, now, policy.code_ttl);
-    deps_.verifications.Insert(*tx, verification_data);
+    const auto verification =
+        deps_.verifications.Insert(*tx, verification_data);
 
     auto job = factories::EmailOutboxFactory::VerificationEmail(
-        *user_opt->email, raw_code, user_opt->id, "ru");
+        *user_opt->email, raw_code, verification.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 

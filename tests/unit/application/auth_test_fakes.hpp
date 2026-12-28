@@ -457,9 +457,8 @@ class UnusedEmailOutboxRepository final : public ports::EmailOutboxRepository {
     ++insert_count;
     last_job = job;
   }
-  std::vector<ports::EmailOutboxEntry> ClaimBatch(
-      ports::DbTransaction&, std::size_t, std::chrono::system_clock::time_point,
-      std::chrono::seconds, std::size_t) override {
+  std::optional<ports::EmailOutboxEntry> ClaimNext(
+      ports::DbTransaction&, const ports::EmailOutboxClaim&) override {
     return {};
   }
   bool MarkSent(ports::DbTransaction&, std::string_view, std::string_view,

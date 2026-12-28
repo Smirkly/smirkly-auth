@@ -121,7 +121,7 @@ void PasswordService::RequestReset(
                                  });
 
     auto job = factories::EmailOutboxFactory::PasswordResetEmail(
-        *user_opt->email, raw_token, reset.id, "ru");
+        *user_opt->email, raw_token, reset.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 

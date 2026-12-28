@@ -121,10 +121,8 @@ class MockEmailOutboxRepository : public ports::EmailOutboxRepository {
  public:
   MOCK_METHOD(void, Insert, (ports::DbTransaction&, const ports::EnqueueEmail&),
               (override));
-  MOCK_METHOD((std::vector<ports::EmailOutboxEntry>), ClaimBatch,
-              (ports::DbTransaction&, std::size_t,
-               std::chrono::system_clock::time_point, std::chrono::seconds,
-               std::size_t),
+  MOCK_METHOD((std::optional<ports::EmailOutboxEntry>), ClaimNext,
+              (ports::DbTransaction&, const ports::EmailOutboxClaim&),
               (override));
   MOCK_METHOD(bool, MarkSent,
               (ports::DbTransaction&, std::string_view, std::string_view,

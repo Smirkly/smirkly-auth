@@ -214,9 +214,26 @@ independent algorithms, resource costs, and secret-rotation boundaries.
 
 ## Email delivery
 
-Sign-up stores the verification code and an email outbox job in the same
-PostgreSQL transaction. The background worker sends queued emails through SMTP
-and retries temporary failures.
+Sign-up, resend and password recovery enqueue mail in the transaction that
+creates the challenge. The email language follows the highest-weight supported
+`Accept-Language` preference (English or Russian, including regional variants).
+English is the fallback. Each message includes the expiry time in UTC.
+
+The worker reserves one message immediately before delivery, up to `batch_size`
+per poll. Its lease lasts at least the SMTP timeout rounded up plus one second.
+It checks the recipient and exact challenge ID, expiry and attempt limit.
+It clears the payload on success, permanent failure, exhaustion or invalidation.
+The dynamic `processing_enabled: false` setting pauses sends but continues
+scrubbing inactive payloads. Keep a worker running for this cleanup.
+
+Temporary SMTP failures and network interruptions trigger backoff. If SMTP
+accepted a message but recording the result failed, lease recovery may send
+the same message again. A superseded code is invalid even if mail arrives late.
+
+During upgrade, stop old workers before starting new ones. Earlier verification
+jobs used a user ID as `correlation_id` and cannot identify the original code.
+The worker discards these jobs as `challenge_inactive`. Affected users can
+request another code. Existing reset jobs already identify the reset request.
 
 Set the SMTP host, port, TLS mode, username and sender in the runtime YAML.
 Set `auth.smtp_password` in the local secdist file when testing delivery.
