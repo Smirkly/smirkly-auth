@@ -13,6 +13,7 @@
 #include <gmock/gmock.h>
 #include <userver/utest/utest.hpp>
 
+#include "auth_test_fakes.hpp"
 #include "fake_runtime_policy_provider.hpp"
 
 namespace {
@@ -214,6 +215,14 @@ ports::PasswordReset MakeReset(std::string token_hash) {
 }
 
 struct PasswordServiceFixture final {
+  PasswordServiceFixture() {
+    ON_CALL(user_repo, LockById(_, "user-id"))
+        .WillByDefault(Return(MakeUser("hash:CurrentPass123!")));
+    ON_CALL(session_repo, LockById(_, _, _))
+        .WillByDefault(Return(auth::tests::MakeSession(
+            "session-id", "user-id", "family-id", "token-hash")));
+  }
+
   FakeTransactionManager tx_manager;
   NiceMock<MockUserRepository> user_repo;
   NiceMock<MockPasswordResetRepository> password_reset_repo;

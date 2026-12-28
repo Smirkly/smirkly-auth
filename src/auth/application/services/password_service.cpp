@@ -10,6 +10,7 @@
 #include <auth/application/errors/change_password_errors.hpp>
 #include <auth/application/errors/password_reset_errors.hpp>
 #include <auth/application/factories/email_outbox_factory.hpp>
+#include <auth/application/policies/session_window.hpp>
 
 namespace smirkly::auth::application::services {
 
@@ -51,6 +52,23 @@ void PasswordService::ChangePassword(
 
   const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.change_password");
+  // Argon2 runs before the transaction. Recheck both the caller and the
+  // credential snapshot under the same owner lock used by sign-in.
+  const auto current = deps_.users.LockById(*tx, context.user_id.Value());
+  if (!current) {
+    throw errors::AuthUserNotFound("user not found");
+  }
+  const auto session =
+      deps_.sessions.LockById(*tx, context.user_id, context.session_id);
+  if (!session || session->revoked_at ||
+      policies::IsExpired(*session, std::chrono::system_clock::now())) {
+    throw errors::AuthSessionRevoked("current session is no longer active");
+  }
+  if (current->password != user_opt->password) {
+    throw errors::InvalidCurrentPassword("invalid current password");
+  }
+  deps_.resets.MarkActiveUsedByUserId(*tx, current->id,
+                                      std::chrono::system_clock::now());
   deps_.users.UpdatePasswordHash(*tx, context.user_id.Value(),
                                  new_password_hash);
   deps_.sessions.RevokeAllByUserId(*tx, context.user_id);
@@ -81,7 +99,15 @@ void PasswordService::RequestReset(
   }
 
   if (user_opt && user_opt->email) {
-    deps_.resets.MarkActiveUsedByUserId(*tx, user_opt->id, now);
+    const auto current = deps_.users.LockById(*tx, user_opt->id);
+    if (!current || current->email != user_opt->email ||
+        current->password != user_opt->password) {
+      // Keep the attempt and the same public response as for an unknown email.
+      tx->Commit();
+      return;
+    }
+    const auto issued_at = std::chrono::system_clock::now();
+    deps_.resets.MarkActiveUsedByUserId(*tx, current->id, issued_at);
 
     const std::string raw_token = deps_.reset_tokens.Generate();
     const std::string token_hash = deps_.reset_token_hasher.Hash(raw_token);
@@ -89,7 +115,7 @@ void PasswordService::RequestReset(
         deps_.resets.Insert(*tx, ports::NewPasswordResetData{
                                      .user_id = user_opt->id,
                                      .token_hash = token_hash,
-                                     .expires_at = now + policy.token_ttl,
+                                     .expires_at = issued_at + policy.token_ttl,
                                      .ip = meta.ip,
                                      .user_agent = meta.user_agent,
                                  });
@@ -169,7 +195,13 @@ void PasswordService::ConfirmReset(
 
   const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.password_reset.confirm");
-  if (!deps_.resets.MarkUsed(*tx, reset.id, now, policy.max_token_attempts)) {
+  // Take the owner before the reset row, just like change and issuance.
+  // Time spent hashing or waiting for the lock counts against the token TTL.
+  const auto current = deps_.users.LockById(*tx, user_opt->id);
+  if (!current || current->email != user_opt->email ||
+      current->password != user_opt->password ||
+      !deps_.resets.MarkUsed(*tx, reset.id, std::chrono::system_clock::now(),
+                             policy.max_token_attempts)) {
     throw errors::InvalidPasswordResetToken(
         "password reset token expired, exhausted, or already used");
   }

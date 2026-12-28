@@ -77,6 +77,14 @@ async def test_revoke_others_racing_current_rotation(service_client, pgsql, pgsq
     assert (await _refresh(service_client, other_cookie)).status == (200 if rotate_first else 400)
 
 
+async def _request_reset(service_client, pgsql, email, new_password):
+    requested = await service_client.post(
+        "/api/v0/auth/password/reset/request", json={"email": email},
+    )
+    assert requested.status == 204
+    return {"email": email, "token": _latest_reset_token(pgsql, email), "new_password": new_password}
+
+
 @pytest.mark.parametrize("operation", ["change", "reset"])
 @pytest.mark.parametrize("login_first", [False, True])
 async def test_password_update_racing_sign_in(
@@ -91,14 +99,7 @@ async def test_password_update_racing_sign_in(
     else:
         path = "/api/v0/auth/password/reset/confirm"
         headers = {}
-        email = account["email"]
-        requested = await service_client.post(
-            "/api/v0/auth/password/reset/request", json={"email": email},
-        )
-        assert requested.status == 204
-        body = {
-            "email": email, "token": _latest_reset_token(pgsql, email), "new_password": new_password,
-        }
+        body = await _request_reset(service_client, pgsql, account["email"], new_password)
 
     def update():
         return service_client.post(path, headers=headers, json=body)
@@ -129,3 +130,144 @@ async def test_password_update_racing_sign_in(
         headers={"Authorization": f"Bearer {fresh.json()['tokens']['access_token']}"},
     )
     assert [s["id"] for s in listed.json()["sessions"]] == [fresh.json()["session_id"]]
+
+
+def _change_password(service_client, account, new_password):
+    return service_client.post(
+        "/api/v0/auth/password/change",
+        headers={"Authorization": f"Bearer {account['access_token']}"},
+        json={"current_password": account["password"], "new_password": new_password},
+    )
+
+
+async def test_two_devices_cannot_both_change_the_same_password(service_client, pgsql, pgsql_local):
+    account, other = await _two_sessions(service_client, pgsql)
+    second = {**account, "access_token": other.json()["tokens"]["access_token"]}
+    winner = "Maple harbor June!"
+    loser = "Bright autumn moon!"
+    changed, rejected = await _race(
+        pgsql_local, account["username"],
+        lambda: _change_password(service_client, account, winner),
+        lambda: _change_password(service_client, second, loser),
+    )
+    assert changed.status == 204
+    assert rejected.status == 401
+    assert rejected.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
+    assert "Set-Cookie" not in rejected.headers
+    assert (await _sign_in_again(service_client, {**account, "password": winner})).status == 200
+    assert (await _sign_in_again(service_client, {**account, "password": loser})).status == 400
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
+    assert (await _refresh(service_client, _refresh_cookie_header(other))).status == 400
+
+
+async def test_rotation_invalidates_a_pending_password_change(service_client, pgsql, pgsql_local):
+    account = await _create_signed_in_user(service_client, pgsql)
+    rotation, rejected = await _race(
+        pgsql_local, account["username"],
+        lambda: _refresh(service_client, account["refresh_cookie"]),
+        lambda: _change_password(service_client, account, "Maple harbor June!"),
+    )
+    assert rotation.status == 200
+    assert rejected.status == 401
+    assert rejected.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
+    assert (await _refresh(service_client, _refresh_cookie_header(rotation))).status == 200
+    assert (await _sign_in_again(service_client, account)).status == 200
+
+
+@pytest.mark.parametrize("reset_first", [False, True])
+async def test_change_racing_reset(service_client, pgsql, pgsql_local, reset_first):
+    account = await _create_signed_in_user(service_client, pgsql)
+    reset_body = await _request_reset(service_client, pgsql, account["email"], "Bright autumn moon!")
+    change_password = "Maple harbor June!"
+
+    def change():
+        return _change_password(service_client, account, change_password)
+
+    def reset():
+        return service_client.post("/api/v0/auth/password/reset/confirm", json=reset_body)
+
+    if reset_first:
+        reset_response, change_response = await _race(pgsql_local, account["username"], reset, change)
+        assert reset_response.status == 204
+        assert change_response.status == 401
+        assert change_response.headers["WWW-Authenticate"] == 'Bearer error="invalid_token"'
+        winner, loser = reset_body["new_password"], change_password
+    else:
+        change_response, reset_response = await _race(pgsql_local, account["username"], change, reset)
+        assert change_response.status == 204
+        assert reset_response.status == 400
+        assert reset_response.json()["code"] == "auth.password_reset.invalid_token"
+        winner, loser = change_password, reset_body["new_password"]
+
+    replay = await reset()
+    assert replay.status == 410
+    assert replay.json()["code"] == "auth.password_reset.expired"
+    assert (await _sign_in_again(service_client, {**account, "password": winner})).status == 200
+    assert (await _sign_in_again(service_client, {**account, "password": loser})).status == 400
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
+
+
+@pytest.mark.parametrize("operation", ["change", "reset"])
+async def test_failed_revocation_preserves_password_session_and_reset(
+    service_client, pgsql, pgsql_local, operation,
+):
+    account = await _create_signed_in_user(service_client, pgsql)
+    reset_body = await _request_reset(service_client, pgsql, account["email"], "Bright autumn moon!")
+    confirm_path = "/api/v0/auth/password/reset/confirm"
+
+    # Fail the last write for this session, after updating the password and token.
+    with closing(psycopg2.connect(pgsql_local["auth"].get_uri(), connect_timeout=3)) as db:
+        db.autocommit = True
+        with db.cursor() as cursor:
+            cursor.execute("SET statement_timeout = '2s'")
+            cursor.execute(
+                """
+                CREATE FUNCTION reject_test_revocation() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'test revocation failure';
+                END;
+                $$;
+                CREATE TRIGGER reject_test_revocation BEFORE UPDATE OF revoked_at ON sessions
+                FOR EACH ROW WHEN (OLD.id = %s::uuid AND NEW.revoked_at IS NOT NULL)
+                EXECUTE FUNCTION reject_test_revocation();
+                """,
+                (account["session_id"],),
+            )
+            try:
+                if operation == "change":
+                    failed = await _change_password(service_client, account, "Maple harbor June!")
+                else:
+                    failed = await service_client.post(confirm_path, json=reset_body)
+                assert failed.status == 500
+            finally:
+                cursor.execute("DROP FUNCTION reject_test_revocation() CASCADE")
+
+    assert (await _sign_in_again(service_client, account)).status == 200
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 200
+    retried = await service_client.post(confirm_path, json=reset_body)
+    assert retried.status == 204
+
+
+@pytest.mark.parametrize("rotate_first", [False, True])
+async def test_revoke_all_racing_another_device_rotation(service_client, pgsql, pgsql_local, rotate_first):
+    account, other = await _two_sessions(service_client, pgsql)
+
+    def rotate():
+        return _refresh(service_client, _refresh_cookie_header(other))
+
+    def revoke():
+        return service_client.delete(
+            "/api/v0/users/me/sessions",
+            headers={"Authorization": f"Bearer {account['access_token']}"},
+        )
+
+    if rotate_first:
+        rotation, revoked = await _race(pgsql_local, account["username"], rotate, revoke)
+        assert rotation.status == 200
+        rejected = await _refresh(service_client, _refresh_cookie_header(rotation))
+    else:
+        revoked, rejected = await _race(pgsql_local, account["username"], revoke, rotate)
+    assert revoked.status == 204
+    assert rejected.status == 400
+    assert rejected.json()["code"] == "auth.invalid_refresh_token"
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
