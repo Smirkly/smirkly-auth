@@ -635,21 +635,45 @@ async def test_expired_window_requires_sign_in_and_hides_session(service_client,
     assert [s["id"] for s in sessions.json()["sessions"]] == [login.json()["session_id"]]
 
 
-async def test_reauthentication_rejects_malformed_password_input(service_client, pgsql):
+async def test_invalid_reauthentication_never_touches_session(service_client, pgsql):
     account = await _create_signed_in_user(service_client, pgsql)
-    for fields in (
-        {},
-        {"password": 42},
-        {"password": ""},
-        {"password": account["password"], "username": "other"},
-    ):
-        response = await _reauthenticate(service_client, account, **fields)
-        assert response.status == 400
-        assert response.json()["code"] == (
-            "auth.sign_in.validation_failed" if fields == {"password": ""}
-            else "auth.token.validation_failed"
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        "UPDATE sessions SET last_used_at = NOW() - INTERVAL '10 minutes' WHERE id = %s",
+        (account["session_id"],),
+    )
+
+    def session_state():
+        cursor.execute(
+            "SELECT last_used_at, expires_at, absolute_expires_at, token_family_id "
+            "FROM sessions WHERE id = %s",
+            (account["session_id"],),
         )
-        assert "Set-Cookie" not in response.headers
+        return cursor.fetchone()
+
+    before = session_state()
+    for headers in ({}, {"Authorization": "Bearer invalid"},
+                    {"Authorization": f"Bearer {account['access_token']}"}):
+        for fields, code in (
+            ({}, "auth.token.validation_failed"),
+            ({"password": 42}, "auth.token.validation_failed"),
+            ({"password": account["password"], "username": "other"}, "auth.token.validation_failed"),
+            ({"password": ""}, "auth.sign_in.validation_failed"),
+            ({"password": "🌊" * 257}, "auth.sign_in.validation_failed"),
+            ({"password": "invalid\ninput"}, "auth.sign_in.validation_failed"),
+        ):
+            response = await service_client.post(
+                "/api/v0/auth/token", json={"type": "reauthentication", **fields}, headers=headers,
+            )
+            assert response.status == 400
+            assert response.json()["code"] == code
+            assert "WWW-Authenticate" not in response.headers
+            assert "Set-Cookie" not in response.headers
+
+    assert session_state() == before
+    cursor.execute("SELECT COUNT(*) FROM sign_in_attempts")
+    assert cursor.fetchone() == (0,)
+    assert (await _refresh(service_client, account["refresh_cookie"])).status == 200
 
 
 async def test_reauthentication_shares_sign_in_limits_and_keeps_old_deadline(

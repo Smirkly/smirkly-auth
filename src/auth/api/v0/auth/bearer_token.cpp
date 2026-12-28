@@ -7,7 +7,7 @@
 
 namespace smirkly::auth::api::v0::auth {
 
-std::string_view RequireBearerToken(
+std::string_view ExtractBearerToken(
     const userver::server::http::HttpRequest& request) {
   constexpr std::string_view kPrefix = "Bearer ";
   const std::string_view authorization = request.GetHeader("Authorization");
@@ -15,9 +15,18 @@ std::string_view RequireBearerToken(
   if (!userver::utils::StrIcaseEqual{}(authorization.substr(0, kPrefix.size()),
                                        kPrefix) ||
       token_start == std::string_view::npos) {
-    throw application::errors::MissingAccessToken("missing access token");
+    return {};
   }
   return authorization.substr(token_start);
+}
+
+std::string_view RequireBearerToken(
+    const userver::server::http::HttpRequest& request) {
+  const auto token = ExtractBearerToken(request);
+  if (token.empty()) {
+    throw application::errors::MissingAccessToken("missing access token");
+  }
+  return token;
 }
 
 application::contracts::AuthContext RequireAccessContext(

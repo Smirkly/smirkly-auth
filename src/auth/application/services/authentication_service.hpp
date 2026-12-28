@@ -49,7 +49,7 @@ class AuthenticationService final {
                                    const contracts::RequestMeta& meta = {});
 
   contracts::RefreshResult Reauthenticate(
-      const contracts::AuthContext& context, std::string_view password,
+      std::string_view access_token, std::string_view password,
       const contracts::RequestMeta& meta = {});
 
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);

@@ -171,7 +171,7 @@ contracts::RefreshResult AuthenticationService::Refresh(
 }
 
 contracts::RefreshResult AuthenticationService::Reauthenticate(
-    const contracts::AuthContext& context, std::string_view password,
+    std::string_view access_token, std::string_view password,
     const contracts::RequestMeta& meta) {
   try {
     validation::PasswordValidator::ValidateExisting(password);
@@ -179,6 +179,7 @@ contracts::RefreshResult AuthenticationService::Reauthenticate(
     throw errors::SignInValidation(error.what());
   }
 
+  const auto context = AuthenticateAccessToken(access_token);
   const auto policy = deps_.policies.Get();
   const auto user = deps_.users.FindById(context.user_id.Value(),
                                          ports::ReadConsistency::kStrong);
