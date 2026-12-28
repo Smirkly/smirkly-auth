@@ -329,11 +329,18 @@ paths:
       tags: [Sessions]
       operationId: revokeOtherSessions
       summary: Revoke all other sessions for the current user
+      description: |
+        Send no body. Even an empty JSON object or JSON null is rejected.
+        Repeat with the current Bearer token if the session rotated during the request.
       security:
         - bearerAuth: []
       responses:
         '204':
           description: Other sessions revoked. The current session and cookie are unchanged.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 

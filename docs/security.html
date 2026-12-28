@@ -106,6 +106,13 @@
             <li>Password change revokes active sessions so clients must sign in again.</li>
           </ul>
 
+          <p>
+            Send <code>DELETE /api/v0/users/me/sessions/others</code> with the current
+            Bearer token and no request body. A JSON body returns 400, even for
+            <code>{}</code> or <code>null</code>. A nonempty body without a supported
+            Content-Type returns 415. Neither error revokes any sessions.
+          </p>
+
           <h2>Password reauthentication</h2>
           <p>
             The 30-day limit follows the AAL1 overall timeout guidance in
@@ -124,8 +131,11 @@
 
           <h2>Browser session refresh</h2>
           <p>
-            Serve the web client and auth API from the same HTTPS origin. Refresh uses an empty
-            <code>POST /api/v0/auth/token</code> with <code>type=refresh_token</code> and a host-only <code>SameSite=Strict</code> cookie
+            Serve the web client and auth API from the same HTTPS origin. Send
+            <code>POST /api/v0/auth/token</code> with <code>Content-Type: application/json</code>
+            and exactly <code>{"type":"refresh_token"}</code> in the body. The client must
+            include the current host-only <code>refresh_token</code> cookie with
+            <code>HttpOnly</code>, <code>Secure</code> and <code>SameSite=Strict</code>
             scoped to this path. When <code>Sec-Fetch-Site</code> is present, only
             <code>same-origin</code> is accepted. A sibling subdomain or another port
             counts as a different origin. Rejected requests leave the session and cookie unchanged.
