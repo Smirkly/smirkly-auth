@@ -26,7 +26,7 @@ PasswordResetRequestHandler::PasswordResetRequestHandler(
 PasswordResetRequestHandler::Value PasswordResetRequestHandler::Handle(
     const HttpRequest& request, const Value& body) const {
   const auto email = utils::GetString(body, "email");
-  if (!email || !utils::IsValidEmailShape(*email)) {
+  if (!email || body.GetSize() != 1) {
     return utils::BadRequestResponse(request,
                                      "auth.password_reset.validation_failed",
                                      "invalid email format");

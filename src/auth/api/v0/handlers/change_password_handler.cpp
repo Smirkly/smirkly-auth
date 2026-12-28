@@ -30,7 +30,7 @@ ChangePasswordHandler::Value ChangePasswordHandler::Handle(
   const auto access_token = auth::RequireBearerToken(request);
   auto current_password = utils::GetString(body, "current_password");
   auto new_password = utils::GetString(body, "new_password");
-  if (!current_password || !new_password) {
+  if (!current_password || !new_password || body.GetSize() != 2) {
     return utils::BadRequestResponse(
         request, "auth.change_password.validation_failed",
         "current_password and new_password are required");

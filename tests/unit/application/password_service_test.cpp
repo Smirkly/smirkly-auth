@@ -166,7 +166,7 @@ class MockPasswordResetRepository : public ports::PasswordResetRepository {
                const std::optional<std::string>&,
                std::chrono::system_clock::time_point,
                std::chrono::system_clock::time_point, std::size_t, std::size_t,
-               std::size_t),
+               std::size_t, ports::EmailAttempt),
               (override));
 };
 
@@ -320,7 +320,7 @@ UTEST(PasswordServiceReset, UnknownEmailIsEnumerationSafe) {
                                              ports::ReadConsistency::kStrong))
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _))
+              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, Insert(_, _)).Times(0);
   EXPECT_CALL(fixture.email_outbox_repo, Insert(_, _)).Times(0);
@@ -338,7 +338,7 @@ UTEST(PasswordServiceReset, RequestCreatesHashedTokenAndOutboxJob) {
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
   EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _))
+              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo,
               MarkActiveUsedByUserId(_, "user-id", _));
@@ -374,7 +374,7 @@ UTEST(PasswordServiceReset, ConfirmUpdatesPasswordAndRevokesSessions) {
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
   EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _))
+              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId("user-id", _, _))
       .WillOnce(Return(MakeReset("token-hash:reset-token")));
@@ -409,7 +409,7 @@ UTEST(PasswordServiceReset, InvalidTokenConsumesAttemptOnly) {
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
   EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _))
+              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId("user-id", _, _))
       .WillOnce(Return(MakeReset("token-hash:reset-token")));
@@ -441,7 +441,7 @@ UTEST(PasswordServiceReset, RuntimeRateLimitStopsBeforeTokenCheck) {
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
   EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, 7, 8, 9))
+              TryRecordAttempt(_, _, _, _, _, _, _, 7, 8, 9, _))
       .WillOnce(Return(false));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId(_, _, _))
       .Times(0);

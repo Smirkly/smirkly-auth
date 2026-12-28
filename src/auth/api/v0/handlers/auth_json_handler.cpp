@@ -47,10 +47,9 @@ void AuthJsonHandler::ParseRequestData(const HttpRequest& request,
         server_handlers::ExternalBody{"expected application/json"});
   }
   try {
-    if (RequiresJsonContentType() &&
-        !userver::utils::text::IsUtf8(request.RequestBody())) {
+    if (!userver::utils::text::IsUtf8(request.RequestBody())) {
       throw server_handlers::RequestParseError(
-          server_handlers::InternalMessage{"token body is not UTF-8"});
+          server_handlers::InternalMessage{"request body is not UTF-8"});
     }
     HttpHandlerJsonBase::ParseRequestData(request, context);
   } catch (const server_handlers::RequestParseError&) {

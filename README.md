@@ -68,6 +68,23 @@ Failed password confirmation and sign-in share rate limits.
 
 New accounts require an email address. Existing accounts without an email can
 still sign in by username or phone, with password recovery unavailable.
+A phone number is an optional login identifier. A user can sign in with an
+unverified number and the password under the same email policy as other
+identifiers. The phone remains unverified. v0 offers recovery by email only.
+
+Registration, sign-in, email verification and password recovery trim outer
+ASCII whitespace and lowercase the entire email address before lookup or
+rate limiting. The normalized address must fit in 254 printable ASCII
+characters with no spaces. A valid reset request returns 204 whether or
+not the account exists. Rate-limited requests return 429.
+
+For verification and recovery, each configured email, account and IP limit
+applies separately to delivery and confirmation within the same window.
+Apply migration `0016` before deploying this version. Old rows lack a purpose
+and count against both limits until the window expires. To roll back, first
+deploy the previous binary, then revert only `0016`. This preserves attempts
+and returns to combined limits. Existing v0 deployments must skip `0015`
+when upgrading from that version.
 
 For the API cutover, stop old auth instances before applying migration
 `0015`, which revokes existing sessions and retains their records. Update
@@ -191,8 +208,11 @@ fail, verification also tries the original bytes for pre-upgrade hashes.
 New passwords are checked as whole values against a local, case-folded blocklist
 and predictable variants of the username and service name. No password is sent
 to a third party. The bundled snapshot is static.
-Review its coverage before public deployment and update it regularly. To rebuild
-the reference digests, download the
+Auth maintainers own updates. Before each release review the Django snapshot
+and changelog, verify the upstream release and checksum independently, and
+record the source tag, digest and license review in the update PR. Rebuild
+the digests and run the password policy tests before merging. For the current
+snapshot, download the
 [Django 5.2.1 common password list](https://github.com/django/django/blob/5.2.1/django/contrib/auth/common-passwords.txt.gz)
 and run `python3 scripts/update_password_blocklist.py common-passwords.txt.gz`.
 The generator checks the pinned digest and keeps entries of 15 or more code

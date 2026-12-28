@@ -93,20 +93,23 @@ bool PostgresEmailVerificationRepository::TryRecordAttempt(
     std::chrono::system_clock::time_point now,
     std::chrono::system_clock::time_point since,
     std::size_t max_attempts_per_email, std::size_t max_attempts_per_user,
-    std::size_t max_attempts_per_ip) {
+    std::size_t max_attempts_per_ip, application::ports::EmailAttempt purpose) {
   auto& pg_tx =
       AsPgTx(tx, "PostgresEmailVerificationRepository::TryRecordAttempt");
 
   pg_tx.Native().Execute(sql::kEmailVerificationAttemptsLockScopes, email,
                          user_id.value_or(""), ip.value_or(""));
 
-  const auto res =
-      pg_tx.Native().Execute(sql::kEmailVerificationAttemptsTryRecord, email,
-                             user_id.value_or(""), ip.value_or(""), user_agent,
-                             pgsql::TimePointTz{now}, pgsql::TimePointTz{since},
-                             static_cast<std::int64_t>(max_attempts_per_email),
-                             static_cast<std::int64_t>(max_attempts_per_user),
-                             static_cast<std::int64_t>(max_attempts_per_ip));
+  const auto res = pg_tx.Native().Execute(
+      sql::kEmailVerificationAttemptsTryRecord, email, user_id.value_or(""),
+      ip.value_or(""), user_agent, pgsql::TimePointTz{now},
+      pgsql::TimePointTz{since},
+      static_cast<std::int64_t>(max_attempts_per_email),
+      static_cast<std::int64_t>(max_attempts_per_user),
+      static_cast<std::int64_t>(max_attempts_per_ip),
+      std::string_view{purpose == application::ports::EmailAttempt::kDelivery
+                           ? "delivery"
+                           : "confirmation"});
 
   return !res.IsEmpty();
 }

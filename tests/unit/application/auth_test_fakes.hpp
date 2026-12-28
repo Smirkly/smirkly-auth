@@ -549,7 +549,8 @@ class FakeEmailVerificationRepository final
                         std::chrono::system_clock::time_point,
                         std::size_t max_attempts_per_email,
                         std::size_t max_attempts_per_user,
-                        std::size_t max_attempts_per_ip) override {
+                        std::size_t max_attempts_per_ip,
+                        ports::EmailAttempt) override {
     const auto exceeded = [](std::size_t count, std::size_t limit) {
       return limit > 0 && count >= limit;
     };

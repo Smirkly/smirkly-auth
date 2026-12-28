@@ -26,16 +26,10 @@ ResendEmailVerificationHandler::Value ResendEmailVerificationHandler::Handle(
     const HttpRequest& request, const Value& body) const {
   const auto email = utils::GetString(body, "email");
 
-  if (!email || email->empty()) {
+  if (!email || body.GetSize() != 1 || email->empty()) {
     return utils::BadRequestResponse(
         request, "auth.resend_email_verification.validation_failed",
         "email is required");
-  }
-
-  if (!utils::IsValidEmailShape(*email)) {
-    return utils::BadRequestResponse(
-        request, "auth.resend_email_verification.validation_failed",
-        "invalid email format");
   }
 
   identity_service_.ResendEmailVerification(

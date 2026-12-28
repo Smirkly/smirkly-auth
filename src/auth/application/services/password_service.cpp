@@ -11,6 +11,7 @@
 #include <auth/application/errors/password_reset_errors.hpp>
 #include <auth/application/factories/email_outbox_factory.hpp>
 #include <auth/application/policies/session_window.hpp>
+#include <auth/application/validation/email_validator.hpp>
 
 namespace smirkly::auth::application::services {
 
@@ -80,8 +81,10 @@ void PasswordService::RequestReset(
     const contracts::RequestMeta& meta) {
   const auto policy = deps_.policies.Get().password_reset;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::PasswordResetValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -91,9 +94,9 @@ void PasswordService::RequestReset(
   const auto since = now - policy.rate_limit_window;
   auto tx = deps_.transactions.Begin("auth.password_reset.request");
   if (!deps_.resets.TryRecordAttempt(
-          *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
+          *tx, email, user_id, meta.ip, meta.user_agent, now, since,
           policy.max_attempts_per_email, policy.max_attempts_per_user,
-          policy.max_attempts_per_ip)) {
+          policy.max_attempts_per_ip, ports::EmailAttempt::kDelivery)) {
     throw errors::TooManyPasswordResetAttempts(
         "too many password reset attempts");
   }
@@ -140,8 +143,10 @@ void PasswordService::ConfirmReset(
 
   const auto policy = deps_.policies.Get().password_reset;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::PasswordResetValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -153,9 +158,9 @@ void PasswordService::ConfirmReset(
     auto tx =
         deps_.transactions.Begin("auth.password_reset.confirm.record_attempt");
     if (!deps_.resets.TryRecordAttempt(
-            *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
+            *tx, email, user_id, meta.ip, meta.user_agent, now, since,
             policy.max_attempts_per_email, policy.max_attempts_per_user,
-            policy.max_attempts_per_ip)) {
+            policy.max_attempts_per_ip, ports::EmailAttempt::kConfirmation)) {
       throw errors::TooManyPasswordResetAttempts(
           "too many password reset attempts");
     }

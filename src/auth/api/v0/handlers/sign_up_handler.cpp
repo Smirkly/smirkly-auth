@@ -28,7 +28,7 @@ SignUpHandler::SignUpHandler(
 SignUpHandler::Value SignUpHandler::Handle(const HttpRequest& request,
                                            const Value& body) const {
   const auto input = utils::TryParseRequest<dto::SignUpRequest>(body);
-  if (!input) {
+  if (!input || body.GetSize() != (input->phone ? 4u : 3u)) {
     return utils::BadRequestResponse(request, "sign_up.validation_failed",
                                      "invalid request body");
   }

@@ -332,3 +332,25 @@ async def test_jwks_keeps_public_cache_control(service_client):
     assert response.status == 200
     assert response.headers["Cache-Control"] == "public, max-age=300"
     assert "Pragma" not in response.headers
+
+
+async def test_additional_properties_and_non_utf8_are_rejected_before_delivery(service_client, pgsql):
+    email = "extra@example.net"
+    for path, body, code in [
+        ("sign-up", {"username": "riverside", "password": "Long winter night"}, "sign_up"),
+        ("email/verify", {"code": "123456"}, "auth.verify_email"),
+        ("email/resend-code", {}, "auth.resend_email_verification"),
+        ("password/reset/request", {}, "auth.password_reset"),
+        ("password/reset/confirm", {"token": "invalid", "new_password": "Long winter night"},
+         "auth.password_reset"),
+    ]:
+        url = f"/api/v0/auth/{path}"
+        response = await service_client.post(url, json={**body, "email": email, "extra": True})
+        _assert_error(response, 400, code + ".validation_failed")
+        malformed = await service_client.post(
+            url, data=b'{"email":"a\xff@example.net"}', headers={"Content-Type": "application/json"},
+        )
+        _assert_error(malformed, 400, "auth.invalid_json")
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("SELECT count(*) FROM email_outbox")
+    assert cursor.fetchone() == (0,)

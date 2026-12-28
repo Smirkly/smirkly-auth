@@ -76,3 +76,21 @@ async def test_reset_applies_enrollment_rules_before_token_lookup(service_client
         )
         assert response.status == 400
         assert response.json()["code"] == "auth.password_reset.validation_failed"
+
+
+@pytest.mark.parametrize("password, expected", [
+    ("🌊" * 15, 201),
+    ("🌊" * 256, 201),
+    ("🌊" * 257, 400),
+    ("e\u0301" * 14, 400),  # Too short after NFC.
+    ("e\u0301" * 129, 400),  # Exceeds the input cap before NFC.
+    ("long password with\x7f", 400),
+])
+async def test_unicode_length_boundaries(service_client, password, expected):
+    response = await service_client.post(
+        "/api/v0/auth/sign-up",
+        json={"username": "boundary_user", "email": "boundary@example.org", "password": password},
+    )
+    assert response.status == expected
+    if expected == 400:
+        assert response.json()["code"] == "sign_up.validation_failed"

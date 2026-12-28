@@ -112,8 +112,13 @@ contracts::SignInResult AuthenticationService::SignIn(
 
   auto tx = deps_.transactions.Begin("auth.sign_in");
   const auto current = deps_.users.LockById(*tx, user.id);
-  if (!current || current->password != user.password) {
+  if (!current || current->password != user.password ||
+      (input.email && current->email != user.email)) {
     throw errors::InvalidCredentials("invalid credentials");
+  }
+  if (sign_in_policy.require_verified_email && current->email &&
+      !current->is_email_verified) {
+    throw errors::EmailNotVerified("email is not verified");
   }
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   auto device = deps_.devices.Insert(*tx, new_device_data);
@@ -125,7 +130,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   tx->Commit();
 
   return {
-      .user = user,
+      .user = *current,
       .tokens = std::move(tokens),
       .session_id = session.id,
       .refresh_token_max_age = window.MaxAge(),

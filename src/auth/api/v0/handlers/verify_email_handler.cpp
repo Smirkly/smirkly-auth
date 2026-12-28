@@ -31,15 +31,11 @@ VerifyEmailHandler::Value VerifyEmailHandler::Handle(const HttpRequest& request,
   const auto email = utils::GetString(body, "email");
   const auto code = utils::GetString(body, "code");
 
-  if (!email || !code || email->empty() || code->empty()) {
+  if (!email || !code || body.GetSize() != 2 || email->empty() ||
+      code->empty()) {
     return utils::BadRequestResponse(request,
                                      "auth.verify_email.validation_failed",
                                      "email and code are required");
-  }
-
-  if (!utils::IsValidEmailShape(*email)) {
-    return utils::BadRequestResponse(
-        request, "auth.verify_email.validation_failed", "invalid email format");
   }
 
   const bool invalid_code =

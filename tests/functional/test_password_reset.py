@@ -255,3 +255,20 @@ async def test_password_reset_token_is_consumed_once_under_concurrency(
         password=new_password,
     )
     assert sign_in_response.status == 200
+
+
+async def test_last_reset_link_survives_delivery_limit(service_client, pgsql):
+    account = await _sign_up_verified_user(service_client, pgsql)
+    email = account["email"]
+    for expected in [204, 204, 204, 204, 429]:
+        response = await service_client.post(
+            "/api/v0/auth/password/reset/request", json={"email": email},
+        )
+        assert response.status == expected
+
+    response = await service_client.post(
+        "/api/v0/auth/password/reset/confirm",
+        json={"email": email, "token": _latest_reset_token(pgsql, email),
+              "new_password": "Last lighthouse at dusk"},
+    )
+    assert response.status == 204

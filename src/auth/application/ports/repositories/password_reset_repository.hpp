@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include <auth/application/ports/repositories/email_attempt.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
 
 namespace smirkly::auth::application::ports {
@@ -64,7 +65,7 @@ class PasswordResetRepository {
       std::chrono::system_clock::time_point now,
       std::chrono::system_clock::time_point since,
       std::size_t max_attempts_per_email, std::size_t max_attempts_per_user,
-      std::size_t max_attempts_per_ip) = 0;
+      std::size_t max_attempts_per_ip, EmailAttempt purpose) = 0;
 };
 
 }  // namespace smirkly::auth::application::ports
