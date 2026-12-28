@@ -86,6 +86,7 @@ async def _create_signed_in_user(service_client, pgsql):
 
     body = sign_in_response.json()
     return {
+        "email": email,
         "username": username,
         "password": password,
         "access_token": body["tokens"]["access_token"],
