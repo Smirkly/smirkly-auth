@@ -35,6 +35,14 @@ Send a UTF-8 JSON object with `Content-Type: application/json` to
 | `refresh_token` | None | The `refresh_token` cookie |
 | `reauthentication` | `password` | Current Bearer token and password |
 
+To refresh, send only `{"type":"refresh_token"}` in the JSON body and include
+the current refresh cookie. If present, `Sec-Fetch-Site` must be `same-origin`.
+
+Send `DELETE /api/v0/users/me/sessions/others` with the current Bearer token
+and no body. A JSON body returns 400. A nonempty body with a missing or
+unsupported Content-Type returns 415. Success returns 204 and preserves the
+current session and cookie.
+
 Sign-in starts a 30-day window. Refresh keeps the original deadline.
 Reauthentication renews the window while the current session is active.
 Keep a separate cookie jar and Bearer token for each client session.

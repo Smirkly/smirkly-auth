@@ -12,6 +12,9 @@ class AuthenticationService;
 
 namespace smirkly::auth::api::v0::auth {
 
+[[nodiscard]] std::string_view ExtractBearerToken(
+    const userver::server::http::HttpRequest& request);
+
 [[nodiscard]] std::string_view RequireBearerToken(
     const userver::server::http::HttpRequest& request);
 

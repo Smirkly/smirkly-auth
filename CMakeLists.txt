@@ -153,6 +153,10 @@ if (SMIRKLY_AUTH_ENABLE_TESTSUITE)
         list(APPEND SMIRKLY_AUTH_TESTSUITE_ARGS
                 PYTHON_BINARY ${USERVER_PYTHON_PATH}
         )
+    else ()
+        list(APPEND SMIRKLY_AUTH_TESTSUITE_ARGS
+                REQUIREMENTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/functional/requirements.txt
+        )
     endif ()
 
     userver_testsuite_add_simple(${SMIRKLY_AUTH_TESTSUITE_ARGS})

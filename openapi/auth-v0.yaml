@@ -162,9 +162,11 @@ paths:
       description: |
         Send UTF-8 application/json. The case-sensitive type selects one scenario.
         Password sign-in requires exactly one login identifier and a password.
-        Refresh requires the refresh_token cookie. If Sec-Fetch-Site is present,
+        For refresh send only the type field with value refresh_token in the body
+        and include the refresh_token cookie. If Sec-Fetch-Site is present,
         it must be same-origin. Reauthentication requires a current Bearer
-        token and the current password. Sign-in requires no HTTP credentials.
+        token and the current password. Validate the password format before
+        checking Bearer credentials. Sign-in requires no HTTP credentials.
         Cookie and Bearer credentials cannot substitute for each other.
         Serialize refresh and reauthentication for each session. Refresh does not
         extend the absolute deadline. After that deadline, sign in again.
@@ -329,11 +331,18 @@ paths:
       tags: [Sessions]
       operationId: revokeOtherSessions
       summary: Revoke all other sessions for the current user
+      description: |
+        Send no body. Even an empty JSON object or JSON null is rejected.
+        Repeat with the current Bearer token if the session rotated during the request.
       security:
         - bearerAuth: []
       responses:
         '204':
           description: Other sessions revoked. The current session and cookie are unchanged.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
@@ -401,6 +410,7 @@ components:
 
   headers:
     RefreshTokenCookie:
+      required: true
       description: |
         Opaque HttpOnly Secure cookie scoped to `/api/v0/auth/token`.
         Max-Age is capped by the remaining authentication window and the

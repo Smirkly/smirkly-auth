@@ -6,3 +6,4 @@ zstd==1.5.7.2
 yandex-taxi-testsuite[postgresql-binary]==0.4.8
 psycopg2-binary==2.9.12
 pytest-asyncio==1.4.0
+-r tests/functional/requirements.txt

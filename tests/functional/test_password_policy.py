@@ -1,30 +1,30 @@
+import json
 import unicodedata
 
 import pytest
 
 
 @pytest.mark.parametrize(
-    "password",
+    "password, reason",
     [
-        "StrongPass123!",  # 14 characters, even with multiple classes
-        "PasswordPassword",
-        "12345678901234567890",  # Django reference list
-        "policy_candidate123!",
-        "🚲" * 14,
+        ("StrongPass123!", "at least 15"),
+        ("PasswordPassword", "too common"),
+        ("12345678901234567890", "too common"),  # Django reference list
+        ("policy_candidate123!", "based on username"),
+        ("🚲" * 14, "at least 15"),
     ],
 )
-async def test_rejects_short_or_blocked_enrollment(service_client, password):
-    response = await service_client.post(
-        "/api/v0/auth/sign-up",
-        json={
-            "username": "policy_candidate",
-            "phone": "+12025550129",
-            "password": password,
-        },
-    )
+async def test_rejects_short_or_blocked_enrollment(service_client, password, reason):
+    path = "/api/v0/auth/sign-up"
+    registration = {"username": "policy_candidate", "email": "policy@example.org"}
+    response = await service_client.post(path, json={**registration, "password": password})
     assert response.status == 400
     assert response.json()["code"] == "sign_up.validation_failed"
-    assert password not in response.content.decode()
+    assert reason in response.json()["message"]
+    assert password not in json.dumps(response.json(), ensure_ascii=False)
+
+    valid = await service_client.post(path, json={**registration, "password": "Maple harbor June!"})
+    assert valid.status == 201
 
 
 async def test_unicode_passphrases_across_registration_and_change(service_client, pgsql):
