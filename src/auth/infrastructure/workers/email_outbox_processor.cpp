@@ -31,14 +31,19 @@ ports::EmailOutboxClaim ClaimOptions(const EmailOutboxRuntimeConfig& cfg,
           .max_token_attempts = cfg.max_token_attempts};
 }
 
-using Message =
-    std::variant<ports::VerificationEmail, ports::PasswordResetEmail>;
+using Message = std::variant<ports::VerificationEmail,
+                             ports::PasswordResetEmail, ports::SecurityAlert>;
 
 Message ParseMessage(const ports::EmailOutboxEntry& job) {
   try {
     const auto payload = userver::formats::json::FromString(job.payload_json);
     const auto locale =
         payload["locale"].As<std::string>("en") == "ru" ? "ru" : "en";
+    if (job.template_name == "security_alert") {
+      return ports::SecurityAlert{job.to_email,
+                                  payload["event_type"].As<std::string>(),
+                                  payload["occurred_utc"].As<std::string>()};
+    }
     if (job.template_name == "verification_code") {
       return ports::VerificationEmail{
           job.to_email, payload["code"].As<std::string>(), job.correlation_id,
@@ -160,6 +165,9 @@ void EmailOutboxProcessor::Tick() {
       if (const auto* verification =
               std::get_if<ports::VerificationEmail>(&message)) {
         sender_.SendVerificationEmail(*verification);
+      } else if (const auto* alert =
+                     std::get_if<ports::SecurityAlert>(&message)) {
+        sender_.SendSecurityAlert(*alert);
       } else {
         sender_.SendPasswordResetEmail(
             std::get<ports::PasswordResetEmail>(message));

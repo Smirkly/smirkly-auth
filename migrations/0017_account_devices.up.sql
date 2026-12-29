@@ -65,3 +65,23 @@ CREATE TRIGGER password_changed_event AFTER UPDATE OF password_hash ON users
     EXECUTE FUNCTION record_security_event();
 CREATE TRIGGER credentials_rejected_event AFTER INSERT ON sign_in_attempts
     FOR EACH ROW WHEN (NEW.user_id IS NOT NULL) EXECUTE FUNCTION record_security_event();
+
+ALTER TABLE email_outbox ADD COLUMN security_event_id bigint;
+CREATE UNIQUE INDEX one_alert_per_event ON email_outbox(security_event_id)
+    WHERE security_event_id IS NOT NULL;
+
+CREATE FUNCTION enqueue_security_alert() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO email_outbox(to_email, template, payload, correlation_id, security_event_id)
+    SELECT email, 'security_alert',
+           jsonb_build_object('event_type', NEW.event_type, 'occurred_utc',
+                              to_char(NEW.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')),
+           NEW.id::text, NEW.id
+    FROM users WHERE id = NEW.user_id AND is_email_verified AND email IS NOT NULL
+                     AND deleted_at IS NULL;
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER security_alert AFTER INSERT ON security_events
+    FOR EACH ROW WHEN (NEW.event_type IN ('new_device','binding_removed','password_changed'))
+    EXECUTE FUNCTION enqueue_security_alert();

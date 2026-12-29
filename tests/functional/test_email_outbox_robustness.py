@@ -422,3 +422,29 @@ async def test_reset_for_unverified_address_does_not_verify_it(service_client, p
     )
     assert denied.status == 403
     assert denied.json()["code"] == "auth.email_not_verified"
+
+
+async def test_device_alert_survives_worker_claim_without_exposing_credentials(
+    service_client, pgsql, worker, smtp,
+):
+    from email import policy
+    from email.parser import BytesParser
+    from test_auth_context_sessions import _create_signed_in_user, _refresh
+
+    user = await _create_signed_in_user(service_client, pgsql)
+    assert (await _refresh(service_client, user["refresh_cookie"])).status == 200
+    with worker(smtp.port):
+        _wait_for(pgsql["auth"].cursor(), """
+            SELECT status, payload = '{}'::jsonb FROM email_outbox
+            WHERE template = 'security_alert'
+        """, [("sent", True)])
+        message = BytesParser(policy=policy.default).parsebytes(smtp.messages.get(timeout=1))
+        assert message["To"] == user["email"]
+        assert message["Subject"] == "Smirkly security alert"
+        body = message.get_content()
+        for term in ("New device", "UTC", "Settings > Devices"):
+            assert term in body
+        for secret in (user["password"], user["access_token"], user["session_id"]):
+            if secret in body:
+                pytest.fail("Security alert leaked account data", pytrace=False)
+        assert smtp.messages.empty()

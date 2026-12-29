@@ -7,6 +7,12 @@ LogEmailVerificationSender::LogEmailVerificationSender(
     application::ports::EmailVerificationSender& inner, std::string tag)
     : inner_(inner), tag_(std::move(tag)) {}
 
+void LogEmailVerificationSender::SendSecurityAlert(
+    const application::ports::SecurityAlert& msg) {
+  inner_.SendSecurityAlert(msg);
+  LOG_INFO() << tag_ << " send_security_alert OK";
+}
+
 void LogEmailVerificationSender::SendVerificationEmail(
     const application::ports::VerificationEmail& msg) {
   LOG_INFO() << tag_ << " send_verification_email"

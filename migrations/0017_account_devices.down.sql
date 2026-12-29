@@ -1,3 +1,7 @@
+DROP TRIGGER security_alert ON security_events;
+DROP FUNCTION enqueue_security_alert();
+DELETE FROM email_outbox WHERE template = 'security_alert';
+ALTER TABLE email_outbox DROP COLUMN security_event_id;
 DROP TRIGGER session_revoked_event ON sessions;
 DROP TRIGGER device_added_event ON devices;
 DROP TRIGGER binding_removed_event ON devices;

@@ -11,6 +11,7 @@ class LogEmailVerificationSender final
       application::ports::EmailVerificationSender& inner,
       std::string tag = "email_verification");
 
+  void SendSecurityAlert(const application::ports::SecurityAlert& msg) override;
   void SendVerificationEmail(
       const application::ports::VerificationEmail& msg) override;
 

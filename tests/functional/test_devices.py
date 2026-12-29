@@ -1,4 +1,7 @@
 import re
+from contextlib import closing
+
+import psycopg2
 
 from test_auth_context_sessions import (
     _create_signed_in_user,
@@ -182,3 +185,42 @@ async def test_history_is_private_exclusive_and_bounded(service_client, pgsql):
                    (denied["id"],))
     recent = await service_client.get(EVENTS, headers=_auth(owner))
     assert len(recent.json()["events"]) == 3
+
+
+async def test_alerts_are_atomic_and_do_not_repeat(service_client, pgsql, pgsql_local):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    with closing(psycopg2.connect(pgsql_local["auth"].get_uri(), connect_timeout=3)) as db:
+        db.autocommit = True
+        with db.cursor() as cursor:
+            cursor.execute("SET statement_timeout = '2s'")
+            cursor.execute("""
+                ALTER TABLE email_outbox ADD CONSTRAINT test_alert_rejected
+                CHECK (template <> 'security_alert') NOT VALID
+            """)
+            try:
+                assert (await _login(service_client, owner)).status == 500
+            finally:
+                cursor.execute("ALTER TABLE email_outbox DROP CONSTRAINT test_alert_rejected")
+    cursor = pgsql["auth"].cursor()
+    assert len(await _list(service_client, _auth(owner))) == 1
+    assert len((await service_client.get(EVENTS, headers=_auth(owner))).json()["events"]) == 1
+    first = await _login(service_client, owner)
+    again = await _login(service_client, owner, binding=first.json()["device_binding"])
+    assert again.status == 200
+    current, = [d for d in await _list(service_client, _bearer(again)) if d["current"]]
+    for _ in range(2):
+        deleted = await service_client.delete(
+            f"{DEVICES}/{current['id']}/binding", headers=_auth(owner),
+        )
+        assert deleted.status == 204
+    changed = await service_client.post(
+        "/api/v0/auth/password/change", headers=_auth(owner),
+        json={"current_password": owner["password"], "new_password": "Changing my password today!"},
+    )
+    assert changed.status == 204
+    cursor.execute("""
+        SELECT payload->>'event_type', count(*) FROM email_outbox
+        WHERE template = 'security_alert' AND to_email = %s
+        GROUP BY 1
+    """, (owner["email"],))
+    assert dict(cursor.fetchall()) == {"new_device": 2, "binding_removed": 1, "password_changed": 1}

@@ -2,10 +2,13 @@
 -- A stale payload is scrubbed even when its next retry is in the future or
 -- delivery has been paused. Never steal an unexpired lease.
 WITH candidate AS (
-    SELECT e.id, check_job.failure, coalesce(v.expires_at, r.expires_at) AS expires_at
+    SELECT e.id, check_job.failure, coalesce(v.expires_at, r.expires_at, event.occurred_at + interval '2160 hours') AS expires_at
     FROM email_outbox e
     LEFT JOIN users u ON lower(u.email) = lower(e.to_email)
         AND u.deleted_at IS NULL
+    LEFT JOIN security_events event ON e.template = 'security_alert' AND u.is_email_verified
+        AND event.id = e.security_event_id AND event.user_id = u.id
+        AND event.occurred_at >= statement_timestamp() - interval '2160 hours'
     LEFT JOIN email_verifications v ON e.template = 'verification_code'
         AND NOT u.is_email_verified AND v.user_id = u.id
         AND v.id::text = e.correlation_id AND v.used_at IS NULL
@@ -17,7 +20,7 @@ WITH candidate AS (
     CROSS JOIN LATERAL (
         SELECT CASE
             WHEN e.attempts >= $3 THEN 'attempts_exhausted'
-            WHEN v.id IS NULL AND r.id IS NULL THEN 'challenge_inactive'
+            WHEN v.id IS NULL AND r.id IS NULL AND event.id IS NULL THEN 'challenge_inactive'
         END AS failure
     ) check_job
     WHERE e.status IN ('pending', 'processing')
