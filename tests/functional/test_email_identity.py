@@ -101,6 +101,12 @@ async def test_resend_after_concurrent_confirmation_queues_no_code(
             "/api/v0/auth/email/verify", json={"email": EMAIL, "code": code},
         ),
         lambda: service_client.post("/api/v0/auth/email/resend-code", json={"email": EMAIL}),
+        # Gate the challenge so verification already owns the account row.
+        # Resend takes a foreign-key lock for its attempt before locking the
+        # account. A gate on the account can block both writers directly.
+        gate_sql="""SELECT id FROM email_verifications WHERE used_at IS NULL
+                    AND user_id = (SELECT id FROM users WHERE username = %s)
+                    FOR UPDATE""",
     )
     assert verified.status == resent.status == 204
     cursor = pgsql["auth"].cursor()

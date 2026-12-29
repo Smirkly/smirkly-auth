@@ -24,17 +24,17 @@ async def _wait_for_waiter(cursor, blocker, task):
         await asyncio.sleep(0.01)
 
 
-async def _race(pgsql_local, username, first, second):
-    # Reads can proceed. Queue both writers before releasing the account row.
-    # The first waiter owns the tuple lock while waiting for our transaction.
+async def _race(
+    pgsql_local, username, first, second, *,
+    gate_sql="SELECT id FROM users WHERE username = %s FOR NO KEY UPDATE",
+):
+    # Queue the first writer behind our gate and the second behind the first.
     tasks = []
     try:
         with closing(psycopg2.connect(pgsql_local["auth"].get_uri(), connect_timeout=3)) as gate:
             with gate.cursor() as cursor:
                 cursor.execute("SET LOCAL statement_timeout = '2s'")
-                cursor.execute(
-                    "SELECT id FROM users WHERE username = %s FOR NO KEY UPDATE", (username,),
-                )
+                cursor.execute(gate_sql, (username,))
                 assert cursor.fetchone()
                 blocker = gate.get_backend_pid()
                 for request in (first, second):
