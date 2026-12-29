@@ -249,6 +249,20 @@ class FakeSessionRepository final : public ports::SessionRepository {
     return it->second;
   }
 
+  bool HasActiveFamily(const UserId& user_id, const SessionId& id) override {
+    auto session = FindById(id, ports::ReadConsistency::kStrong);
+    if (!session || session->user_id != user_id) return false;
+    const auto now = std::chrono::system_clock::now();
+    return std::any_of(
+        sessions.begin(), sessions.end(), [&](const auto& entry) {
+          const auto& candidate = entry.second;
+          return candidate.user_id == user_id &&
+                 candidate.token_family_id == session->token_family_id &&
+                 !candidate.revoked_at && candidate.expires_at > now &&
+                 candidate.absolute_expires_at > now;
+        });
+  }
+
   std::optional<domain::Session> LockById(ports::DbTransaction&,
                                           const UserId& user_id,
                                           const SessionId& id) override {

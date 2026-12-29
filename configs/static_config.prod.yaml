@@ -201,10 +201,13 @@ components_manager:
             method: GET,PUT,DELETE
             task_processor: monitor-task-processor
 
-        handler-inspect-requests:
-            path: /service/inspect-requests
-            method: GET
-            task_processor: monitor-task-processor
+        handler-chat-access:
+            path: /internal/v1/chat/access
+            method: POST
+            task_processor: main-task-processor
+            request_body_size_log_limit: 0
+            request_headers_size_log_limit: 0
+            response_data_size_log_limit: 0
 
         handler-dns-client-control:
             path: /service/dnsclient/{command}

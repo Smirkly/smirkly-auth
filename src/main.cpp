@@ -8,7 +8,6 @@
 #include <userver/dynamic_config/updater/component.hpp>
 #include <userver/server/handlers/dns_client_control.hpp>
 #include <userver/server/handlers/dynamic_debug_log.hpp>
-#include <userver/server/handlers/inspect_requests.hpp>
 #include <userver/server/handlers/log_level.hpp>
 #include <userver/server/handlers/on_log_rotate.hpp>
 #include <userver/server/handlers/server_monitor.hpp>
@@ -26,6 +25,7 @@
 
 #include <auth/api/health/liveness_handler.hpp>
 #include <auth/api/health/readiness_handler.hpp>
+#include <auth/api/internal/chat_access_handler.hpp>
 #include <auth/api/v0/handlers/change_password_handler.hpp>
 #include <auth/api/v0/handlers/jwks_handler.hpp>
 #include <auth/api/v0/handlers/logout_handler.hpp>
@@ -62,7 +62,6 @@ int main(int argc, char* argv[]) {
           .Append<userver::server::handlers::ServerMonitor>()
           .Append<userver::server::handlers::LogLevel>()
           .Append<userver::server::handlers::DynamicDebugLog>()
-          .Append<userver::server::handlers::InspectRequests>()
           .Append<userver::server::handlers::DnsClientControl>()
           .Append<userver::server::handlers::OnLogRotate>()
           .Append<userver::components::TestsuiteSupport>()
@@ -79,6 +78,7 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::components::AuthApplicationComponent>()
           .Append<smirkly::auth::api::health::LivenessHandler>()
           .Append<smirkly::auth::api::health::ReadinessHandler>()
+          .Append<smirkly::auth::api::internal::ChatAccessHandler>()
           .Append<smirkly::auth::api::v0::handlers::SignUpHandler>()
           .Append<smirkly::auth::api::v0::handlers::VerifyEmailHandler>()
           .Append<smirkly::auth::api::v0::handlers::

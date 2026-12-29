@@ -239,11 +239,19 @@ JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
       throw application::errors::InvalidAccessToken("invalid access token");
     }
 
+    std::chrono::sys_seconds expires_at{};
+    if (decoded.has_claim(::jwt::registered_claims::expiration)) {
+      expires_at = std::chrono::sys_seconds{
+          std::chrono::seconds{decoded.payload().get_claim_value<std::int64_t>(
+              ::jwt::registered_claims::expiration)}};
+    }
+
     return {
         .user_id =
             ReadUuidClaim<domain::UserId>(decoded.payload(), kSubjectClaim),
         .session_id = ReadUuidClaim<domain::SessionId>(decoded.payload(),
                                                        kSessionIdClaim),
+        .expires_at = expires_at,
     };
   } catch (const application::errors::InvalidAccessToken&) {
     throw;
