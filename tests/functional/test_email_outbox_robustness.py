@@ -390,3 +390,35 @@ async def test_only_latest_delivered_code_verifies_account(service_client, pgsql
         assert result.status == expected
         if expected == 400:
             assert result.json()["code"] == "auth.verify_email.invalid_code"
+
+
+async def test_reset_for_unverified_address_does_not_verify_it(service_client, pgsql, worker, smtp):
+    from email import policy
+    from email.parser import BytesParser
+
+    recipient = await _sign_up(service_client)
+    response = await service_client.post(
+        "/api/v0/auth/password/reset/request", json={"email": recipient},
+    )
+    assert response.status == 204
+    with worker(smtp.port):
+        _wait_for(pgsql["auth"].cursor(), """
+            SELECT status FROM email_outbox ORDER BY created_at
+        """, [("sent",), ("sent",)])
+        mail = [BytesParser(policy=policy.default).parsebytes(smtp.messages.get(timeout=1))
+                for _ in range(2)]
+        reset, = [message for message in mail if "password reset" in message["Subject"]]
+        assert reset["To"] == recipient
+        token = reset.get_content().splitlines()[0].removeprefix("Your password reset token: ")
+
+    password = "Maple harbor June!"
+    changed = await service_client.post(
+        "/api/v0/auth/password/reset/confirm",
+        json={"email": recipient, "token": token, "new_password": password},
+    )
+    assert changed.status == 204
+    denied = await service_client.post(
+        "/api/v0/auth/token", json={"type": "password", "email": recipient, "password": password},
+    )
+    assert denied.status == 403
+    assert denied.json()["code"] == "auth.email_not_verified"

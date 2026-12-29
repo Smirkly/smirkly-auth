@@ -73,15 +73,15 @@ what it exercises, without implying a passing run.
 
 | ID | Status | Evidence, decision and remaining check |
 |---|---|---|
-| A26 | Reproduces [#63][63] | [Rotation](../src/auth/application/services/authentication_service.cpp) creates session history. Compare [listing](../sql/auth/read/sessions/sessions_select_active_by_user_id.sql) and revocation plans on long-lived families before adding indexes. |
+| A26 | Reproduces [#63][63] | [Rotation](../src/auth/application/services/authentication_service.cpp) creates session history. In Stage B, compare [listing](../sql/auth/read/sessions/sessions_select_active_by_user_id.sql) and revocation plans on long-lived families before adding indexes. Repeat rotation, listing and revocation on a long family and verify replay detection still works. |
 | A27 | Deferred [#63][63] | [Retention](operations.html) is [count-only](../scripts/retention.sql). Run [repeatability cases](../tests/functional/test_retention.py) and review windows on a copy before authorizing deletes. |
 | A28 | Reproduces [#61][61] | [Device creation](../src/auth/application/factories/device_factory.cpp) still creates an unnamed Web device. Stage B needs stable installation identity tested across login, rotation and multiple accounts. |
-| A29 | Reproduces [#61][61] | [Access checks](../src/auth/application/services/authentication_service.cpp) and [profile lookup](../src/auth/application/services/identity_service.cpp) both fetch the user. [Listing](../sql/auth/read/sessions/sessions_select_active_by_user_id.sql) reads refresh hashes. Measure query count and test projected fields before narrowing reads. |
+| A29 | Reproduces [#61][61] | [Access checks](../src/auth/application/services/authentication_service.cpp) and [profile lookup](../src/auth/application/services/identity_service.cpp) both fetch the user. [Listing](../sql/auth/read/sessions/sessions_select_active_by_user_id.sql) reads refresh hashes. In Stage B, measure queries for a profile read and narrow the session list projection. Verify the profile and session responses still match v0, exclude hashes and respect account ownership. |
 | A30 | Deferred [#61][61] | [Dedicated hashing workers](../src/auth/infrastructure/security/password/task_processor_password_hasher.cpp) isolate CPU work. Measure queue wait, memory and saturation under concurrent HTTP traffic before setting admission limits. |
 | A31 | Deferred [#61][61] | Compare [issuer settings](../src/auth/config/auth_security_config.cpp) with Chat validation on paired revisions. Check audience, issuer, key ID and token lifetime at the first cold handshake. |
 | A32 | Reproduces [#61][61] | [JWT provider](../src/auth/infrastructure/security/jwt/jwt_cpp_token_provider.cpp) still publishes a single signing key. Stage G must test overlap and emergency retirement against warm and cold Chat instances. Opaque refresh uses its own pepper. |
 | A33 | Deferred [#64][64] | [Transaction cast](../src/auth/infrastructure/postgres/transactions/pg_tx_cast.hpp) now uses the same checked conversion in both builds. Run [RejectsForeignTransaction](../tests/unit/infrastructure/postgres/pg_tx_cast_test.cpp) in Debug and Release. |
-| A34 | Reproduces [#61][61] | [Token DTO](../src/auth/api/v0/dto/tokens_response.hpp) exposes only access data. [Mapping](../src/auth/infrastructure/postgres/mappers/session_mapper.cpp) still copies hashes and snapshots activity. Check expiry at use and projected response fields before changing ownership. |
+| A34 | Reproduces [#61][61] | [Token DTO](../src/auth/api/v0/dto/tokens_response.hpp) exposes only access data. [Mapping](../src/auth/infrastructure/postgres/mappers/session_mapper.cpp) still copies hashes and snapshots activity. In Stage B, remove unnecessary hash copies from session listings and check expiry at use. Exercise a session expiring between lookup and use, then verify both the protected request and the session list exclude it. |
 | A35 | Superseded [#61][61] | [Central error mapping](../src/auth/api/v0/utils/auth_error_mapper.cpp), [cookie handling](../src/auth/api/v0/auth/refresh_cookie.cpp) and [email validation](../src/auth/application/validation/email_validator.hpp) replace earlier duplicated paths. Keep DTOs and adapters. Review future changes against [contract tests](../tests/functional/test_token_contract.py). |
 
 ## Build and operations
@@ -119,7 +119,9 @@ Before a real upgrade, inventory password formats by aggregate count only
 on an approved copy. The [verifier](../src/auth/infrastructure/security/password/argon2id_password_hasher.cpp)
 supports Argon2id. If bcrypt or unknown formats remain, stop rollout until
 the affected users have a tested recovery or migration path. Email recovery
-cannot serve accounts without a verified address. Preserve both peppers
+requires a stored address. In v0 an [unverified address can receive a
+reset token][worker]. Using it leaves the verification flag unchanged.
+Preserve both peppers
 and follow the [deployment guide](deployment.html).
 
 [61]: https://github.com/Smirkly/smirkly-auth/issues/61

@@ -154,6 +154,9 @@
             <li>Attempts and resend requests are rate-limited by email, user, and client IP signals.</li>
             <li>Outbox payloads containing sensitive code material are cleared after successful delivery or terminal failure.</li>
             <li>Resend invalidates the previous active code before creating a fresh one.</li>
+            <li>v0 allows password recovery through the stored email even before verification.
+              Resetting the password leaves the email verification status unchanged.
+              Accounts without email have no recovery channel.</li>
           </ul>
 
           <h2>Client IP Trust</h2>

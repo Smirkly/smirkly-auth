@@ -202,7 +202,10 @@ control characters and invalid UTF-8 are rejected. Install ICU development
 headers (`libicu-dev` on Ubuntu) for local builds.
 
 Existing Argon2id accounts can sign in by username or phone even without
-email. Email recovery requires a verified address. Before upgrading older
+email. v0 sends reset tokens to the address on the account even when it
+is unverified. A password reset leaves the verification flag unchanged.
+If sign-in requires verification, the user must still verify the address.
+Before upgrading older
 databases, [check for unsupported password formats](docs/auth-v0-review.md#reproducing-the-remaining-local-checks).
 Sign-in and current password checks skip the new enrollment rules. If NFC
 changes the input and the normalized credentials fail, verification also
@@ -244,14 +247,16 @@ English is the fallback. Each message includes the expiry time in UTC.
 
 The worker reserves one message immediately before delivery, up to `batch_size`
 per poll. Its lease lasts at least the SMTP timeout rounded up plus one second.
-It checks the recipient and exact challenge ID, expiry and attempt limit.
+After reserving the message, it checks lease ownership, delivery settings,
+the recipient, challenge ID, expiry and attempt limit again before SMTP.
+A pause at that point releases the reservation and refunds the attempt.
 It clears the payload on success, permanent failure, exhaustion or invalidation.
 The dynamic `processing_enabled: false` setting pauses sends but continues
 scrubbing inactive payloads. Keep a worker running for this cleanup.
 
-Temporary SMTP failures and network interruptions trigger backoff. If SMTP
-accepted a message but recording the result failed, lease recovery may send
-the same message again. A superseded code is invalid even if mail arrives late.
+Temporary SMTP failures and lost acknowledgements trigger backoff. If SMTP
+acknowledged delivery but recording the result failed, the job retains its
+lease until recovery. Either path may deliver the same message twice. A superseded code is invalid even if mail arrives late.
 
 During upgrade, stop old workers before starting new ones. Earlier verification
 jobs used a user ID as `correlation_id` and cannot identify the original code.
