@@ -124,6 +124,8 @@ def smtp():
                     self.server.messages.put(bytes(data))
                     if not self.server.release.wait(timeout=6):
                         return
+                    if self.server.reply is None:
+                        return  # Received DATA, but disconnected before acknowledging it.
                     self.wfile.write(self.server.reply)
                 else:
                     self.wfile.write(b"250 OK\r\n")
@@ -251,6 +253,7 @@ async def test_failure_to_save_smtp_success_leaves_the_lease_for_recovery(
 
 
 @pytest.mark.parametrize("reply, permanent", [
+    pytest.param(None, False, id="lost-data-acknowledgement"),
     (b"451 temporary\r\n", False),
     (b"550 permanent\r\n", True),
 ])
@@ -274,6 +277,11 @@ async def test_smtp_reply_controls_retry_and_cleanup(
             _wait_for(cursor, """
                 SELECT status, attempts, payload = '{}'::jsonb FROM email_outbox
             """, [("sent", 2, True)])
+            if reply is None:
+                original = smtp.messages.get(timeout=1).partition(b"\r\n\r\n")[2]
+                retry = smtp.messages.get(timeout=1).partition(b"\r\n\r\n")[2]
+                if not original or original != retry:
+                    pytest.fail("Retry after acknowledgement loss changed the code", pytrace=False)
 
 
 async def test_smtp_uses_supported_language_and_english_fallback(
