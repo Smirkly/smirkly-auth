@@ -106,9 +106,18 @@ void IdentityService::VerifyEmail(const contracts::VerifyEmailCommand& cmd,
   {
     auto tx = deps_.transactions.Begin("auth.verify_email.record_attempt");
     if (!deps_.verifications.TryRecordAttempt(
-            *tx, email, user_id, meta.ip, meta.user_agent, now, since,
-            policy.max_attempts_per_email, policy.max_attempts_per_user,
-            policy.max_attempts_per_ip, ports::EmailAttempt::kConfirmation)) {
+            *tx, {
+                     .purpose = ports::EmailAttempt::kConfirmation,
+                     .email = email,
+                     .user_id = user_id,
+                     .ip = meta.ip,
+                     .user_agent = meta.user_agent,
+                     .now = now,
+                     .since = since,
+                     .max_attempts_per_email = policy.max_attempts_per_email,
+                     .max_attempts_per_user = policy.max_attempts_per_user,
+                     .max_attempts_per_ip = policy.max_attempts_per_ip,
+                 })) {
       throw errors::TooManyVerificationAttempts(
           "too many verification attempts");
     }
@@ -171,9 +180,18 @@ void IdentityService::ResendEmailVerification(
   const auto since = now - policy.rate_limit_window;
   auto tx = deps_.transactions.Begin("auth.resend_email_verification");
   if (!deps_.verifications.TryRecordAttempt(
-          *tx, email, user_id, meta.ip, meta.user_agent, now, since,
-          policy.max_attempts_per_email, policy.max_attempts_per_user,
-          policy.max_attempts_per_ip, ports::EmailAttempt::kDelivery)) {
+          *tx, {
+                   .purpose = ports::EmailAttempt::kDelivery,
+                   .email = email,
+                   .user_id = user_id,
+                   .ip = meta.ip,
+                   .user_agent = meta.user_agent,
+                   .now = now,
+                   .since = since,
+                   .max_attempts_per_email = policy.max_attempts_per_email,
+                   .max_attempts_per_user = policy.max_attempts_per_user,
+                   .max_attempts_per_ip = policy.max_attempts_per_ip,
+               })) {
     throw errors::TooManyVerificationAttempts("too many verification attempts");
   }
 

@@ -28,12 +28,6 @@ struct PasswordReset final {
   std::int32_t attempts{0};
 };
 
-struct PasswordResetAttemptCounters final {
-  std::size_t email{0};
-  std::size_t user{0};
-  std::size_t ip{0};
-};
-
 class PasswordResetRepository {
  public:
   virtual ~PasswordResetRepository() = default;
@@ -58,14 +52,7 @@ class PasswordResetRepository {
                                  std::size_t max_attempts) = 0;
 
   [[nodiscard]] virtual bool TryRecordAttempt(
-      DbTransaction& tx, std::string_view email,
-      const std::optional<std::string>& user_id,
-      const std::optional<std::string>& ip,
-      const std::optional<std::string>& user_agent,
-      std::chrono::system_clock::time_point now,
-      std::chrono::system_clock::time_point since,
-      std::size_t max_attempts_per_email, std::size_t max_attempts_per_user,
-      std::size_t max_attempts_per_ip, EmailAttempt purpose) = 0;
+      DbTransaction& tx, const EmailAttemptRequest& request) = 0;
 };
 
 }  // namespace smirkly::auth::application::ports

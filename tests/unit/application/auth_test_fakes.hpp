@@ -546,44 +546,34 @@ class FakeEmailVerificationRepository final
       ++active->attempts;
     }
   }
-  bool TryRecordAttempt(ports::DbTransaction&, std::string_view email,
-                        const std::optional<std::string>& user_id,
-                        const std::optional<std::string>& ip,
-                        const std::optional<std::string>& user_agent,
-                        std::chrono::system_clock::time_point,
-                        std::chrono::system_clock::time_point,
-                        std::size_t max_attempts_per_email,
-                        std::size_t max_attempts_per_user,
-                        std::size_t max_attempts_per_ip,
-                        ports::EmailAttempt) override {
+  bool TryRecordAttempt(ports::DbTransaction&,
+                        const ports::EmailAttemptRequest& request) override {
+    std::size_t by_email = 0, by_user = 0, by_ip = 0;
+    for (const auto& prior : attempts) {
+      if (prior.purpose != request.purpose || prior.now < request.since)
+        continue;
+      if (prior.email == request.email) ++by_email;
+      if (request.user_id && prior.user_id == request.user_id) ++by_user;
+      if (request.ip && prior.ip == request.ip) ++by_ip;
+    }
     const auto exceeded = [](std::size_t count, std::size_t limit) {
       return limit > 0 && count >= limit;
     };
-    if (exceeded(counters.email, max_attempts_per_email) ||
-        (user_id && exceeded(counters.user, max_attempts_per_user)) ||
-        (ip && exceeded(counters.ip, max_attempts_per_ip))) {
+    if (exceeded(by_email, request.max_attempts_per_email) ||
+        exceeded(by_user, request.max_attempts_per_user) ||
+        exceeded(by_ip, request.max_attempts_per_ip)) {
       return false;
     }
 
     ++record_attempt_count;
-    last_attempt_email = std::string{email};
-    last_attempt_user_id = user_id;
-    last_attempt_ip = ip;
-    last_attempt_user_agent = user_agent;
-    ++counters.email;
-    if (user_id) {
-      ++counters.user;
-    }
-    if (ip) {
-      ++counters.ip;
-    }
+    attempts.push_back(request);
     return true;
   }
 
   std::optional<ports::EmailVerification> active;
   std::optional<ports::NewEmailVerificationData> last_insert;
   std::string next_insert_id{"inserted-verification-id"};
-  ports::EmailVerificationAttemptCounters counters;
+  std::vector<ports::EmailAttemptRequest> attempts;
   std::size_t insert_count{0};
   std::size_t last_find_max_attempts{0};
   std::size_t last_increment_max_attempts{0};
@@ -591,10 +581,6 @@ class FakeEmailVerificationRepository final
   std::size_t increment_attempts_count{0};
   std::size_t mark_used_count{0};
   std::size_t mark_active_used_by_user_id_count{0};
-  std::string last_attempt_email;
-  std::optional<std::string> last_attempt_user_id;
-  std::optional<std::string> last_attempt_ip;
-  std::optional<std::string> last_attempt_user_agent;
 };
 
 class FakeSignInAttemptRepository final

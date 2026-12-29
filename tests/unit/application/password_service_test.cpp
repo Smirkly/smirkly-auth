@@ -164,13 +164,7 @@ class MockPasswordResetRepository : public ports::PasswordResetRepository {
                std::chrono::system_clock::time_point, std::size_t),
               (override));
   MOCK_METHOD(bool, TryRecordAttempt,
-              (ports::DbTransaction&, std::string_view,
-               const std::optional<std::string>&,
-               const std::optional<std::string>&,
-               const std::optional<std::string>&,
-               std::chrono::system_clock::time_point,
-               std::chrono::system_clock::time_point, std::size_t, std::size_t,
-               std::size_t, ports::EmailAttempt),
+              (ports::DbTransaction&, const ports::EmailAttemptRequest&),
               (override));
 };
 
@@ -323,8 +317,10 @@ UTEST(PasswordServiceReset, UnknownEmailIsEnumerationSafe) {
   EXPECT_CALL(fixture.user_repo, FindByEmail("missing@example.com",
                                              ports::ReadConsistency::kStrong))
       .WillOnce(Return(std::nullopt));
-  EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
+  EXPECT_CALL(
+      fixture.password_reset_repo,
+      TryRecordAttempt(_, testing::Field(&ports::EmailAttemptRequest::purpose,
+                                         ports::EmailAttempt::kDelivery)))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, Insert(_, _)).Times(0);
   EXPECT_CALL(fixture.email_outbox_repo, Insert(_, _)).Times(0);
@@ -341,8 +337,10 @@ UTEST(PasswordServiceReset, RequestCreatesHashedTokenAndOutboxJob) {
   EXPECT_CALL(fixture.user_repo,
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
-  EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
+  EXPECT_CALL(
+      fixture.password_reset_repo,
+      TryRecordAttempt(_, testing::Field(&ports::EmailAttemptRequest::purpose,
+                                         ports::EmailAttempt::kDelivery)))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo,
               MarkActiveUsedByUserId(_, "user-id", _));
@@ -377,8 +375,10 @@ UTEST(PasswordServiceReset, ConfirmUpdatesPasswordAndRevokesSessions) {
   EXPECT_CALL(fixture.user_repo,
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
-  EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
+  EXPECT_CALL(
+      fixture.password_reset_repo,
+      TryRecordAttempt(_, testing::Field(&ports::EmailAttemptRequest::purpose,
+                                         ports::EmailAttempt::kConfirmation)))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId("user-id", _, _))
       .WillOnce(Return(MakeReset("token-hash:reset-token")));
@@ -412,8 +412,10 @@ UTEST(PasswordServiceReset, InvalidTokenConsumesAttemptOnly) {
   EXPECT_CALL(fixture.user_repo,
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
-  EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, _, _, _, _))
+  EXPECT_CALL(
+      fixture.password_reset_repo,
+      TryRecordAttempt(_, testing::Field(&ports::EmailAttemptRequest::purpose,
+                                         ports::EmailAttempt::kConfirmation)))
       .WillOnce(Return(true));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId("user-id", _, _))
       .WillOnce(Return(MakeReset("token-hash:reset-token")));
@@ -444,8 +446,15 @@ UTEST(PasswordServiceReset, RuntimeRateLimitStopsBeforeTokenCheck) {
   EXPECT_CALL(fixture.user_repo,
               FindByEmail("unit@example.com", ports::ReadConsistency::kStrong))
       .WillOnce(Return(MakeUser("hash:CurrentPass123!")));
-  EXPECT_CALL(fixture.password_reset_repo,
-              TryRecordAttempt(_, _, _, _, _, _, _, 7, 8, 9, _))
+  EXPECT_CALL(
+      fixture.password_reset_repo,
+      TryRecordAttempt(
+          _, testing::Truly([](const ports::EmailAttemptRequest& request) {
+            return request.purpose == ports::EmailAttempt::kConfirmation &&
+                   request.max_attempts_per_email == 7 &&
+                   request.max_attempts_per_user == 8 &&
+                   request.max_attempts_per_ip == 9;
+          })))
       .WillOnce(Return(false));
   EXPECT_CALL(fixture.password_reset_repo, FindActiveByUserId(_, _, _))
       .Times(0);

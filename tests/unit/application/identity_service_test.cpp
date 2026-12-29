@@ -177,7 +177,12 @@ UTEST(IdentityServiceVerifyEmail, RateLimitStopsAttemptBeforeCodeCheck) {
   fixture.user_repo.users.emplace("user-id", user);
   fixture.email_verification_repo.active = MakeEmailVerification(
       "verification-id", "user-id", "verification-code-hash:user-id:123456");
-  fixture.email_verification_repo.counters.email = 5;
+  fixture.email_verification_repo.attempts.assign(
+      5, ports::EmailAttemptRequest{
+             .purpose = ports::EmailAttempt::kConfirmation,
+             .email = "unit@example.com",
+             .now = std::chrono::system_clock::now(),
+         });
 
   EXPECT_THROW(
       fixture.identity_service.VerifyEmail(
