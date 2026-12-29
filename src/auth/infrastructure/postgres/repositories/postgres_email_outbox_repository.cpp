@@ -32,7 +32,7 @@ PostgresEmailOutboxRepository::ClaimNext(
     const application::ports::EmailOutboxClaim& options) {
   auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::ClaimNext");
   const auto res = pg_tx.Native().Execute(
-      sql::kEmailOutboxClaimBatch, options.delivery_enabled,
+      sql::kEmailOutboxClaimNext, options.delivery_enabled,
       static_cast<std::int32_t>(options.lease.count()),
       static_cast<std::int32_t>(options.max_attempts),
       static_cast<std::int32_t>(options.max_code_attempts),

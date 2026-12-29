@@ -62,7 +62,7 @@ what it exercises, without implying a passing run.
 | A17 | Deferred [#65][65] | [Password cases](../tests/functional/test_password_policy.py) exercise Unicode length, NFC and whitespace. Verify legacy login and the [pinned blocklist source](../scripts/update_password_blocklist.py). |
 | A18 | Deferred [#65][65] | [Token contract](../tests/functional/test_token_contract.py) covers the unified endpoint. Run all three grant types, media and shape precedence, Bearer challenge and credential errors. |
 | A19 | Deferred [#66][66] | [Worker cases][worker] exercise exhausted leases. Verify terminal state, cleared payload and no extra attempt after restart. |
-| A20 | Deferred [#66][66] | [Claim query](../sql/auth/read/email_outbox/email_outbox_claim_batch.sql) and [slow SMTP cases][worker] cover claim timing. Verify a second worker can progress and an old lease cannot overwrite the result. |
+| A20 | Deferred [#66][66] | [Claim query](../sql/auth/read/email_outbox/email_outbox_claim_next.sql) and [slow SMTP cases][worker] cover claim timing. Verify a second worker can progress and an old lease cannot overwrite the result. |
 | A21 | Deferred [#66][66] | [Superseded codes][worker] cover cancellation during backoff. Verify expired and replaced codes fail even if SMTP already accepted a message. |
 | A22 | Deferred [#66][66] | [Queue processor](../src/auth/infrastructure/workers/email_outbox_processor.cpp) needs readable content before sending. Verify scrubbing on every terminal path and measure retention while workers are stopped. |
 | A23 | Deferred [#66][66] | [Failed persistence after SMTP success][worker] should retain the lease for recovery. Check persistence metrics separately from transport outcomes. |

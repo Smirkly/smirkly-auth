@@ -1,4 +1,4 @@
--- Only reserve the next message. Its lease starts immediately before SMTP.
+-- Only reserve the next message. Recheck the lease and challenge before SMTP.
 -- A stale payload is scrubbed even when its next retry is in the future or
 -- delivery has been paused. Never steal an unexpired lease.
 WITH candidate AS (
