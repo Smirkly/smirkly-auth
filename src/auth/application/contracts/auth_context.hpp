@@ -18,6 +18,6 @@ struct MeResult final {
 };
 
 struct SessionsResult final {
-  std::vector<domain::entities::Session> sessions;
+  std::vector<domain::entities::SessionSummary> sessions;
 };
 }  // namespace smirkly::auth::application::contracts

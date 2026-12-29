@@ -1,6 +1,5 @@
 #pragma once
 
-#include <auth/application/contracts/auth_context.hpp>
 #include <auth/application/contracts/request_meta.hpp>
 #include <auth/application/contracts/sign_up.hpp>
 #include <auth/application/contracts/verify_email.hpp>
@@ -44,9 +43,6 @@ class IdentityService final {
   void ResendEmailVerification(
       const contracts::ResendEmailVerificationCommand& cmd,
       const contracts::RequestMeta& meta = {});
-
-  contracts::MeResult GetCurrentUser(
-      const contracts::AuthContext& context) const;
 
  private:
   Dependencies deps_;

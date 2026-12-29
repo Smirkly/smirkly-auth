@@ -287,6 +287,13 @@ bool AuthenticationService::HasChatAccess(std::string_view access_token) const {
 
 contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
     std::string_view access_token) {
+  const auto result = AuthenticateCurrentUser(access_token);
+  return {.user_id = domain::UserId{result.user.id},
+          .session_id = result.session_id};
+}
+
+contracts::MeResult AuthenticationService::AuthenticateCurrentUser(
+    std::string_view access_token) {
   const auto session_policy = deps_.policies.Get().session;
   if (access_token.empty()) {
     throw errors::MissingAccessToken("access token is required");
@@ -308,12 +315,13 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
   }
 
   const auto now = std::chrono::system_clock::now();
-  if (policies::IsExpired(session, now)) {
+  if (policies::IsExpired(session, now) ||
+      std::chrono::floor<std::chrono::seconds>(now) >= claims.expires_at) {
     throw errors::AuthSessionExpired("session expired");
   }
 
-  const auto user_opt = deps_.users.FindById(claims.user_id.Value(),
-                                             ports::ReadConsistency::kStrong);
+  auto user_opt = deps_.users.FindById(claims.user_id.Value(),
+                                       ports::ReadConsistency::kStrong);
   if (!user_opt) {
     throw errors::AuthUserNotFound("user not found");
   }
@@ -321,14 +329,19 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
   if (policies::ShouldUpdateLastUsed(
           session, now, session_policy.activity_update_threshold)) {
     auto tx = deps_.transactions.Begin("auth.session_activity");
-    deps_.sessions.UpdateLastUsed(*tx, session.id, now);
+    if (!deps_.sessions.UpdateLastUsed(*tx, session.id, now)) {
+      throw errors::AuthSessionRevoked("current session is no longer active");
+    }
     tx->Commit();
   }
 
-  return {
-      .user_id = claims.user_id,
-      .session_id = claims.session_id,
-  };
+  const auto checked_at = std::chrono::system_clock::now();
+  if (policies::IsExpired(session, checked_at) ||
+      std::chrono::floor<std::chrono::seconds>(checked_at) >=
+          claims.expires_at) {
+    throw errors::AuthSessionExpired("session expired");
+  }
+  return {.user = std::move(*user_opt), .session_id = claims.session_id};
 }
 
 }  // namespace smirkly::auth::application::services

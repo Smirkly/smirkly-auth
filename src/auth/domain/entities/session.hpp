@@ -7,6 +7,16 @@
 #include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::domain::entities {
+struct SessionSummary final {
+  SessionId id;
+  std::optional<std::string> device_id;
+  std::optional<std::string> ip;
+  std::optional<std::string> user_agent;
+  std::chrono::system_clock::time_point created_at;
+  std::optional<std::chrono::system_clock::time_point> last_used_at;
+  std::chrono::system_clock::time_point expires_at;
+  std::chrono::system_clock::time_point absolute_expires_at;
+};
 struct Session {
   SessionId id;
   UserId user_id;

@@ -37,7 +37,7 @@ class PostgresSessionRepository final : public ports::SessionRepository {
   std::optional<domain::entities::Session> LockByRefreshTokenHash(
       ports::DbTransaction& tx, const std::string& refresh_token_hash) override;
 
-  std::vector<domain::entities::Session> ListActiveByUserId(
+  std::vector<domain::entities::SessionSummary> ListActiveByUserId(
       const domain::UserId& user_id,
       ports::ReadConsistency consistency) override;
 
@@ -56,7 +56,7 @@ class PostgresSessionRepository final : public ports::SessionRepository {
       ports::DbTransaction& tx, const domain::UserId& user_id,
       const domain::TokenFamilyId& token_family_id) override;
 
-  void UpdateLastUsed(
+  bool UpdateLastUsed(
       ports::DbTransaction& tx, const domain::SessionId& session_id,
       std::chrono::system_clock::time_point last_used_at) override;
 

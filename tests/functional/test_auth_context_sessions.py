@@ -872,3 +872,26 @@ async def test_cutover_revokes_existing_sessions_and_retains_records(
     assert response.status == 401
     assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
     assert (await _sign_in_again(service_client, account)).status == 200
+
+
+async def test_long_family_lists_only_public_current_session_and_detects_replay(
+    service_client, pgsql,
+):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    original = cookie = owner["refresh_cookie"]
+    for _ in range(12):
+        rotated = await _refresh(service_client, cookie)
+        assert rotated.status == 200
+        cookie = _refresh_cookie_header(rotated)
+    token = rotated.json()["tokens"]["access_token"]
+    response = await service_client.get(
+        "/api/v0/users/me/sessions", headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status == 200
+    current, = response.json()["sessions"]
+    assert current["current"]
+    assert current["id"] == rotated.json()["session_id"]
+    assert set(current) == {"id", "device_id", "ip", "user_agent", "created_at",
+                            "last_used_at", "expires_at", "current"}
+    assert (await _refresh(service_client, original)).status == 400
+    assert (await _refresh(service_client, cookie)).status == 400

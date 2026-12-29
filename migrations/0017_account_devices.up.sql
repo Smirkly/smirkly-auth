@@ -3,7 +3,7 @@ ALTER TABLE devices ADD COLUMN binding_hash text;
 CREATE UNIQUE INDEX devices_owner_binding
     ON devices (user_id, binding_hash) WHERE binding_hash IS NOT NULL;
 CREATE INDEX devices_owner ON devices (user_id, last_seen_at DESC);
-CREATE INDEX sessions_device_active ON sessions (device_id, user_id)
+CREATE INDEX sessions_device_active ON sessions (user_id, device_id)
     WHERE revoked_at IS NULL;
 
 CREATE FUNCTION record_device_activity() RETURNS trigger LANGUAGE plpgsql AS $$

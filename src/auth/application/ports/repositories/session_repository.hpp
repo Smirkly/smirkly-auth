@@ -50,7 +50,7 @@ class SessionRepository {
   virtual std::optional<domain::entities::Session> LockByRefreshTokenHash(
       DbTransaction& tx, const std::string& refresh_token_hash) = 0;
 
-  virtual std::vector<domain::entities::Session> ListActiveByUserId(
+  virtual std::vector<domain::entities::SessionSummary> ListActiveByUserId(
       const domain::UserId& user_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
 
@@ -69,7 +69,7 @@ class SessionRepository {
       DbTransaction& tx, const domain::UserId& user_id,
       const domain::TokenFamilyId& token_family_id) = 0;
 
-  virtual void UpdateLastUsed(
+  virtual bool UpdateLastUsed(
       DbTransaction& tx, const domain::SessionId& session_id,
       std::chrono::system_clock::time_point last_used_at) = 0;
 };

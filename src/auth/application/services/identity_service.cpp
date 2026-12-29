@@ -5,7 +5,6 @@
 #include <string>
 #include <utility>
 
-#include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/errors/sign_up_errors.hpp>
 #include <auth/application/errors/verify_email_errors.hpp>
 #include <auth/application/factories/email_outbox_factory.hpp>
@@ -218,20 +217,6 @@ void IdentityService::ResendEmailVerification(
   }
 
   tx->Commit();
-}
-
-contracts::MeResult IdentityService::GetCurrentUser(
-    const contracts::AuthContext& context) const {
-  const auto user_opt = deps_.users.FindById(context.user_id.Value(),
-                                             ports::ReadConsistency::kStrong);
-  if (!user_opt) {
-    throw errors::AuthUserNotFound("user not found");
-  }
-
-  return {
-      .user = *user_opt,
-      .session_id = context.session_id,
-  };
 }
 
 }  // namespace smirkly::auth::application::services

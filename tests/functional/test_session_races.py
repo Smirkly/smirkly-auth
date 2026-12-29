@@ -271,3 +271,35 @@ async def test_revoke_all_racing_another_device_rotation(service_client, pgsql, 
     assert rejected.status == 400
     assert rejected.json()["code"] == "auth.invalid_refresh_token"
     assert (await _refresh(service_client, account["refresh_cookie"])).status == 400
+
+
+async def test_profile_expiring_during_activity_update_is_rejected(
+    service_client, pgsql, pgsql_local,
+):
+    owner, other = await _two_sessions(service_client, pgsql)
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        "UPDATE sessions SET last_used_at = now() - interval '1 hour' WHERE id = %s",
+        (owner["session_id"],),
+    )
+    with closing(psycopg2.connect(pgsql_local["auth"].get_uri(), connect_timeout=3)) as gate:
+        with gate.cursor() as blocker:
+            blocker.execute("SET LOCAL statement_timeout = '2s'")
+            blocker.execute(
+                "UPDATE sessions SET expires_at = now() WHERE id = %s", (owner["session_id"],),
+            )
+            request = asyncio.create_task(service_client.get(
+                "/api/v0/users/me", headers={"Authorization": f"Bearer {owner['access_token']}"},
+            ))
+            try:
+                await asyncio.wait_for(_wait_for_waiter(blocker, gate.get_backend_pid(), request), 3)
+                gate.commit()
+            finally:
+                gate.rollback()
+                response = await asyncio.wait_for(request, 5)
+    assert response.status == 401
+    sessions = await service_client.get(
+        "/api/v0/users/me/sessions",
+        headers={"Authorization": f"Bearer {other.json()['tokens']['access_token']}"},
+    )
+    assert [s["id"] for s in sessions.json()["sessions"]] == [other.json()["session_id"]]

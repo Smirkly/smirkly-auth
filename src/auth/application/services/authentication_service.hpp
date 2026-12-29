@@ -54,6 +54,7 @@ class AuthenticationService final {
 
   [[nodiscard]] bool HasChatAccess(std::string_view access_token) const;
 
+  contracts::MeResult AuthenticateCurrentUser(std::string_view access_token);
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
 
  private:

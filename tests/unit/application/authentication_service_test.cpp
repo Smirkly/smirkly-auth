@@ -325,6 +325,7 @@ UTEST(AuthenticationServiceConsistency,
       ports::security::AccessTokenClaims{
           .user_id = auth::domain::UserId{"user-id"},
           .session_id = auth::domain::SessionId{"current-session-id"},
+          .expires_at = std::chrono::sys_seconds::max(),
       });
 
   fixture.session_service.RevokeCurrentSession(contracts::AuthContext{
@@ -362,6 +363,7 @@ UTEST(AuthenticationServiceSessionActivity,
       ports::security::AccessTokenClaims{
           .user_id = auth::domain::UserId{"user-id"},
           .session_id = auth::domain::SessionId{"current-session-id"},
+          .expires_at = std::chrono::sys_seconds::max(),
       });
 
   const auto before = std::chrono::system_clock::now();
@@ -398,6 +400,7 @@ UTEST(AuthenticationServiceSessionActivity,
       ports::security::AccessTokenClaims{
           .user_id = auth::domain::UserId{"user-id"},
           .session_id = auth::domain::SessionId{"current-session-id"},
+          .expires_at = std::chrono::sys_seconds::max(),
       });
 
   const auto context =
