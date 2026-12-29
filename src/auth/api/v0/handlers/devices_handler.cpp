@@ -7,6 +7,7 @@
 #include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/services/device_service.hpp>
 #include <auth/components/auth_application_component.hpp>
+#include <charconv>
 #include <userver/components/component_context.hpp>
 #include <userver/utils/boost_uuid4.hpp>
 #include <userver/utils/datetime.hpp>
@@ -101,5 +102,57 @@ DeviceForgetHandler::Value DeviceForgetHandler::Handle(
 DeviceRevokeHandler::Value DeviceRevokeHandler::Handle(
     const HttpRequest& request, const Value&) const {
   return Mutate(request, Action::kRevoke);
+}
+}  // namespace smirkly::auth::api::v0::handlers
+namespace smirkly::auth::api::v0::handlers {
+SecurityEventsHandler::Value SecurityEventsHandler::Handle(
+    const HttpRequest& request, const Value&) const {
+  const auto invalid = [&] {
+    return utils::BadRequestResponse(request, "auth.device.validation_failed",
+                                     "invalid security history query");
+  };
+  if (!request.RequestBody().empty()) return invalid();
+  std::int32_t limit = 20;
+  std::optional<std::int64_t> before;
+  for (const auto& name : request.ArgNames()) {
+    const auto& text = request.GetArg(name);
+    if (request.GetArgVector(name).size() != 1 || text.empty() ||
+        text.front() == '0')
+      return invalid();
+    std::int64_t value = 0;
+    const auto* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || value <= 0)
+      return invalid();
+    if (name == "before")
+      before = value;
+    else if (name == "limit" && value <= 100)
+      limit = static_cast<std::int32_t>(value);
+    else
+      return invalid();
+  }
+  const auto context = auth::RequireAccessContext(request, authentication_);
+  const auto page = devices_.History(context, before, limit);
+  json::ValueBuilder events(json::Type::kArray);
+  for (const auto& event : page.events) {
+    json::ValueBuilder row;
+    row["id"] = event.id;
+    row["type"] = event.type;
+    row["outcome"] = event.outcome;
+    row["occurred_at"] = userver::utils::datetime::UtcTimestring(
+        event.occurred_at, "%Y-%m-%dT%H:%E*SZ");
+    if (event.device_id)
+      row["device_id"] = *event.device_id;
+    else
+      row["device_id"] = nullptr;
+    events.PushBack(row.ExtractValue());
+  }
+  json::ValueBuilder response;
+  response["events"] = events.ExtractValue();
+  if (page.next_before)
+    response["next_before"] = *page.next_before;
+  else
+    response["next_before"] = nullptr;
+  return response.ExtractValue();
 }
 }  // namespace smirkly::auth::api::v0::handlers

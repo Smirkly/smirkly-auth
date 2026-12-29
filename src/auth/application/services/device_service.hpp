@@ -19,6 +19,21 @@ class DeviceService final {
                             const std::string& id, ports::DeviceAction action,
                             const std::optional<std::string>& name);
 
+  struct EventPage final {
+    std::vector<ports::SecurityEvent> events;
+    std::optional<std::string> next_before{};
+  };
+  EventPage History(const contracts::AuthContext& context,
+                    std::optional<std::int64_t> before,
+                    std::int32_t limit) const {
+    EventPage page{devices_.Events(context.user_id.Value(), before, limit + 1)};
+    if (page.events.size() > static_cast<std::size_t>(limit)) {
+      page.events.pop_back();
+      page.next_before = page.events.back().id;
+    }
+    return page;
+  }
+
  private:
   ports::TransactionManager& transactions_;
   ports::SessionRepository& sessions_;

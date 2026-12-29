@@ -92,4 +92,21 @@ bool PostgresDeviceRepository::Update(application::ports::DbTransaction& tx,
                        action != Action::kRename)
               .IsEmpty();
 }
+std::vector<application::ports::SecurityEvent> PostgresDeviceRepository::Events(
+    const std::string& owner, std::optional<std::int64_t> before,
+    std::int32_t limit) {
+  namespace pg = userver::storages::postgres;
+  const auto rows =
+      pg_cluster_->Execute(pg::ClusterHostType::kMaster,
+                           sql::kSecurityEventsList, owner, before, limit);
+  std::vector<application::ports::SecurityEvent> events;
+  for (const auto& row : rows) {
+    events.push_back({row["id"].As<std::string>(),
+                      row["event_type"].As<std::string>(),
+                      row["occurred_at"].As<pg::TimePointTz>().GetUnderlying(),
+                      row["outcome"].As<std::string>(),
+                      row["device_id"].As<std::optional<std::string>>()});
+  }
+  return events;
+}
 }  // namespace smirkly::auth::infrastructure::postgres

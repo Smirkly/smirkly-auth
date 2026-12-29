@@ -51,4 +51,12 @@ class DeviceForgetHandler final : public DeviceHandlerBase {
  private:
   Value Handle(const HttpRequest& request, const Value& body) const override;
 };
+class SecurityEventsHandler final : public DeviceHandlerBase {
+ public:
+  using DeviceHandlerBase::DeviceHandlerBase;
+  static constexpr std::string_view kName = "handler-auth-security-events";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
 }  // namespace smirkly::auth::api::v0::handlers

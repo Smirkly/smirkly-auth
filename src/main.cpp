@@ -96,6 +96,7 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::DeviceRenameHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceRevokeHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceForgetHandler>()
+          .Append<smirkly::auth::api::v0::handlers::SecurityEventsHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionsHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionsRevokeAllHandler>()
           .Append<smirkly::auth::api::v0::handlers::SessionRevokeHandler>()

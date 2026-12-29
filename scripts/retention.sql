@@ -37,6 +37,6 @@ SELECT
     (SELECT count(*) FROM devices d
      WHERE greatest(d.created_at, d.last_seen_at) < now() - interval '2160 hours'
        AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.device_id = d.id))
-        AS devices
+        AS devices,    (SELECT count(*) FROM security_events WHERE occurred_at < now() - interval '2160 hours')        AS security_events
 FROM windows AS w
 WHERE least(w.sign_up, w.sign_in, w.verification, w.reset) > 0;

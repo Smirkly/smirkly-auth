@@ -19,3 +19,49 @@ CREATE TRIGGER session_device_activity
     AFTER INSERT OR UPDATE OF last_used_at ON sessions
     FOR EACH ROW WHEN (NEW.device_id IS NOT NULL)
     EXECUTE FUNCTION record_device_activity();
+
+-- No raw identifier, secret, IP, user agent or display text is recorded.
+CREATE TABLE security_events (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_id uuid,
+    event_type text NOT NULL,
+    outcome text NOT NULL DEFAULT 'success' CHECK (outcome IN ('success','rejected')),
+    occurred_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
+CREATE INDEX security_events_owner ON security_events(user_id, id DESC);
+
+-- Capture transitions shared by every writer. A replacement is rotation,
+-- not a new sign-in or an explicit revocation.
+CREATE FUNCTION record_security_event() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'sessions' THEN
+        INSERT INTO security_events(user_id, device_id, event_type)
+        VALUES (NEW.user_id, NEW.device_id, 'session_revoked');
+    ELSIF TG_TABLE_NAME = 'devices' THEN
+        INSERT INTO security_events(user_id, device_id, event_type)
+        VALUES (NEW.user_id, NEW.id, CASE WHEN TG_OP = 'INSERT' THEN 'new_device' ELSE 'binding_removed' END);
+    ELSIF TG_TABLE_NAME = 'users' THEN
+        INSERT INTO security_events(user_id, event_type) VALUES (NEW.id, 'password_changed');
+    ELSIF TG_TABLE_NAME = 'sign_in_attempts' THEN
+        INSERT INTO security_events(user_id, event_type, outcome) VALUES (NEW.user_id, 'sign_in', 'rejected');
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER session_revoked_event AFTER UPDATE OF revoked_at ON sessions
+    FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL
+                       AND NEW.replaced_by_session_id IS NULL
+                       AND least(NEW.expires_at, NEW.absolute_expires_at) > statement_timestamp())
+    EXECUTE FUNCTION record_security_event();
+CREATE TRIGGER device_added_event AFTER INSERT ON devices
+    FOR EACH ROW EXECUTE FUNCTION record_security_event();
+CREATE TRIGGER binding_removed_event AFTER UPDATE OF binding_hash ON devices
+    FOR EACH ROW WHEN (OLD.binding_hash IS NOT NULL AND NEW.binding_hash IS NULL)
+    EXECUTE FUNCTION record_security_event();
+CREATE TRIGGER password_changed_event AFTER UPDATE OF password_hash ON users
+    FOR EACH ROW WHEN (OLD.password_hash IS DISTINCT FROM NEW.password_hash)
+    EXECUTE FUNCTION record_security_event();
+CREATE TRIGGER credentials_rejected_event AFTER INSERT ON sign_in_attempts
+    FOR EACH ROW WHEN (NEW.user_id IS NOT NULL) EXECUTE FUNCTION record_security_event();

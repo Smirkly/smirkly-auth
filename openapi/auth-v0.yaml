@@ -295,6 +295,47 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/users/me/security-events:
+    get:
+      operationId: listSecurityEvents
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Account security history for the last 90 days, newest IDs first
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: before
+          in: query
+          description: Exclusive event ID from next_before
+          schema: {type: string, pattern: '^[1-9][0-9]{0,18}$'}
+      responses:
+        '200':
+          description: History with a null cursor on the last page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next_before]
+                additionalProperties: false
+                properties:
+                  next_before: {type: string, nullable: true}
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, type, occurred_at, outcome, device_id]
+                      additionalProperties: false
+                      properties:
+                        id: {type: string}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed]}
+                        occurred_at: {type: string, format: date-time}
+                        outcome: {type: string, enum: [success, rejected]}
+                        device_id: {type: string, format: uuid, nullable: true}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/devices:
     get:
       operationId: listDevices

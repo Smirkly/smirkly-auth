@@ -38,6 +38,10 @@ class PostgresDeviceRepository final
               const std::string& id, application::ports::DeviceAction action,
               const std::optional<std::string>& name) override;
 
+  std::vector<application::ports::SecurityEvent> Events(
+      const std::string& owner, std::optional<std::int64_t> before,
+      std::int32_t limit) override;
+
  private:
   USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;
 };

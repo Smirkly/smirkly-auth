@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,6 +21,13 @@ struct NewDeviceData final {
 };
 
 enum class DeviceAction { kRename, kForgetBinding, kRevoke };
+struct SecurityEvent final {
+  std::string id;
+  std::string type;
+  std::chrono::system_clock::time_point occurred_at;
+  std::string outcome;
+  std::optional<std::string> device_id;
+};
 struct AccountDevice final {
   struct Session {
     std::string id;
@@ -37,6 +45,9 @@ struct AccountDevice final {
 class DeviceRepository {
  public:
   virtual ~DeviceRepository() = default;
+  virtual std::vector<SecurityEvent> Events(const std::string& owner,
+                                            std::optional<std::int64_t> before,
+                                            std::int32_t limit) = 0;
   virtual bool Update(DbTransaction& tx, const std::string& owner,
                       const std::string& id, DeviceAction action,
                       const std::optional<std::string>& name) = 0;

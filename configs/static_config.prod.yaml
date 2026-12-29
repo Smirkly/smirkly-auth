@@ -285,6 +285,11 @@ components_manager:
             method: DELETE
             task_processor: main-task-processor
 
+        handler-auth-security-events:
+            path: /api/v0/users/me/security-events
+            method: GET
+            task_processor: main-task-processor
+
         handler-auth-sessions:
             path: /api/v0/users/me/sessions
             method: GET

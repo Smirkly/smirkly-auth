@@ -145,3 +145,40 @@ async def test_device_mutations_are_scoped_and_repeatable(service_client, pgsql)
         assert (await _refresh(service_client, _refresh_cookie_header(old))).status == 400
     assert (await _refresh(service_client, _refresh_cookie_header(fresh))).status == 200
     assert (await _refresh(service_client, other["refresh_cookie"])).status == 200
+
+
+EVENTS = "/api/v0/users/me/security-events"
+
+
+async def test_history_is_private_exclusive_and_bounded(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    other = await _create_signed_in_user(service_client, pgsql)
+    login = await _login(service_client, owner)
+    known = await _login(service_client, owner, binding=login.json()["device_binding"])
+    assert (await _refresh(service_client, _refresh_cookie_header(known))).status == 200
+    failed = await _login(service_client, {**owner, "password": "wrong"})
+    assert failed.status == 400
+    for args in ("limit=0", "limit=101", "limit=1&limit=2", "before=-2", "before=99999999999999999999"):
+        assert (await service_client.get(f"{EVENTS}?{args}")).status == 400
+    assert (await service_client.get(EVENTS)).status == 401
+    first = await service_client.get(EVENTS + "?limit=2", headers=_auth(owner))
+    assert first.status == 200
+    denied, accepted = first.json()["events"]
+    assert denied["outcome"] == "rejected" and denied["device_id"] is None
+    assert accepted["outcome"] == "success" and accepted["type"] == "sign_in"
+    assert first.json()["next_before"] == accepted["id"]
+    assert set(denied) == {"id", "type", "occurred_at", "device_id", "outcome"}
+    next_page = await service_client.get(
+        f"{EVENTS}?before={accepted['id']}&limit=2", headers=_auth(owner),
+    )
+    assert next_page.json()["next_before"] is None
+    new, legacy = next_page.json()["events"]
+    assert new["type"] == "new_device" and new["device_id"] == accepted["device_id"]
+    assert new["device_id"] != legacy["device_id"]
+    foreign = await service_client.get(EVENTS, headers=_auth(other))
+    assert len(foreign.json()["events"]) == 1
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("UPDATE security_events SET occurred_at = now() - interval '91 days' WHERE id = %s",
+                   (denied["id"],))
+    recent = await service_client.get(EVENTS, headers=_auth(owner))
+    assert len(recent.json()["events"]) == 3
