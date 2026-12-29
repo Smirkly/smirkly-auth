@@ -78,4 +78,18 @@ std::vector<application::ports::AccountDevice> PostgresDeviceRepository::List(
   }
   return result;
 }
+bool PostgresDeviceRepository::Update(application::ports::DbTransaction& tx,
+                                      const std::string& owner,
+                                      const std::string& id,
+                                      application::ports::DeviceAction action,
+                                      const std::optional<std::string>& name) {
+  using Action = application::ports::DeviceAction;
+  auto& native = AsPgTx(tx, "PostgresDeviceRepository::Update").Native();
+  if (action == Action::kRevoke)
+    native.Execute(sql::kDevicesRevokeSessions, owner, id);
+  return !native
+              .Execute(sql::kDevicesUpdate, owner, id, name,
+                       action != Action::kRename)
+              .IsEmpty();
+}
 }  // namespace smirkly::auth::infrastructure::postgres

@@ -681,6 +681,10 @@ class FakeSignUpAttemptRepository final
 
 class FakeDeviceRepository final : public ports::DeviceRepository {
  public:
+  bool Update(ports::DbTransaction&, const std::string&, const std::string&,
+              ports::DeviceAction, const std::optional<std::string>&) override {
+    return false;
+  }
   std::vector<ports::AccountDevice> List(const std::string&) override {
     return {};
   }

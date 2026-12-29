@@ -15,6 +15,10 @@ class DeviceService final {
     return devices_.List(context.user_id.Value());
   }
 
+  [[nodiscard]] bool Update(const contracts::AuthContext& context,
+                            const std::string& id, ports::DeviceAction action,
+                            const std::optional<std::string>& name);
+
  private:
   ports::TransactionManager& transactions_;
   ports::SessionRepository& sessions_;

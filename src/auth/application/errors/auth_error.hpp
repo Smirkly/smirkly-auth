@@ -39,6 +39,7 @@ enum class AuthErrorCode {
   kAuthUserNotFound,
   kSessionForbidden,
   kSessionNotFound,
+  kDeviceNotFound,
 
   kInvalidRefreshToken,
   kRefreshSessionNotFound,

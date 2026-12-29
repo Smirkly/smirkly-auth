@@ -34,6 +34,10 @@ class PostgresDeviceRepository final
   std::vector<application::ports::AccountDevice> List(
       const std::string& owner) override;
 
+  bool Update(application::ports::DbTransaction& tx, const std::string& owner,
+              const std::string& id, application::ports::DeviceAction action,
+              const std::optional<std::string>& name) override;
+
  private:
   USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;
 };

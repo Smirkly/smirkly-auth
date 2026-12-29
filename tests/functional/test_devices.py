@@ -110,3 +110,38 @@ async def test_device_list_keeps_families_across_rotation(service_client, pgsql)
     live, = [s for s in same["sessions"] if s["current"]]
     assert live["id"] == rotated.json()["session_id"]
     assert live["family_id"] == sessions[first.json()["session_id"]]["family_id"]
+
+
+async def test_device_mutations_are_scoped_and_repeatable(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    other = await _create_signed_in_user(service_client, pgsql)
+    first = await _login(service_client, owner)
+    binding = first.json()["device_binding"]
+    current, = [d for d in await _list(service_client, _bearer(first)) if d["current"]]
+    path = f"{DEVICES}/{current['id']}"
+    assert (await service_client.patch(path, json={"name": " "})).status == 400
+    assert (await service_client.patch(path, data="bad")).status == 415
+    label = {"name": "Мой компьютер"}
+    assert (await service_client.patch(path, json=label, headers=_auth(other))).status == 404
+    assert (await service_client.delete(path, headers=_auth(other))).status == 404
+    assert (await service_client.delete(path + "/binding", headers=_auth(other))).status == 404
+    assert (await service_client.patch(path, json=label, headers=_auth(owner))).status == 204
+    repeat = await _login(service_client, owner, binding=binding)
+    devices = await _list(service_client, _bearer(repeat))
+    assert next(d for d in devices if d["current"])["name"] == label["name"]
+    for _ in range(2):
+        deleted = await service_client.delete(path + "/binding", headers=_auth(owner))
+        assert deleted.status == 204
+    rotated = await _refresh(service_client, _refresh_cookie_header(first))
+    assert rotated.status == 200
+    fresh = await _login(service_client, owner, binding=binding)
+    assert bool(fresh.json()["device_binding"] != binding)
+    for _ in range(2):
+        revoked = await service_client.delete(path, headers=_auth(owner))
+        assert revoked.status == 204
+        assert "Set-Cookie" not in revoked.headers
+    for old in (repeat, rotated):
+        assert (await service_client.get(DEVICES, headers=_bearer(old))).status == 401
+        assert (await _refresh(service_client, _refresh_cookie_header(old))).status == 400
+    assert (await _refresh(service_client, _refresh_cookie_header(fresh))).status == 200
+    assert (await _refresh(service_client, other["refresh_cookie"])).status == 200

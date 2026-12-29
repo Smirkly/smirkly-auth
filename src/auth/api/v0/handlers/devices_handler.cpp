@@ -1,9 +1,14 @@
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
+#include <auth/api/v0/dto/token_request.hpp>
 #include <auth/api/v0/handlers/devices_handler.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
+#include <auth/api/v0/utils/json_request.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/services/device_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <userver/components/component_context.hpp>
+#include <userver/utils/boost_uuid4.hpp>
 #include <userver/utils/datetime.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -58,5 +63,43 @@ DevicesHandler::Value DevicesHandler::Handle(const HttpRequest& request,
   json::ValueBuilder result;
   result["devices"] = list.ExtractValue();
   return result.ExtractValue();
+}
+}  // namespace smirkly::auth::api::v0::handlers
+
+namespace smirkly::auth::api::v0::handlers {
+using Action = application::ports::DeviceAction;
+DeviceHandlerBase::Value DeviceHandlerBase::Mutate(
+    const HttpRequest& request, Action action,
+    const std::optional<std::string>& name) const {
+  if (action != Action::kRename && !request.RequestBody().empty())
+    return utils::BadRequestResponse(request, "auth.device.validation_failed",
+                                     "expected an empty request body");
+  std::string id;
+  try {
+    id = userver::utils::ToString(
+        userver::utils::BoostUuidFromString(request.GetPathArg("device_id")));
+  } catch (const std::runtime_error&) {
+    throw application::errors::DeviceNotFound("device not found");
+  }
+  const auto context = auth::RequireAccessContext(request, authentication_);
+  if (devices_.Update(context, id, action, name))
+    auth::ClearRefreshCookie(request);
+  return NoContent(request);
+}
+DeviceRenameHandler::Value DeviceRenameHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
+  const auto name = utils::GetString(body, "name");
+  if (!name || body.GetSize() != 1 || !dto::ValidDeviceLabel(*name))
+    return utils::BadRequestResponse(request, "auth.device.validation_failed",
+                                     "invalid device name");
+  return Mutate(request, Action::kRename, name);
+}
+DeviceForgetHandler::Value DeviceForgetHandler::Handle(
+    const HttpRequest& request, const Value&) const {
+  return Mutate(request, Action::kForgetBinding);
+}
+DeviceRevokeHandler::Value DeviceRevokeHandler::Handle(
+    const HttpRequest& request, const Value&) const {
+  return Mutate(request, Action::kRevoke);
 }
 }  // namespace smirkly::auth::api::v0::handlers

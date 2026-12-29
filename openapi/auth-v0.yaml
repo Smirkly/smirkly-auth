@@ -318,6 +318,67 @@ paths:
         '401': {$ref: '#/components/responses/BearerUnauthorized'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
 
+  /api/v0/users/me/devices/{device_id}:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: renameDevice
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Rename an installation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {$ref: '#/components/schemas/DeviceLabel'}
+      responses:
+        '204':
+          description: Completed
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+    delete:
+      operationId: revokeDevice
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Remove binding and revoke all sessions on an installation
+      responses:
+        '204':
+          description: Completed
+          headers:
+            Set-Cookie: {$ref: '#/components/headers/ClearRefreshTokenCookie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+  /api/v0/users/me/devices/{device_id}/binding:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: forgetDeviceBinding
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Remove the installation binding without revoking sessions
+      responses:
+        '204':
+          description: Completed
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/sessions:
     get:
       tags: [Sessions]

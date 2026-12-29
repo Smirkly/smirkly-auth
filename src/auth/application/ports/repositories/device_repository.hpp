@@ -19,6 +19,7 @@ struct NewDeviceData final {
   std::optional<std::string> binding_hash{};
 };
 
+enum class DeviceAction { kRename, kForgetBinding, kRevoke };
 struct AccountDevice final {
   struct Session {
     std::string id;
@@ -36,6 +37,9 @@ struct AccountDevice final {
 class DeviceRepository {
  public:
   virtual ~DeviceRepository() = default;
+  virtual bool Update(DbTransaction& tx, const std::string& owner,
+                      const std::string& id, DeviceAction action,
+                      const std::optional<std::string>& name) = 0;
   virtual std::vector<AccountDevice> List(const std::string& owner) = 0;
 
   virtual std::optional<std::string> Recognize(DbTransaction& tx,
