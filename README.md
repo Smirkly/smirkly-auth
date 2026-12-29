@@ -90,9 +90,9 @@ not the account exists. Rate-limited requests return 429.
 
 For verification and recovery, each configured email, account and IP limit
 applies separately to delivery and confirmation within the same window.
-Apply migration `0016` before deploying this version. Old rows lack a purpose
-and count against both limits until the window expires. To roll back, first
-deploy the previous binary, then revert only `0016`. This preserves attempts
+Migration `0016` separates these limits. Old rows lack a purpose
+and count against both limits until the window expires. To return to combined limits after rolling back `0017`,
+deploy the pre-`0016` binary and revert `0016`. This preserves attempts
 and returns to combined limits. Existing v0 deployments must skip `0015`
 when upgrading from that version.
 

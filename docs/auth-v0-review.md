@@ -16,8 +16,8 @@ what it exercises, without implying a passing run.
 
 - The [readiness query][health] was run against the up migrations in
   disposable PGlite. Before the fix its schema predicate first succeeded on
-  0011. It now fails through 0015 and succeeds on 0016. Hiding each of the
-  six objects in [the regression cases][ht] made it fail both with and
+  0011. It now fails through 0016 and succeeds on 0017. Hiding each of the
+  nine objects in [the regression cases][ht] made it fail both with and
   without a migration marker. This covers the SQL predicate only. The C++
   translation unit compiled with Debug flags.
 - All three [development configuration tests][compose] passed with the
@@ -39,7 +39,7 @@ what it exercises, without implying a passing run.
 | ID | Status | Evidence, decision and remaining check |
 |---|---|---|
 | A01 | Deferred [#64][64] | [Secdist startup cases](../tests/functional/test_secdist.py) cover missing settings. Start both local-file and OpenBao Dev Containers, verify readiness and rejection of missing secrets in each. |
-| A02 | Deferred [#64][64] | [Readiness][health] now requires 0016 and checks the sign-up table, session window, lease and purpose columns. Run the [monitor tests][ht] for 503 on missing objects, empty, behind or dirty metadata and 200 after repair. |
+| A02 | Deferred [#64][64] | [Readiness][health] now requires 0017 and checks the sign-up table, session window, lease, purposes, binding and security history. Run the [monitor tests][ht] for 503 on missing objects, empty, behind or dirty metadata and 200 after repair. |
 | A03 | Deferred [#64][64] | [Existing-password checks](../src/auth/application/validation/password_validator.cpp) retain original UTF-8 bytes for pre-NFC Argon2id. Run [upgrade and restart][image] with a phone-only v0 account. Older bcrypt formats require the migration decision below. |
 | A04 | Deferred [#62][62] | [Two-device change][race] queues both writers behind one account lock. Verify one success, one rejection and only the winning password works. |
 | A05 | Deferred [#62][62] | [Sign-in](../src/auth/application/services/authentication_service.cpp) rechecks credentials under lock. Run [both orderings][race] against change and reset, including invalidation of any earlier cookie. |
