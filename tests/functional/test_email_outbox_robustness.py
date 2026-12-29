@@ -349,3 +349,44 @@ async def test_worker_rechecks_challenge_and_lease_after_claim(
     finally:
         cursor.execute("DROP TRIGGER test_invalidate_claim ON email_outbox")
         cursor.execute("DROP FUNCTION test_invalidate_claim()")
+
+
+async def test_only_latest_delivered_code_verifies_account(service_client, pgsql, worker, smtp):
+    from email import policy
+    from email.parser import BytesParser
+    import re
+
+    recipient = await _sign_up(service_client)
+    cursor = pgsql["auth"].cursor()
+
+    def delivered_code():
+        message = BytesParser(policy=policy.default).parsebytes(smtp.messages.get(timeout=10))
+        assert message["To"] == recipient
+        match = re.search(r"verification code: ([0-9]{6})\b", message.get_content())
+        if not match:
+            pytest.fail("Expected a verification code in delivered mail", pytrace=False)
+        return match.group(1)
+
+    with worker(smtp.port):
+        original = delivered_code()
+        # A six-digit random value can repeat. Compare distinct codes only.
+        for _ in range(2):
+            resent = await service_client.post(
+                "/api/v0/auth/email/resend-code", json={"email": recipient},
+            )
+            assert resent.status == 204
+            latest = delivered_code()
+            if latest != original:
+                break
+        _wait_for(cursor, """
+            SELECT count(*) FROM email_outbox
+            WHERE status <> 'sent' OR payload <> '{}'::jsonb
+        """, [(0,)])
+
+    for code, expected in ((original, 400), (latest, 204)):
+        result = await service_client.post(
+            "/api/v0/auth/email/verify", json={"email": recipient, "code": code},
+        )
+        assert result.status == expected
+        if expected == 400:
+            assert result.json()["code"] == "auth.verify_email.invalid_code"
