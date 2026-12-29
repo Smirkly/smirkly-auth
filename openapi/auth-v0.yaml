@@ -295,6 +295,29 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/users/me/devices:
+    get:
+      operationId: listDevices
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: List account installations and active sessions
+      responses:
+        '200':
+          description: Recent installations including any with a live session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                additionalProperties: false
+                properties:
+                  devices:
+                    type: array
+                    items: {$ref: '#/components/schemas/Device'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/sessions:
     get:
       tags: [Sessions]
@@ -572,6 +595,33 @@ components:
           minLength: 1
           maxLength: 256
 
+    Device:
+      type: object
+      additionalProperties: false
+      required: [id, name, client_type, os_version, app_version, last_seen_at, bound, trusted, current, actions, sessions]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        client_type: {type: string, enum: [desktop, web, android, ios, unknown]}
+        os_version: {type: string}
+        app_version: {type: string}
+        last_seen_at: {type: string, format: date-time}
+        bound: {type: boolean}
+        trusted: {type: boolean, enum: [false]}
+        current: {type: boolean}
+        actions:
+          type: array
+          items: {type: string, enum: [rename, forget_binding, revoke]}
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [id, family_id, current]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              family_id: {type: string, format: uuid}
+              current: {type: boolean}
     DeviceLabel:
       type: string
       minLength: 1

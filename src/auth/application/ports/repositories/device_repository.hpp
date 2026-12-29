@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <auth/application/ports/uow/db_transaction.hpp>
 #include <auth/domain/entities/device.hpp>
@@ -18,9 +19,24 @@ struct NewDeviceData final {
   std::optional<std::string> binding_hash{};
 };
 
+struct AccountDevice final {
+  struct Session {
+    std::string id;
+    std::string family;
+  };
+  std::string id;
+  std::optional<std::string> name;
+  std::string type;
+  std::optional<std::string> os, app;
+  std::chrono::system_clock::time_point activity;
+  bool bound;
+  std::vector<Session> sessions{};
+};
+
 class DeviceRepository {
  public:
   virtual ~DeviceRepository() = default;
+  virtual std::vector<AccountDevice> List(const std::string& owner) = 0;
 
   virtual std::optional<std::string> Recognize(DbTransaction& tx,
                                                const NewDeviceData& data) = 0;

@@ -31,6 +31,9 @@ class PostgresDeviceRepository final
   std::optional<domain::entities::Device> FindById(
       std::string_view device_id) override;
 
+  std::vector<application::ports::AccountDevice> List(
+      const std::string& owner) override;
+
  private:
   USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;
 };

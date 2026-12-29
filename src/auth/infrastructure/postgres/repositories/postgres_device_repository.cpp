@@ -55,4 +55,27 @@ std::optional<domain::entities::Device> PostgresDeviceRepository::FindById(
       res.AsSingleRow<types::DevicePg>(userver::storages::postgres::kRowTag);
   return mappers::ToDomain(row);
 }
+std::vector<application::ports::AccountDevice> PostgresDeviceRepository::List(
+    const std::string& owner) {
+  namespace pg = userver::storages::postgres;
+  const auto rows = pg_cluster_->Execute(pg::ClusterHostType::kMaster,
+                                         sql::kDevicesList, owner);
+  std::vector<application::ports::AccountDevice> result;
+  for (const auto& row : rows) {
+    const auto id = row["device_id"].As<std::string>();
+    if (result.empty() || result.back().id != id) {
+      result.push_back({id, row["device_name"].As<std::optional<std::string>>(),
+                        row["client_type"].As<std::string>(),
+                        row["os_version"].As<std::optional<std::string>>(),
+                        row["app_version"].As<std::optional<std::string>>(),
+                        row["activity"].As<pg::TimePointTz>().GetUnderlying(),
+                        row["bound"].As<bool>()});
+    }
+    if (auto sid = row["sid"].As<std::optional<std::string>>()) {
+      result.back().sessions.push_back(
+          {*sid, row["family_id"].As<std::string>()});
+    }
+  }
+  return result;
+}
 }  // namespace smirkly::auth::infrastructure::postgres

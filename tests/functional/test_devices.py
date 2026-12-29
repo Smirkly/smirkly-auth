@@ -68,3 +68,45 @@ async def test_device_input_is_strict(service_client, pgsql):
         assert response.status == 400
         assert response.json()["code"] == "auth.token.validation_failed"
     assert (await _login(service_client, account, name="🚲" * 80)).status == 200
+
+
+def _bearer(response):
+    return _auth(response.json()["tokens"])
+
+
+async def _list(client, headers):
+    result = await client.get(DEVICES, headers=headers)
+    assert result.status == 200
+    return result.json()["devices"]
+
+
+async def test_device_list_keeps_families_across_rotation(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    first = await _login(service_client, owner)
+    second = await _login(service_client, owner, binding=first.json()["device_binding"],
+                          app_version="2.0")
+    devices = await _list(service_client, _bearer(first))
+    assert len(devices) == 2
+    current, = [d for d in devices if d["current"]]
+    legacy, = [d for d in devices if not d["current"]]
+    assert legacy["client_type"] == "unknown"
+    assert not legacy["bound"]
+    assert current["name"] == "Ноутбук"
+    assert current["bound"] and not current["trusted"]
+    assert current["client_type"] == "desktop"
+    assert current["app_version"] == "2.0"
+    assert current["os_version"] == "macOS 15"
+    assert current["last_seen_at"].endswith("Z")
+    assert set(current["actions"]) == {"rename", "forget_binding", "revoke"}
+    sessions = {s["id"]: s for s in current["sessions"]}
+    assert len(sessions) == 2
+    assert sessions[first.json()["session_id"]]["current"]
+    assert not sessions[second.json()["session_id"]]["current"]
+    rotated = await _refresh(service_client, _refresh_cookie_header(first))
+    after = await _list(service_client, _bearer(rotated))
+    assert len(after) == 2
+    same, = [d for d in after if d["current"]]
+    assert same["id"] == current["id"]
+    live, = [s for s in same["sessions"] if s["current"]]
+    assert live["id"] == rotated.json()["session_id"]
+    assert live["family_id"] == sessions[first.json()["session_id"]]["family_id"]

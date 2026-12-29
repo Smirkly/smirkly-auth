@@ -681,6 +681,9 @@ class FakeSignUpAttemptRepository final
 
 class FakeDeviceRepository final : public ports::DeviceRepository {
  public:
+  std::vector<ports::AccountDevice> List(const std::string&) override {
+    return {};
+  }
   std::optional<std::string> Recognize(ports::DbTransaction&,
                                        const ports::NewDeviceData&) override {
     return std::nullopt;
