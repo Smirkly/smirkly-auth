@@ -13,6 +13,11 @@ class PostgresEmailOutboxRepository final
       application::ports::DbTransaction& tx,
       const application::ports::EmailOutboxClaim& options) override;
 
+  [[nodiscard]] application::ports::DeliveryDecision BeginDelivery(
+      application::ports::DbTransaction& tx,
+      const application::ports::EmailOutboxEntry& job,
+      const application::ports::EmailOutboxClaim& options) override;
+
   [[nodiscard]] bool MarkSent(application::ports::DbTransaction& tx,
                               std::string_view id, std::string_view lease_id,
                               std::chrono::system_clock::time_point now,

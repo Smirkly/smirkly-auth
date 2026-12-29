@@ -301,3 +301,43 @@ async def test_smtp_uses_supported_language_and_english_fallback(
             body = message.get_content()
             if expected not in body or "UTC" not in body:
                 pytest.fail("Missing localized text or expiry", pytrace=False)
+
+
+@pytest.mark.parametrize("invalidate, expected", [
+    ("UPDATE email_verifications SET used_at = now()", ("dead", "challenge_inactive", True)),
+    ("UPDATE email_outbox SET lease_id = gen_random_uuid() WHERE id = NEW.id",
+     ("processing", None, False)),
+])
+async def test_worker_rechecks_challenge_and_lease_after_claim(
+    service_client, pgsql, worker, smtp, invalidate, expected,
+):
+    await _sign_up(service_client)
+    cursor = pgsql["auth"].cursor()
+    # AFTER runs after UPDATE RETURNING captures the worker's snapshot. A
+    # second job acts as a barrier so the no-send assertion cannot race SMTP.
+    cursor.execute(f"""
+        CREATE FUNCTION test_invalidate_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            {invalidate};
+            RETURN NULL;
+        END $$;
+        CREATE TRIGGER test_invalidate_claim AFTER UPDATE ON email_outbox
+        FOR EACH ROW WHEN (OLD.status = 'pending' AND NEW.status = 'processing'
+                           AND NEW.template = 'verification_code')
+        EXECUTE FUNCTION test_invalidate_claim();
+    """)
+    try:
+        cursor.execute("SELECT to_email FROM email_outbox")
+        requested = await service_client.post(
+            "/api/v0/auth/password/reset/request", json={"email": cursor.fetchone()[0]},
+        )
+        assert requested.status == 204
+        with worker(smtp.port):
+            _wait_for(cursor, """
+                SELECT status, last_error, payload = '{}'::jsonb
+                FROM email_outbox ORDER BY created_at
+            """, [expected, ("sent", "", True)])
+            assert smtp.messages.qsize() == 1
+    finally:
+        cursor.execute("DROP TRIGGER test_invalidate_claim ON email_outbox")
+        cursor.execute("DROP FUNCTION test_invalidate_claim()")

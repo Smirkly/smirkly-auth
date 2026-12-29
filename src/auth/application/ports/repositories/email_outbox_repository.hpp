@@ -38,6 +38,8 @@ struct EmailOutboxClaim {
   std::size_t max_token_attempts;
 };
 
+enum class DeliveryDecision { kReady, kPaused, kDiscarded, kLeaseLost };
+
 class EmailOutboxRepository {
  public:
   virtual ~EmailOutboxRepository() = default;
@@ -46,6 +48,10 @@ class EmailOutboxRepository {
 
   virtual std::optional<EmailOutboxEntry> ClaimNext(
       DbTransaction& tx, const EmailOutboxClaim& options) = 0;
+
+  [[nodiscard]] virtual DeliveryDecision BeginDelivery(
+      DbTransaction& tx, const EmailOutboxEntry& job,
+      const EmailOutboxClaim& options) = 0;
 
   [[nodiscard]] virtual bool MarkSent(DbTransaction& tx, std::string_view id,
                                       std::string_view lease_id,

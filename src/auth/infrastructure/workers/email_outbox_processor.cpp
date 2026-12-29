@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 
 #include <userver/formats/json.hpp>
 #include <userver/logging/log.hpp>
@@ -18,6 +19,43 @@
 #include <auth/infrastructure/workers/email_outbox_retry_policy.hpp>
 
 namespace smirkly::auth::infrastructure::workers {
+namespace {
+namespace ports = application::ports;
+
+ports::EmailOutboxClaim ClaimOptions(const EmailOutboxRuntimeConfig& cfg,
+                                     std::chrono::seconds minimum_lease) {
+  return {.delivery_enabled = cfg.processing_enabled,
+          .lease = std::max(cfg.stuck_timeout, minimum_lease),
+          .max_attempts = cfg.max_attempts,
+          .max_code_attempts = cfg.max_code_attempts,
+          .max_token_attempts = cfg.max_token_attempts};
+}
+
+using Message =
+    std::variant<ports::VerificationEmail, ports::PasswordResetEmail>;
+
+Message ParseMessage(const ports::EmailOutboxEntry& job) {
+  try {
+    const auto payload = userver::formats::json::FromString(job.payload_json);
+    const auto locale =
+        payload["locale"].As<std::string>("en") == "ru" ? "ru" : "en";
+    if (job.template_name == "verification_code") {
+      return ports::VerificationEmail{
+          job.to_email, payload["code"].As<std::string>(), job.correlation_id,
+          locale, job.expires_utc};
+    }
+    if (job.template_name == "password_reset") {
+      return ports::PasswordResetEmail{
+          job.to_email, payload["token"].As<std::string>(), job.correlation_id,
+          locale, job.expires_utc};
+    }
+  } catch (const std::exception&) {
+    throw ports::EmailDeliveryError("invalid email outbox payload", false);
+  }
+  throw ports::EmailDeliveryError("unknown email outbox template", false);
+}
+}  // namespace
+
 EmailOutboxProcessor::EmailOutboxProcessor(
     application::ports::TransactionManager& tx_manager,
     application::ports::EmailOutboxRepository& outbox_repo,
@@ -59,20 +97,15 @@ void EmailOutboxProcessor::Stop() noexcept {
 }
 
 void EmailOutboxProcessor::Tick() {
-  const auto cfg = runtime_config_provider_.Get();
-  for (std::size_t i = 0; i < cfg.batch_size; ++i) {
-    std::optional<application::ports::EmailOutboxEntry> claimed;
+  const auto batch_size = runtime_config_provider_.Get().batch_size;
+  for (std::size_t i = 0; i < batch_size; ++i) {
+    auto cfg = runtime_config_provider_.Get();
+    if (i >= cfg.batch_size) return;
+    std::optional<ports::EmailOutboxEntry> claimed;
     try {
       auto tx = tx_manager_.Begin("email_outbox.claim");
       claimed = outbox_repo_.ClaimNext(
-          *tx, {
-                   .delivery_enabled = cfg.processing_enabled,
-                   .lease = std::max(cfg.stuck_timeout,
-                                     static_config_.minimum_lease),
-                   .max_attempts = cfg.max_attempts,
-                   .max_code_attempts = cfg.max_code_attempts,
-                   .max_token_attempts = cfg.max_token_attempts,
-               });
+          *tx, ClaimOptions(cfg, static_config_.minimum_lease));
       tx->Commit();
     } catch (const std::exception&) {
       metrics_.RecordError(
@@ -100,43 +133,37 @@ void EmailOutboxProcessor::Tick() {
     std::string_view diagnostic;
     const auto attempt = static_cast<std::size_t>(job.attempts);
     try {
-      if (job.template_name == "verification_code") {
-        application::ports::VerificationEmail msg;
-        try {
-          const auto payload =
-              USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
-          msg.to_email = job.to_email;
-          msg.code = payload["code"].As<std::string>();
-          msg.locale =
-              payload["locale"].As<std::string>("en") == "ru" ? "ru" : "en";
-          msg.expires_utc = job.expires_utc;
-          msg.correlation_id = job.correlation_id;
-        } catch (const std::exception&) {
-          throw application::ports::EmailDeliveryError(
-              "invalid verification email outbox payload", false);
+      const auto message = ParseMessage(job);
+      // A claim is only a reservation. Recheck after its commit and release
+      // all database locks before handing the message to SMTP.
+      try {
+        cfg = runtime_config_provider_.Get();
+        auto tx = tx_manager_.Begin("email_outbox.begin_delivery");
+        const auto decision = outbox_repo_.BeginDelivery(
+            *tx, job, ClaimOptions(cfg, static_config_.minimum_lease));
+        tx->Commit();
+        if (decision == ports::DeliveryDecision::kPaused) return;
+        if (decision != ports::DeliveryDecision::kReady) {
+          metrics_.RecordDeliveryOutcome(
+              decision == ports::DeliveryDecision::kDiscarded
+                  ? Outcome::kDead
+                  : Outcome::kLeaseLost);
+          continue;
         }
-        sender_.SendVerificationEmail(msg);
-      } else if (job.template_name == "password_reset") {
-        application::ports::PasswordResetEmail msg;
-        try {
-          const auto payload =
-              USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
-          msg.to_email = job.to_email;
-          msg.token = payload["token"].As<std::string>();
-          msg.locale =
-              payload["locale"].As<std::string>("en") == "ru" ? "ru" : "en";
-          msg.expires_utc = job.expires_utc;
-          msg.correlation_id = job.correlation_id;
-        } catch (const std::exception&) {
-          throw application::ports::EmailDeliveryError(
-              "invalid password reset email outbox payload", false);
-        }
-        sender_.SendPasswordResetEmail(msg);
-      } else {
-        throw application::ports::EmailDeliveryError(
-            "unknown email outbox template: " + job.template_name, false);
+      } catch (const std::exception&) {
+        metrics_.RecordError(
+            ports::observability::EmailOutboxErrorStage::kClaim);
+        LOG_ERROR()
+            << "EmailOutboxProcessor: delivery eligibility check failed";
+        return;
       }
-
+      if (const auto* verification =
+              std::get_if<ports::VerificationEmail>(&message)) {
+        sender_.SendVerificationEmail(*verification);
+      } else {
+        sender_.SendPasswordResetEmail(
+            std::get<ports::PasswordResetEmail>(message));
+      }
     } catch (const std::exception& e) {
       const auto* error =
           dynamic_cast<const application::ports::EmailDeliveryError*>(&e);

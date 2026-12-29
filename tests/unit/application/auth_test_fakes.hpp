@@ -461,6 +461,11 @@ class UnusedEmailOutboxRepository final : public ports::EmailOutboxRepository {
       ports::DbTransaction&, const ports::EmailOutboxClaim&) override {
     return {};
   }
+  ports::DeliveryDecision BeginDelivery(
+      ports::DbTransaction&, const ports::EmailOutboxEntry&,
+      const ports::EmailOutboxClaim&) override {
+    throw std::logic_error("fake outbox never claims messages");
+  }
   bool MarkSent(ports::DbTransaction&, std::string_view, std::string_view,
                 std::chrono::system_clock::time_point,
                 std::string_view) override {

@@ -55,6 +55,27 @@ PostgresEmailOutboxRepository::ClaimNext(
   return entry;
 }
 
+application::ports::DeliveryDecision
+PostgresEmailOutboxRepository::BeginDelivery(
+    application::ports::DbTransaction& tx,
+    const application::ports::EmailOutboxEntry& job,
+    const application::ports::EmailOutboxClaim& options) {
+  using application::ports::DeliveryDecision;
+  auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::BeginDelivery");
+  const auto res = pg_tx.Native().Execute(
+      sql::kEmailOutboxBeginDelivery, job.id, job.lease_id,
+      options.delivery_enabled,
+      static_cast<std::int32_t>(options.lease.count()),
+      static_cast<std::int32_t>(options.max_attempts),
+      static_cast<std::int32_t>(options.max_code_attempts),
+      static_cast<std::int32_t>(options.max_token_attempts));
+  if (res.IsEmpty()) return DeliveryDecision::kLeaseLost;
+  const auto status = res[0]["status"].As<std::string>();
+  if (status == "processing") return DeliveryDecision::kReady;
+  if (status == "pending") return DeliveryDecision::kPaused;
+  return DeliveryDecision::kDiscarded;
+}
+
 bool PostgresEmailOutboxRepository::MarkSent(
     application::ports::DbTransaction& tx, std::string_view id,
     std::string_view lease_id, std::chrono::system_clock::time_point now,
