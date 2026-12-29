@@ -2,13 +2,13 @@
 
 ## Client rollout
 
-Apply migration 0017 and update all Auth servers and email workers before opting
-clients in. Keep existing session storage isolated by account and sign-in.
+Stop the old workers first. They discard unknown mail templates. Apply
+migration 0017 and update all Auth servers and workers before opting clients in. Keep existing session storage isolated by account and sign-in.
 Clients sending the original three fields to POST /api/v0/auth/token receive
 the same JSON, Bearer and refresh cookie as before. Each such password sign-in
 registers a separate unknown installation. No existing records are merged.
 Rolling back the binary preserves v0 sessions. Stop using the extension first.
-The down migration discards bindings and history. Back up before reverting it.
+The down migration discards bindings, history and security alert jobs. Back up before reverting it.
 
 A client can add the following object to a password sign-in.
 
@@ -43,8 +43,8 @@ subsequent logins. Never log any part of token requests or responses.
 * DELETE /devices/{device_id}/binding forgets the binding, preserving sessions.
 * DELETE /devices/{device_id} forgets the binding and revokes every active
   family there. Clear the cookie when this includes the caller. Refresh with
-  the saved cookie and API use with an old Bearer will fail. Chat's independent
-  JWT verification may continue until expiry pending stage C.
+  the saved cookie and API use with an old Bearer will fail. [Updated Chat](chat-access.md)
+  checks access within 30 seconds. Older instances can accept the JWT until expiry.
 * To revoke one family use DELETE /sessions/{session_id} with the displayed sid.
   A rotated sid still identifies that family. Trust is always false until the
   separately confirmed trust workflow in stage E.
@@ -64,7 +64,9 @@ Use application/json for PATCH. Unsupported media types return 415.
 
 Security events commit with the corresponding state change. New devices,
 binding removal and password changes enqueue mail to the verified address
-with UTC time and directions to the device list. Routine rotations and
+with UTC time and directions to the device list. Alerts use English until
+an account language preference exists. Claims recheck the verified recipient
+and event owner before SMTP. Routine rotations and
 recognized logins send no alert. Retries reuse one outbox job per event.
 SMTP acceptance during a transport failure can still lead to repeat delivery.
 History exposes no IP, user agent, raw login identifier, verifier or secret.
@@ -76,4 +78,5 @@ on the stage A copy rehearsal.
 Auth HTTP and PostgreSQL cover client compatibility, persisted effects, owner
 isolation, metadata validation, retained family identity, paging and retries.
 Platform HTTPS with independent cookie jars and Mailpit verifies actual cookie
-rejection and delivery, which the worker-disabled Auth tests cannot establish.
+rejection and delivery. A separate Auth test starts a private worker against
+a local SMTP receiver and checks the alert body and final queue state.

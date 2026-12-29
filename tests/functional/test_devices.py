@@ -224,3 +224,34 @@ async def test_alerts_are_atomic_and_do_not_repeat(service_client, pgsql, pgsql_
         GROUP BY 1
     """, (owner["email"],))
     assert dict(cursor.fetchall()) == {"new_device": 2, "binding_removed": 1, "password_changed": 1}
+
+
+async def test_current_device_revocation_clears_cookie_and_chat_access(
+    service_client, monitor_client, pgsql, service_source_dir,
+):
+    import yaml
+    from openapi_schema_validator import OAS30ReadValidator, oas30_format_checker
+    from test_auth_context_sessions import _assert_refresh_cookie, _reauthenticate
+
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    root = OAS30ReadValidator(spec, format_checker=oas30_format_checker)
+    owner = await _create_signed_in_user(service_client, pgsql)
+    login = await _login(service_client, owner)
+    sign_in = root.evolve(schema=spec["components"]["schemas"]["SignInResponse"])
+    assert sign_in.is_valid(login.json())
+    reauth = await _reauthenticate(service_client, login.json()["tokens"], password=owner["password"])
+    assert reauth.status == 200
+    for path in (DEVICES, EVENTS):
+        response = await service_client.get(path, headers=_bearer(reauth))
+        schema = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert root.evolve(schema=schema).is_valid(response.json())
+    current, = [d for d in await _list(service_client, _bearer(reauth)) if d["current"]]
+    revoked = await service_client.delete(f"{DEVICES}/{current['id']}", headers=_bearer(reauth))
+    assert revoked.status == 204
+    _assert_refresh_cookie(revoked)
+    assert (await _refresh(service_client, _refresh_cookie_header(reauth))).status == 400
+    for headers, status in ((_bearer(login), 401), (_bearer(reauth), 401), (_auth(owner), 204)):
+        result = await monitor_client.post("/internal/v1/chat/access", headers=headers)
+        assert result.status == status
+    new = await _login(service_client, owner, binding=login.json()["device_binding"])
+    assert "device_binding" in new.json()

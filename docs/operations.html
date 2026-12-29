@@ -180,9 +180,9 @@ psql -X -v ON_ERROR_STOP=1 -x -f scripts/retention.sql</code></pre>
                     device still linked to a session, including other candidates.</td>
                 </tr>
                 <tr>
-                  <td>Sign-in history (planned)</td>
-                  <td>90 days from the event, excluding active dependencies. v0 has no separate
-                    history table or counter. Rate-limit attempts follow their own policy.</td>
+                  <td><code>security_events</code></td>
+                  <td>90 days from the event. The API hides older events and the worker
+                    discards alerts outside that window. Rate-limit attempts follow their own policy.</td>
                 </tr>
               </tbody>
             </table>
