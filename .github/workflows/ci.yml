@@ -197,3 +197,6 @@ jobs:
                 test "$(docker inspect --format '{{.Config.User}}' smirkly-auth:ci)" = "smirkly-auth"
                 docker run --rm --entrypoint /bin/sh smirkly-auth:ci -c \
                     'test "$(id -u)" = 10001 && test -w /var/cache/smirkly-auth'
+
+          - name: Verify the production entrypoint, database upgrade and restart
+            run: bash tests/image/test_production.sh smirkly-auth:ci
