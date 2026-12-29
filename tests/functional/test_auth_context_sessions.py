@@ -109,7 +109,7 @@ async def _two_sessions(service_client, pgsql):
 
 
 async def test_protected_routes_reject_missing_and_invalid_tokens(service_client):
-    change_password = {"current_password": "current", "new_password": "new"}
+    change_password = {"current_password": "current", "new_password": "Maple harbor June!"}
     routes = [
         (service_client.get, "/api/v0/users/me", {}, False),
         (service_client.get, "/api/v0/users/me/sessions", {}, False),
@@ -403,6 +403,12 @@ async def test_invalid_password_change_never_touches_session(service_client, pgs
         {"new_password": ""}, {"new_password": "🌊" * 257},
         {"new_password": "Too short"}, {"new_password": "passwordpassword"},
     ]:
+        missing = await service_client.post(
+            "/api/v0/auth/password/change", json={**data, **invalid},
+        )
+        assert missing.status == 401
+        assert missing.headers["WWW-Authenticate"] == "Bearer"
+        assert "Set-Cookie" not in missing.headers
         for token in (account["access_token"], "invalid"):
             response = await service_client.post(
                 "/api/v0/auth/password/change", json={**data, **invalid},
