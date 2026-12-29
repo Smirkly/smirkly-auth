@@ -681,6 +681,10 @@ class FakeSignUpAttemptRepository final
 
 class FakeDeviceRepository final : public ports::DeviceRepository {
  public:
+  std::optional<std::string> Recognize(ports::DbTransaction&,
+                                       const ports::NewDeviceData&) override {
+    return std::nullopt;
+  }
   domain::Device Insert(ports::DbTransaction&,
                         const ports::NewDeviceData& data) override {
     domain::Device device;

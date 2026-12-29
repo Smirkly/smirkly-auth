@@ -5,6 +5,7 @@ INSERT INTO devices (
     os_version,
     app_version,
     fingerprint,
+    binding_hash,
     last_seen_at
 )
 VALUES (
@@ -14,6 +15,7 @@ VALUES (
            $4,
            $5,
            $6,
+           $7,
            NOW()
        )
 RETURNING

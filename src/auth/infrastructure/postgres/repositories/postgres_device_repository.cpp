@@ -15,6 +15,17 @@ PostgresDeviceRepository::PostgresDeviceRepository(
     USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster)
     : pg_cluster_(std::move(pg_cluster)) {}
 
+std::optional<std::string> PostgresDeviceRepository::Recognize(
+    application::ports::DbTransaction& tx,
+    const application::ports::NewDeviceData& data) {
+  auto& pg_tx = AsPgTx(tx, "PostgresDeviceRepository::Recognize");
+  const auto result = pg_tx.Native().Execute(
+      sql::kDevicesRecognize, data.user_id, data.binding_hash,
+      mappers::ToPg(data.device_type), data.os_version, data.app_version);
+  if (result.IsEmpty()) return std::nullopt;
+  return result.AsSingleRow<std::string>();
+}
+
 domain::entities::Device PostgresDeviceRepository::Insert(
     application::ports::DbTransaction& tx,
     const application::ports::NewDeviceData& data) {
@@ -23,7 +34,7 @@ domain::entities::Device PostgresDeviceRepository::Insert(
   const auto res = pg_tx.Native().Execute(
       sql::kDevicesInsert, data.user_id,
       std::string(mappers::ToPg(data.device_type)), data.device_name,
-      data.os_version, data.app_version, data.fingerprint);
+      data.os_version, data.app_version, data.fingerprint, data.binding_hash);
 
   const auto row =
       res.AsSingleRow<types::DevicePg>(userver::storages::postgres::kRowTag);

@@ -21,6 +21,9 @@ class PostgresDeviceRepository final
   explicit PostgresDeviceRepository(
       USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster);
 
+  std::optional<std::string> Recognize(
+      application::ports::DbTransaction& tx,
+      const application::ports::NewDeviceData& data) override;
   domain::entities::Device Insert(
       application::ports::DbTransaction& tx,
       const application::ports::NewDeviceData& data) override;

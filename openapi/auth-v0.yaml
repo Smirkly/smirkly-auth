@@ -572,6 +572,27 @@ components:
           minLength: 1
           maxLength: 256
 
+    DeviceLabel:
+      type: string
+      minLength: 1
+      maxLength: 80
+      pattern: '^(?=.*\S)[^\x00-\x1f\x7f-\x9f]+$'
+    DeviceBinding:
+      type: string
+      format: password
+      pattern: '^[a-zA-Z0-9_-]{43}$'
+      description: Store per account on this installation. Never log or send on refresh.
+    Installation:
+      type: object
+      required: [client_type, name, os_version, app_version]
+      additionalProperties: false
+      properties:
+        client_type: {type: string, enum: [desktop, web, android, ios]}
+        name: {$ref: '#/components/schemas/DeviceLabel'}
+        os_version: {$ref: '#/components/schemas/DeviceLabel'}
+        app_version: {$ref: '#/components/schemas/DeviceLabel'}
+        binding: {$ref: '#/components/schemas/DeviceBinding'}
+
     SignInRequest:
       type: object
       required: [type, password]
@@ -584,6 +605,7 @@ components:
         type:
           type: string
           enum: [password]
+        device: {$ref: '#/components/schemas/Installation'}
         username:
           $ref: '#/components/schemas/UsernameInput'
         email:
@@ -702,6 +724,7 @@ components:
       required: [user, session_id, tokens, authenticated_at, absolute_expires_at]
       additionalProperties: false
       properties:
+        device_binding: {$ref: '#/components/schemas/DeviceBinding'}
         user:
           $ref: '#/components/schemas/User'
         authenticated_at:

@@ -38,12 +38,15 @@ application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
   cmd.email = dto.email;
   cmd.phone = dto.phone;
   cmd.password = dto.password;
+  cmd.device = dto.device;
   return cmd;
 }
 
 json::Value ToSessionJson(const application::contracts::SignInResult& result) {
   json::ValueBuilder response;
   WriteSession(response, result, result.tokens.access_token);
+  if (result.device_binding)
+    response["device_binding"] = *result.device_binding;
   response["user"]["id"] = result.user.id;
   response["user"]["username"] = result.user.username;
 
