@@ -110,21 +110,26 @@ async def test_rotation_and_retirement(
         keys = call(jwks)[1]["keys"]
         assert {k["kid"] for k in keys} == {"next", old["kid"]}
         assert all(set(k) == {"kid", "use", "alg", "kty", "n", "e"} for k in keys)
-        assert call(me, token=owner["access_token"])[0].status == 200
+        authorized, _ = call(me, token=owner["access_token"])
+        assert authorized.status == 200
         response, rotated = call(path, cookie=owner["refresh_cookie"])
         assert response.status == 200
-        assert call(me, token=rotated["tokens"]["access_token"])[0].status == 200
+        authorized, _ = call(me, token=rotated["tokens"]["access_token"])
+        assert authorized.status == 200
         replay = call(path, cookie=owner["refresh_cookie"])[0]
         assert replay.status == 400
-        assert call(path, cookie=_refresh_cookie_header(response))[0].status == 400
+        denied, _ = call(path, cookie=_refresh_cookie_header(response))
+        assert denied.status == 400
         response, rotated = call(path, cookie=peer["refresh_cookie"])
         assert response.status == 200
 
     auth["rotation"] = {"jwt": {"kid": "next", "public_key": public, "verify": []}}
     with replica(document, private) as call:
         assert len(call(jwks)[1]["keys"]) == 1
-        assert call(me, token=rotated["tokens"]["access_token"])[0].status == 200
-        assert call(path, cookie=_refresh_cookie_header(response))[0].status == 200
+        authorized, _ = call(me, token=rotated["tokens"]["access_token"])
+        assert authorized.status == 200
+        refreshed, _ = call(path, cookie=_refresh_cookie_header(response))
+        assert refreshed.status == 200
 
 
 async def test_verification_and_reset_use_independent_overlap(
