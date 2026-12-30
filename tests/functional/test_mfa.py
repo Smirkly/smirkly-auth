@@ -114,3 +114,45 @@ async def test_totp_requires_first_code_and_recovery_only_allows_rebinding(servi
     assert (await recover()).status == 403
     assert (await service_client.get("/api/v0/users/me", headers=_auth(owner))).status == 401
     assert (await _login(service_client, owner, totp=_totp(new_secret, new_step + 1))).status == 200
+
+
+async def test_device_trust_is_separate_from_binding_and_limited_to_sign_in(service_client, pgsql):
+    import time
+    from test_devices import CLIENT, DEVICES, _list
+    owner, _ = await _two_sessions(service_client, pgsql)
+    login = await _login(service_client, owner, device=CLIENT)
+    binding = login.json()["device_binding"]
+    owner["access_token"] = login.json()["tokens"]["access_token"]
+    current, = [d for d in await _list(service_client, _auth(owner)) if d["current"]]
+    proof = await _proof(service_client, owner, "totp_enroll")
+    start = await service_client.post(ENROLL, headers=_auth(owner), json={"proof": proof})
+    secret = start.json()["secret"]
+    step = int(time.time()) // 30
+    confirm = await service_client.post(CONFIRM, headers=_auth(owner), json={
+        "enrollment": start.json()["enrollment"], "totp": _totp(secret, step),
+    })
+    assert confirm.status == 200
+    path = f"{DEVICES}/{current['id']}/trust"
+    target = current["id"]
+    proof = await _proof(service_client, owner, "device_trust", target=target,
+                         totp=_totp(secret, step + 1))
+    grant = await service_client.post(path, headers=_auth(owner), json={"proof": proof})
+    assert grant.status == 200
+    assert grant.json()["expires_in"] == 30 * 86400
+    token = grant.json()["trust_token"]
+    device = {**CLIENT, "binding": binding}
+    assert (await _login(service_client, owner, device=device)).status == 403
+    wrong = {**CLIENT, "binding": "a" * 43}
+    assert (await _login(service_client, owner, device=wrong, trust_token=token)).status == 403
+    allowed = await _login(service_client, owner, device=device, trust_token=token)
+    assert allowed.status == 200
+    trusted, = [d for d in await _list(service_client, _bearer(allowed)) if d["trusted"]]
+    assert trusted["id"] == target
+    assert trusted["trusted_until"].endswith("Z")
+    extra = await service_client.post(PROOFS, headers=_bearer(allowed), json={
+        "action": "recovery_codes", "password": owner["password"],
+    })
+    assert extra.status == 403
+    assert (await service_client.delete(path, headers=_auth(owner))).status == 204
+    assert (await _login(service_client, owner, device=device, trust_token=token)).status == 403
+    assert (await service_client.get(DEVICES, headers=_bearer(allowed))).status == 200
