@@ -86,7 +86,9 @@ UTEST(AuthSecrets, RejectsEmptyOrUnrenderedJwtKeyFiles) {
   settings.public_key_path = file.GetPath();
   for (const auto* invalid : {"", " \n\t", "<no value>\n"}) {
     fs::RewriteFileContents(file.GetPath(), invalid);
-    EXPECT_THROW(config::LoadJwtConfig(settings), std::runtime_error);
+    EXPECT_THROW(
+        config::LoadJwtConfig(settings, config::AuthSecrets{ValidDocument()}),
+        std::runtime_error);
   }
 }
 
