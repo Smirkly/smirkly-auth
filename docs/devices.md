@@ -2,11 +2,18 @@
 
 ## Client rollout
 
+Use a fresh database or upgrade from version 0016 or earlier. Recreate
+disposable test databases that ran a pre-release 0017. Migration tools
+skip a version already recorded as applied, leaving the activity backfill
+and alert eligibility view missing. For retained data, restore a pre-0017
+backup on a separate database and rehearse the upgrade there first.
+
 Stop the old workers first. They discard unknown mail templates. Apply
 migration 0017 and update all Auth servers and workers before opting clients in. Keep existing session storage isolated by account and sign-in.
 Clients sending the original three fields to POST /api/v0/auth/token receive
 the same JSON, Bearer and refresh cookie as before. Each such password sign-in
-registers a separate unknown installation. No existing records are merged.
+registers a separate unknown installation. Migration 0017 preserves existing device records and restores their most
+recent activity from session creation and last-use times.
 Rolling back the binary preserves v0 sessions. Stop using the extension first.
 The down migration discards bindings, history and security alert jobs. Back up before reverting it.
 
@@ -17,7 +24,8 @@ A client can add the following object to a password sign-in.
 ```
 
 All four fields are required. The name and versions are nonblank display
-strings of 1–80 Unicode code points without controls. Allowed client types are
+strings of 1–80 Unicode code points without C0, DEL or C1 controls.
+Emoji sequences can contain a zero-width joiner. Each code point counts. Allowed client types are
 web, android, ios and desktop. Treat every label as untrusted display text.
 Never use a client identifier, IP, fingerprint or label to infer ownership.
 
@@ -50,7 +58,8 @@ subsequent logins. Never log any part of token requests or responses.
   separately confirmed trust workflow in stage E.
 * GET /security-events returns the latest 90 days in descending event ID order.
   Send limit (1–100, default 20) and pass next_before as before for the next
-  page. IDs are decimal strings, exclusive cursors. A null cursor ends paging.
+  page. IDs are decimal strings from 1 through 9223372036854775807 without
+  leading zeros. Each cursor excludes its own event. A null cursor ends paging.
   Each entry contains id, type, occurred_at (UTC), outcome and nullable device_id.
   History covers successful and rejected password sign-ins for identifiable
   owners, explicit session revocations, binding removal and password changes.

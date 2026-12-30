@@ -34,9 +34,11 @@ Each Chat instance validates JWTs locally and checks Auth before admitting
 a connection, including after a restart. For existing sockets, check again
 before 30 seconds from the **start** of the last successful request, measured
 with a monotonic clock. Ignore stale responses. Stop access on denial and
-suspend or close if no fresh success arrives by the deadline, including
-during a network outage. Never extend access past JWT expiry. Distinguish
-normal expiry from revocation and temporary unavailability on the client.
+suspend commands and live delivery when a recheck fails. Discard queued
+events, report `chat.access_unavailable` for commands and retry the check
+after one second. A new 204 restores access on the same connection. Never
+extend access past JWT expiry. Expiry closes the socket with code 1008,
+revocation with 4401.
 
 Auth reads one primary database snapshot, beginning at the verified subject
 and session ID. It follows replacements within that account and token family.
@@ -53,5 +55,6 @@ background delivery process is required.
 
 Verify the bound on two Chat instances with open sockets and reconnects.
 Exercise rotation, revocation, unrelated sessions, outage and restart.
-Handshake and socket closure tests alone cannot establish message delivery
-cutoff until Chat implements message delivery.
+On each instance verify that a revoked socket cannot send or receive
+messages and that an authorized peer continues to exchange messages.
+After an outage, verify recovery on the original authorized socket.
