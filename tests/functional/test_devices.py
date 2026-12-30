@@ -299,3 +299,20 @@ async def test_device_label_matches_login_and_rename_contract(
             for headers in (_auth(owner), _bearer(login)):
                 current, = [d for d in await _list(service_client, headers) if d["current"]]
                 assert current["name"] == label
+
+
+async def test_history_cursor_matches_positive_int64_contract(
+    service_client, pgsql, device_contract,
+):
+    spec, root = device_contract
+    parameters = spec["paths"][EVENTS]["get"]["parameters"]
+    schema = root.evolve(schema=next(p["schema"] for p in parameters if p["name"] == "before"))
+    owner = await _create_signed_in_user(service_client, pgsql)
+    for cursor, valid in (
+        ("1", True), ("01", False), ("0", False), ("-1", False),
+        ("9223372036854775807", True), ("9223372036854775808", False),
+        ("9999999999999999999", False), ("10000000000000000000", False),
+    ):
+        assert schema.is_valid(cursor) is valid
+        result = await service_client.get(f"{EVENTS}?before={cursor}", headers=_auth(owner))
+        assert result.status == (200 if valid else 400)
