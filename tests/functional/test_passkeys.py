@@ -6,7 +6,7 @@ import secrets
 import subprocess
 
 from test_mfa import _proof
-from test_auth_context_sessions import _two_sessions
+from test_auth_context_sessions import _two_sessions, _assert_token_response
 from test_devices import _auth, _bearer
 
 OPTIONS = "/api/v0/auth/passkeys/options"
@@ -67,6 +67,18 @@ class Credential:
                 "id": _encode(self.id), "clientDataJSON": _encode(_client(options, "create", origin)),
                 "authenticatorData": _encode(data)}
 
+    def assertion(self, options, *, purpose="sign_in", flags=5, origin="https://localhost:18443",
+                  rp="localhost", count=1):
+        client = _client(options, "get", origin)
+        data = hashlib.sha256(rp.encode()).digest() + bytes([flags]) + count.to_bytes(4, "big")
+        signature = subprocess.check_output(
+            ["openssl", "dgst", "-sha256", "-sign", self.path],
+            input=data + hashlib.sha256(client).digest(),
+        )
+        return {"purpose": purpose, "challenge": options["challenge"], "id": _encode(self.id),
+                "clientDataJSON": _encode(client), "userHandle": self.handle,
+                "authenticatorData": _encode(data), "signature": _encode(signature)}
+
 
 async def _registration(client, owner, key, name, **extra):
     options = await _options(client, "register", _auth(owner), name=name)
@@ -102,3 +114,42 @@ async def test_passkeys_registration_binds_name_session_rp_origin_and_uv(service
     ]
     options = await _options(service_client, "register", _auth(owner), name="Phone")
     assert options["excludeCredentials"] == [{"id": _encode(key.id), "type": "public-key"}]
+
+
+async def _register(client, owner, key, name):
+    request = await _registration(client, owner, key, name)
+    assert (await client.post(FINISH, headers=_auth(owner), json=request)).status == 204
+
+
+async def test_passkeys_login_cancellation_expiry_and_concurrent_replay(service_client, pgsql, tmp_path):
+    owner, _ = await _two_sessions(service_client, pgsql)
+    key = Credential(tmp_path / "key")
+    await _register(service_client, owner, key, "Phone")
+
+    async def denied(request):
+        result = await service_client.post(FINISH, json=request)
+        assert result.status == 403
+        assert "Set-Cookie" not in result.headers
+
+    for changes in ({"flags": 1}, {"flags": 4}, {"rp": "other.test"}, {"origin": "https://other.test"}):
+        await denied(key.assertion(await _options(service_client, "sign_in"), **changes))
+    expired = key.assertion(await _options(service_client, "sign_in"))
+    pgsql["auth"].cursor().execute("UPDATE passkey_challenges SET expires_at = now()")
+    await denied(expired)
+    cancelled = key.assertion(await _options(service_client, "sign_in"))
+    result = await service_client.post("/api/v0/auth/passkeys/cancel", json={
+        "purpose": "sign_in", "challenge": cancelled["challenge"],
+    })
+    assert result.status == 204
+    await denied(cancelled)
+    request = key.assertion(await _options(service_client, "sign_in"))
+    await denied({**request, "userHandle": _encode(b"unrelated user")})
+    await denied({**request, "signature": _encode(b"bad signature")})
+    assert (await _list(service_client, owner))[0]["last_used_at"] is None
+    results = await asyncio.gather(*(service_client.post(FINISH, json=request) for _ in range(2)))
+    assert sorted(result.status for result in results) == [200, 403]
+    success = next(result for result in results if result.status == 200)
+    _assert_token_response(success)
+    assert success.json()["user"]["username"] == owner["username"]
+    assert isinstance((await _list(service_client, owner))[0]["last_used_at"], int)
+    await denied(key.assertion(await _options(service_client, "sign_in"), count=1))
