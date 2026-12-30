@@ -12,8 +12,10 @@ bool PostgresPasskeyRepository::Issue(Tx& tx, const Scope& scope,
     owner = scope.context->user_id.Value();
     session = scope.context->session_id.Value();
   }
-  return !AsPgTx(tx, "issue passkey challenge")
-              .Native()
+  auto& native = AsPgTx(tx, "issue passkey challenge").Native();
+  // Authenticated requests already serialize under the owner lock.
+  if (!scope.context) native.Execute(sql::kPasskeysLockBucket, bucket);
+  return !native
               .Execute(sql::kPasskeysIssue, verifier, scope.purpose, owner,
                        session, scope.action, scope.target, bucket)
               .IsEmpty();

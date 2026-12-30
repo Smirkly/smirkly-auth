@@ -31,7 +31,7 @@ PasskeyService::Options PasskeyService::Begin(
   if (origin_.empty()) throw errors::MfaUnavailable("passkeys disabled");
   auto& deps = auth_.deps_;
   auto tx = deps.transactions.Begin("auth.passkeys.begin");
-  auto bucket = deps.factor_security.Verifier("ip:" + meta.ip.value_or(""));
+  std::string bucket;
   Options options{rp_id_, deps.refresh_tokens.Generate(), {}, {}};
   if (scope.context) {
     const auto& ctx = *scope.context;
@@ -41,6 +41,9 @@ PasskeyService::Options PasskeyService::Begin(
     options.username = user->username;
     options.keys = keys_.List(*tx, ctx.user_id);
     bucket = ctx.user_id.Value();
+  } else {
+    bucket =
+        deps.refresh_token_hasher.Hash("passkey-ip:" + meta.ip.value_or(""));
   }
   if (!keys_.Issue(*tx, scope, Verifier(options.challenge), bucket))
     throw errors::TooManySignInAttempts("too many pending passkey requests");
