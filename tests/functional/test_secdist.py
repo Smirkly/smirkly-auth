@@ -128,3 +128,10 @@ def test_rejects_mismatched_signing_key(check_startup_failure, service_secdist_p
         "jwt": {"kid": "wrong", "public_key": public, "verify": []},
     }
     check_startup_failure(json.dumps(document), "JWT signing key mismatch", [public])
+
+
+def test_rejects_duplicate_previous_pepper(check_startup_failure, service_secdist_path):
+    document = json.loads(service_secdist_path.read_text())
+    previous = document["auth"]["refresh_token_pepper"]
+    document["auth"]["rotation"] = {"previous_refresh_token_pepper": previous}
+    check_startup_failure(json.dumps(document), "duplicate secdist pepper version", [previous])
