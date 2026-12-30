@@ -36,10 +36,17 @@ std::string AuthenticationService::ConfirmAction(
   if (!current || current->password != owner->password)
     throw errors::InvalidCredentials("invalid credentials");
   VerifyFactor(*tx, ctx.user_id, totp);
+  auto proof = IssueActionProof(*tx, ctx, action, target);
+  tx->Commit();
+  return proof;
+}
+
+std::string AuthenticationService::IssueActionProof(
+    ports::DbTransaction& tx, const contracts::AuthContext& ctx,
+    const std::string& action, const std::string& target) {
   const auto proof = deps_.refresh_tokens.Generate();
   deps_.factors.Issue(
-      *tx, ctx, deps_.factor_security.Verifier(Scope(action, target, proof)));
-  tx->Commit();
+      tx, ctx, deps_.factor_security.Verifier(Scope(action, target, proof)));
   return proof;
 }
 

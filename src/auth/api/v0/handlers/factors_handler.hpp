@@ -11,6 +11,8 @@ class FactorHandler : public AuthJsonHandler {
                 const userver::components::ComponentContext& context);
 
  protected:
+  static bool ValidScope(const std::optional<std::string>& action,
+                         const std::optional<std::string>& target);
   Value Confirm(const HttpRequest&, const Value&, bool recovery) const;
   bool RequiresJsonContentType() const override { return true; }
   application::services::AuthenticationService& authentication_;

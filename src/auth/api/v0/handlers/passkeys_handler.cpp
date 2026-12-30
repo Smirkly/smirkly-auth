@@ -41,6 +41,14 @@ PasskeyOptionsHandler::Value PasskeyOptionsHandler::Handle(
     scope.target = *name;
     scope.action = "passkey_add";
     scope.context = auth::RequireAccessContext(request, authentication_);
+  } else if (*purpose == "confirm") {
+    const auto action = utils::GetString(body, "action");
+    const auto target = utils::GetString(body, "target");
+    if (!ValidScope(action, target) || body.GetSize() != (target ? 3u : 2u))
+      return invalid();
+    scope.action = *action;
+    scope.target = target.value_or("");
+    scope.context = auth::RequireAccessContext(request, authentication_);
   } else if (*purpose != "sign_in" || body.GetSize() != 1 ||
              request.HasHeader("Authorization"))
     return invalid();
@@ -121,11 +129,19 @@ PasskeyFinishHandler::Value PasskeyFinishHandler::Handle(
     return invalid();
   const application::ports::security::PasskeyResponse response{*id, *challenge,
                                                                *client, *data};
-  if (*purpose == "sign_in") {
+  if (*purpose == "sign_in" || *purpose == "confirm") {
     const auto handle = utils::GetString(body, "userHandle");
     const auto signature = utils::GetString(body, "signature");
-    if (!Encoded(handle, 86) || !Encoded(signature, 256) ||
-        body.GetSize() != 7 || request.HasHeader("Authorization") ||
+    if (!Encoded(handle, 86) || !Encoded(signature, 256) || body.GetSize() != 7)
+      return invalid();
+    if (*purpose == "confirm") {
+      const auto ctx = auth::RequireAccessContext(request, authentication_);
+      json::ValueBuilder result;
+      result["proof"] = keys_.Confirm(ctx, {response, *handle, *signature});
+      result["expires_in"] = 300;
+      return result.ExtractValue();
+    }
+    if (request.HasHeader("Authorization") ||
         (request.HasHeader("Sec-Fetch-Site") &&
          request.GetHeader("Sec-Fetch-Site") != "same-origin"))
       return invalid();
@@ -161,4 +177,16 @@ PasskeyCancelHandler::Value PasskeyCancelHandler::Handle(
   return NoContent(request);
 }
 
+PasskeyRemoveHandler::Value PasskeyRemoveHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
+  const auto id = utils::GetString(body, "id");
+  const auto proof = utils::GetString(body, "proof");
+  if (!Encoded(id, 1364) || !Encoded(proof, 43) || proof->size() != 43 ||
+      body.GetSize() != 2)
+    return utils::BadRequestResponse(request, "auth.passkey.validation_failed",
+                                     "invalid passkey removal");
+  keys_.Remove(auth::RequireAccessContext(request, authentication_), *id,
+               *proof);
+  return NoContent(request);
+}
 }  // namespace smirkly::auth::api::v0::handlers

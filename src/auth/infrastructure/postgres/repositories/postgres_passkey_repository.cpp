@@ -82,4 +82,11 @@ bool PostgresPasskeyRepository::Use(Tx& tx, const UserId& user,
               .IsEmpty();
 }
 
+bool PostgresPasskeyRepository::Remove(Tx& tx, const UserId& owner,
+                                       const std::string& id) {
+  return !AsPgTx(tx, "remove passkey")
+              .Native()
+              .Execute(sql::kPasskeysRemove, owner.Value(), id)
+              .IsEmpty();
+}
 }  // namespace smirkly::auth::infrastructure::postgres

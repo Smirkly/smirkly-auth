@@ -27,6 +27,11 @@ class PasskeyService final {
   void Cancel(const std::optional<contracts::AuthContext>&,
               const std::string& purpose, const std::string& challenge);
 
+  std::string Confirm(const contracts::AuthContext&,
+                      const ports::security::PasskeyAssertion&);
+  void Remove(const contracts::AuthContext&, const std::string& id,
+              const std::string& proof);
+
  private:
   ports::PasskeyScope Verify(ports::DbTransaction&,
                              const std::optional<contracts::AuthContext>&,

@@ -113,4 +113,27 @@ contracts::SignInResult PasskeyService::SignIn(
   return auth_.IssueSession(*tx, *user, {}, meta, runtime.session);
 }
 
+std::string PasskeyService::Confirm(
+    const contracts::AuthContext& ctx,
+    const ports::security::PasskeyAssertion& assertion) {
+  auto tx = auth_.deps_.transactions.Begin("auth.passkeys.confirm");
+  auth_.LockCurrent(*tx, ctx);
+  const auto credential = keys_.Find(*tx, assertion.response.id);
+  if (!credential) throw errors::MfaRejected("passkey rejected");
+  const auto scope = Verify(*tx, ctx, assertion, *credential);
+  if (scope.action == "passkey_remove" && scope.target == assertion.response.id)
+    throw errors::MfaRejected("confirm using a surviving method");
+  auto proof = auth_.IssueActionProof(*tx, ctx, scope.action, scope.target);
+  tx->Commit();
+  return proof;
+}
+
+void PasskeyService::Remove(const contracts::AuthContext& ctx,
+                            const std::string& id, const std::string& proof) {
+  auto tx = auth_.deps_.transactions.Begin("auth.passkeys.remove");
+  auth_.ConsumeActionProof(*tx, ctx, "passkey_remove", id, proof);
+  if (!keys_.Remove(*tx, ctx.user_id, id))
+    throw errors::MfaRejected("passkey rejected");
+  tx->Commit();
+}
 }  // namespace smirkly::auth::application::services

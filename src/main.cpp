@@ -97,6 +97,7 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::PasskeyListHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyFinishHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyCancelHandler>()
+          .Append<smirkly::auth::api::v0::handlers::PasskeyRemoveHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyOptionsHandler>()
           .Append<smirkly::auth::api::v0::handlers::ActionProofHandler>()
           .Append<smirkly::auth::api::v0::handlers::RecoveryCodesHandler>()

@@ -43,4 +43,12 @@ class PasskeyCancelHandler final : public PasskeyHandler {
  private:
   Value Handle(const HttpRequest&, const Value&) const override;
 };
+class PasskeyRemoveHandler final : public PasskeyHandler {
+ public:
+  using PasskeyHandler::PasskeyHandler;
+  static constexpr std::string_view kName = "handler-auth-passkey-remove";
+
+ private:
+  Value Handle(const HttpRequest&, const Value&) const override;
+};
 }  // namespace smirkly::auth::api::v0::handlers

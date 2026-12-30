@@ -98,6 +98,9 @@ class AuthenticationService final {
                                        const contracts::SignInCommand&,
                                        const contracts::RequestMeta&,
                                        const policies::SessionPolicy&);
+  std::string IssueActionProof(ports::DbTransaction&,
+                               const contracts::AuthContext&,
+                               const std::string&, const std::string&);
   void VerifyFactor(ports::DbTransaction&, const domain::UserId&,
                     const std::string& code);
   std::vector<std::string> IssueRecoveryCodes(ports::DbTransaction&,

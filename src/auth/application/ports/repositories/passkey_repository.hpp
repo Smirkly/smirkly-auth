@@ -41,6 +41,7 @@ class PasskeyRepository {
   };
   virtual std::optional<Credential> Find(Tx&, const std::string& id) = 0;
   virtual bool Use(Tx&, const UserId&, const std::string& id, const Key&) = 0;
+  virtual bool Remove(Tx&, const UserId&, const std::string& id) = 0;
   virtual ~PasskeyRepository() = default;
   virtual bool Issue(Tx&, const Scope&, const std::string& verifier,
                      const std::string& bucket) = 0;
