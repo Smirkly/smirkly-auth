@@ -32,7 +32,8 @@ class PasskeyRepository {
   using Key = security::VerifiedKey;
   virtual std::optional<Scope> Consume(
       Tx&, const std::string& verifier, const std::string& purpose,
-      const std::optional<contracts::AuthContext>&) = 0;
+      const std::optional<contracts::AuthContext>&,
+      const std::optional<std::string>& credential_id = std::nullopt) = 0;
   virtual bool Add(Tx&, const UserId&, const std::string& id,
                    const std::string& name, const Key&) = 0;
   struct Credential final {

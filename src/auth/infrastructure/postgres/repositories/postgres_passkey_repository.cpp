@@ -35,16 +35,17 @@ std::vector<PasskeySummary> PostgresPasskeyRepository::List(
 std::optional<application::ports::PasskeyScope>
 PostgresPasskeyRepository::Consume(
     Tx& tx, const std::string& verifier, const std::string& purpose,
-    const std::optional<application::contracts::AuthContext>& ctx) {
+    const std::optional<application::contracts::AuthContext>& ctx,
+    const std::optional<std::string>& credential_id) {
   std::optional<std::string> owner, session;
   if (ctx) {
     owner = ctx->user_id.Value();
     session = ctx->session_id.Value();
   }
-  const auto rows =
-      AsPgTx(tx, "consume passkey challenge")
-          .Native()
-          .Execute(sql::kPasskeysConsume, verifier, purpose, owner, session);
+  const auto rows = AsPgTx(tx, "consume passkey challenge")
+                        .Native()
+                        .Execute(sql::kPasskeysConsume, verifier, purpose,
+                                 owner, session, credential_id);
   if (rows.IsEmpty()) return std::nullopt;
   const auto row = rows.Front();
   return Scope{purpose, ctx, row["action"].As<std::string>(),

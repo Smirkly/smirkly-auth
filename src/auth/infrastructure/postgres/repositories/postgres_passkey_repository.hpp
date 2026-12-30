@@ -6,7 +6,8 @@ class PostgresPasskeyRepository final
  public:
   std::optional<Scope> Consume(
       Tx&, const std::string&, const std::string&,
-      const std::optional<application::contracts::AuthContext>&) override;
+      const std::optional<application::contracts::AuthContext>&,
+      const std::optional<std::string>&) override;
   bool Add(Tx&, const UserId&, const std::string&, const std::string&,
            const Key&) override;
   std::optional<Credential> Find(Tx&, const std::string&) override;

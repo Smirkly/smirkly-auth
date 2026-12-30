@@ -85,8 +85,9 @@ ports::PasskeyScope PasskeyService::Verify(
     ports::DbTransaction& tx, const std::optional<contracts::AuthContext>& ctx,
     const ports::security::PasskeyAssertion& assertion,
     const ports::PasskeyRepository::Credential& credential) {
-  auto scope = keys_.Consume(tx, Verifier(assertion.response.challenge),
-                             ctx ? "confirm" : "sign_in", ctx);
+  auto scope =
+      keys_.Consume(tx, Verifier(assertion.response.challenge),
+                    ctx ? "confirm" : "sign_in", ctx, assertion.response.id);
   if (!scope || (ctx && credential.owner != ctx->user_id))
     throw errors::MfaRejected("invalid passkey challenge");
   const auto verified = webauthn_.Verify(
