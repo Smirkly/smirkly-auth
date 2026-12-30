@@ -81,6 +81,8 @@ def test_requires_auth_section(check_startup_failure, service_secdist_path):
         ("verification_code_pepper", 42),
         ("refresh_token_pepper", ""),
         ("verification_code_pepper", ""),
+        ("totp_key", "too-short"),
+        ("totp_key", "z" * 64),
         ("smtp_password", ""),
         ("smtp_password", "<no value>"),
     ],
