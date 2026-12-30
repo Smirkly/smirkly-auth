@@ -14,7 +14,8 @@ bool ValidDeviceLabel(std::string_view value) {
   for (std::int32_t i = 0; i < size;) {
     UChar32 point;
     U8_NEXT(value.data(), i, size, point);
-    if (point < 0 || u_iscntrl(point) || ++count > 80) return false;
+    if (point < 0 || u_charType(point) == U_CONTROL_CHAR || ++count > 80)
+      return false;
     visible |= !u_isUWhiteSpace(point);
   }
   return visible;
