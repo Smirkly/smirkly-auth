@@ -37,6 +37,16 @@ AuthSecrets::AuthSecrets(const userver::formats::json::Value& document) {
     throw std::runtime_error("secdist auth must be an object");
   }
   const auto auth = document["auth"];
+  const auto rotation = auth["rotation"];
+  if (!rotation.IsMissing() && !rotation.IsObject()) {
+    throw std::runtime_error("secdist auth.rotation must be an object");
+  }
+  if (rotation.HasMember("jwt")) {
+    if (!rotation["jwt"].IsObject()) {
+      throw std::runtime_error("invalid secdist auth.rotation.jwt");
+    }
+    jwt_rotation_ = rotation["jwt"];
+  }
   refresh_token_pepper_ = ReadSecret(auth, "refresh_token_pepper");
   verification_code_pepper_ = ReadSecret(auth, "verification_code_pepper");
   smtp_password_ = ReadSecret(auth, "smtp_password");

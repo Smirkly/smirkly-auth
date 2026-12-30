@@ -102,15 +102,30 @@ AuthSecuritySettings ParseAuthSecuritySettings(
 }
 
 infrastructure::security::jwt::JwtConfig LoadJwtConfig(
-    const JwtSettings& settings) {
-  return infrastructure::security::jwt::JwtConfig{
+    const JwtSettings& settings, const AuthSecrets& secrets) {
+  const auto& jwt = secrets.JwtRotation();
+  infrastructure::security::jwt::JwtConfig result{
       .private_key_pem = ReadTextFile(settings.private_key_path),
-      .public_key_pem = ReadTextFile(settings.public_key_path),
-      .key_id = settings.key_id,
+      .public_key_pem = jwt.IsNull() ? ReadTextFile(settings.public_key_path)
+                                     : jwt["public_key"].As<std::string>(),
+      .key_id = jwt.IsNull() ? settings.key_id : jwt["kid"].As<std::string>(),
       .issuer = settings.issuer,
       .audience = settings.audience,
       .access_ttl = settings.access_ttl,
   };
+  if (!jwt.IsNull()) {
+    const auto verify = jwt["verify"];
+    if (!verify.IsArray() || verify.GetSize() > 3) {
+      throw std::runtime_error("invalid secdist auth.rotation.jwt.verify");
+    }
+    for (const auto& key : verify) {
+      result.verification_keys.push_back({
+          .key_id = key["kid"].As<std::string>(),
+          .public_key_pem = key["public_key"].As<std::string>(),
+      });
+    }
+  }
+  return result;
 }
 
 }  // namespace smirkly::auth::config

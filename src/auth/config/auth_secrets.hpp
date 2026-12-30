@@ -26,7 +26,13 @@ class AuthSecrets final {
 
   [[nodiscard]] const SecretString& SmtpPassword() const noexcept;
 
+  [[nodiscard]] const userver::formats::json::Value& JwtRotation()
+      const noexcept {
+    return jwt_rotation_;
+  }
+
  private:
+  userver::formats::json::Value jwt_rotation_;
   SecretString refresh_token_pepper_;
   SecretString verification_code_pepper_;
   SecretString smtp_password_;

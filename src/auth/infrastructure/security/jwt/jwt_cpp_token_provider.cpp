@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -86,7 +87,8 @@ struct RsaPublicNumbers final {
   std::string exponent;
 };
 
-RsaPublicNumbers ExtractRsaPublicNumbers(const std::string& public_key_pem) {
+RsaPublicNumbers ExtractRsaPublicNumbers(const std::string& public_key_pem,
+                                         const std::string* private_key) {
   using BioPtr = std::unique_ptr<BIO, decltype(&BIO_free)>;
   using PkeyPtr = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
   using BnPtr = std::unique_ptr<BIGNUM, decltype(&BN_free)>;
@@ -100,8 +102,21 @@ RsaPublicNumbers ExtractRsaPublicNumbers(const std::string& public_key_pem) {
 
   PkeyPtr pkey(PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr),
                EVP_PKEY_free);
-  if (!pkey) {
+  if (!pkey || !EVP_PKEY_is_a(pkey.get(), "RSA")) {
     throw std::runtime_error("JWT public key must be an RSA PEM public key");
+  }
+  if (private_key) {
+    BioPtr input(BIO_new_mem_buf(private_key->data(),
+                                 static_cast<int>(private_key->size())),
+                 BIO_free);
+    if (!input) throw std::runtime_error("unable to read signing key");
+    auto no_prompt = [](char*, int, int, void*) { return 0; };
+    PkeyPtr signing(
+        PEM_read_bio_PrivateKey(input.get(), nullptr, no_prompt, nullptr),
+        EVP_PKEY_free);
+    if (!signing || EVP_PKEY_eq(signing.get(), pkey.get()) != 1) {
+      throw std::runtime_error("JWT signing key mismatch");
+    }
   }
 
   BIGNUM* raw_n = nullptr;
@@ -122,19 +137,38 @@ RsaPublicNumbers ExtractRsaPublicNumbers(const std::string& public_key_pem) {
 }
 
 std::string BuildPublicJwksJson(const JwtConfig& config) {
-  const auto numbers = ExtractRsaPublicNumbers(config.public_key_pem);
-
-  userver::formats::json::ValueBuilder key;
-  key["kty"] = "RSA";
-  key["use"] = "sig";
-  key["kid"] = config.key_id;
-  key["alg"] = std::string{kAlgorithm};
-  key["n"] = numbers.modulus;
-  key["e"] = numbers.exponent;
-
   userver::formats::json::ValueBuilder keys(
       userver::formats::json::Type::kArray);
-  keys.PushBack(key.ExtractValue());
+  std::set<std::string> ids;
+  std::set<std::string> moduli;
+  const auto append = [&](const std::string& id, const std::string& pem,
+                          const std::string* signing_key) {
+    if (id.empty() || id.size() > 80 ||
+        id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW"
+                             "XYZ0123456789._-") != std::string::npos) {
+      throw std::runtime_error("invalid JWT key id");
+    }
+    if (!ids.emplace(id).second) {
+      throw std::runtime_error("duplicate JWT key id");
+    }
+    const auto numbers = ExtractRsaPublicNumbers(pem, signing_key);
+    if (!moduli.emplace(numbers.modulus).second) {
+      throw std::runtime_error("duplicate JWT public key");
+    }
+    userver::formats::json::ValueBuilder key;
+    key["kty"] = "RSA";
+    key["use"] = "sig";
+    key["kid"] = id;
+    key["alg"] = std::string{kAlgorithm};
+    key["n"] = numbers.modulus;
+    key["e"] = numbers.exponent;
+
+    keys.PushBack(key.ExtractValue());
+  };
+  append(config.key_id, config.public_key_pem, &config.private_key_pem);
+  for (const auto& key : config.verification_keys) {
+    append(key.key_id, key.public_key_pem, nullptr);
+  }
 
   userver::formats::json::ValueBuilder jwks;
   jwks["keys"] = keys.ExtractValue();
@@ -208,16 +242,36 @@ JwtCppTokenProvider::GenerateAccessToken(
 application::ports::security::AccessTokenClaims
 JwtCppTokenProvider::ParseAccessToken(std::string_view access_token) const {
   try {
+    // The untrusted header only selects a local key. Verify the complete
+    // input and recheck kid before consulting any claims.
+    const auto dot = access_token.find('.');
+    if (dot == 0 || dot == std::string_view::npos || dot > 2048) {
+      throw application::errors::InvalidAccessToken("invalid access token");
+    }
+    const ::jwt::jwt_header header{
+        ::jwt::string_view{access_token.data(), dot}};
+    const auto kid = header.create_json_obj().at("kid").get<std::string>();
+    const auto* public_key = &config_.public_key_pem;
+    if (kid != config_.key_id) {
+      const auto& keys = config_.verification_keys;
+      const auto it =
+          std::find_if(keys.begin(), keys.end(),
+                       [&](const auto& key) { return key.key_id == kid; });
+      if (it == keys.end()) {
+        throw application::errors::InvalidAccessToken("invalid access token");
+      }
+      public_key = &it->public_key_pem;
+    }
     auto decoded = ::jwt::decode(
         std::string(access_token), ::jwt::params::algorithms({kAlgorithm}),
-        ::jwt::params::secret(config_.public_key_pem),
-        ::jwt::params::verify(true), ::jwt::params::issuer(config_.issuer),
+        ::jwt::params::secret(*public_key), ::jwt::params::verify(true),
+        ::jwt::params::issuer(config_.issuer),
         ::jwt::params::aud(config_.audience));
 
     const auto header_json = decoded.header().create_json_obj();
     const auto key_id =
         header_json.at(std::string{kKeyIdHeader}).get<std::string>();
-    if (key_id != config_.key_id) {
+    if (key_id != kid) {
       throw application::errors::InvalidAccessToken("invalid access token");
     }
 

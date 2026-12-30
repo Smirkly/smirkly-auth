@@ -117,3 +117,14 @@ def test_rejects_duplicate_kid(check_startup_failure, service_secdist_path, serv
     key = {"kid": "same", "public_key": public}
     document["auth"]["rotation"] = {"jwt": {**key, "verify": [key]}}
     check_startup_failure(json.dumps(document), "duplicate JWT key id")
+
+
+def test_rejects_mismatched_signing_key(check_startup_failure, service_secdist_path):
+    document = json.loads(service_secdist_path.read_text())
+    key = subprocess.check_output(["openssl", "genrsa", "2048"], stderr=subprocess.DEVNULL)
+    public = subprocess.check_output(["openssl", "rsa", "-pubout"], input=key,
+                                     stderr=subprocess.DEVNULL).decode()
+    document["auth"]["rotation"] = {
+        "jwt": {"kid": "wrong", "public_key": public, "verify": []},
+    }
+    check_startup_failure(json.dumps(document), "JWT signing key mismatch", [public])

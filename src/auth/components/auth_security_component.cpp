@@ -39,7 +39,7 @@ struct AuthSecurityComponent::Impl {
        const userver::components::ComponentContext& ctx,
        const config::AuthSecrets& secrets)
       : settings(config::ParseAuthSecuritySettings(cfg)),
-        token_provider(config::LoadJwtConfig(settings.jwt)),
+        token_provider(config::LoadJwtConfig(settings.jwt, secrets)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
             std::make_unique<infrastructure::security::Argon2idPasswordHasher>(
