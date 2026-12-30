@@ -16,6 +16,7 @@ namespace smirkly::auth::api::v0::dto {
 struct RefreshTokenRequest final {};
 struct ReauthenticateRequest final {
   std::string password;
+  std::string totp{};
 };
 
 using TokenRequest =

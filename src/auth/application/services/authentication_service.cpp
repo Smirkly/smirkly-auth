@@ -120,6 +120,7 @@ contracts::SignInResult AuthenticationService::SignIn(
       !current->is_email_verified) {
     throw errors::EmailNotVerified("email is not verified");
   }
+  VerifyFactor(*tx, subject, cmd.totp);
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   std::optional<std::string> device_id;
   std::optional<std::string> binding;
@@ -199,7 +200,7 @@ contracts::RefreshResult AuthenticationService::Refresh(
 
 contracts::RefreshResult AuthenticationService::Reauthenticate(
     std::string_view access_token, std::string_view password,
-    const contracts::RequestMeta& meta) {
+    const contracts::RequestMeta& meta, const std::string& totp) {
   try {
     validation::PasswordValidator::ValidateExisting(password);
   } catch (const std::invalid_argument& error) {
@@ -231,6 +232,7 @@ contracts::RefreshResult AuthenticationService::Reauthenticate(
   if (policies::IsExpired(*current, now)) {
     throw errors::AuthSessionExpired("session expired");
   }
+  VerifyFactor(*tx, context.user_id, totp);
   try {
     return Rotate(*tx, *current, meta,
                   policies::SessionWindow::AfterAuthentication(

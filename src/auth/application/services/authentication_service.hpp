@@ -54,7 +54,7 @@ class AuthenticationService final {
 
   contracts::RefreshResult Reauthenticate(
       std::string_view access_token, std::string_view password,
-      const contracts::RequestMeta& meta = {});
+      const contracts::RequestMeta& meta = {}, const std::string& totp = {});
 
   [[nodiscard]] bool HasChatAccess(std::string_view access_token) const;
 
@@ -65,15 +65,35 @@ class AuthenticationService final {
                             const std::string& action,
                             const std::string& target,
                             const std::string& password,
-                            const contracts::RequestMeta&);
+                            const contracts::RequestMeta&,
+                            const std::string& totp);
   void ConsumeActionProof(ports::DbTransaction&, const contracts::AuthContext&,
                           const std::string& action, const std::string& target,
                           const std::string& proof);
   std::vector<std::string> ReplaceRecoveryCodes(const contracts::AuthContext&,
                                                 const std::string& proof);
 
+  struct Enrollment final {
+    std::string token;
+    std::string secret;
+  };
+  Enrollment BeginEnrollment(const contracts::AuthContext&,
+                             const std::string& proof);
+  Enrollment BeginRecovery(const contracts::SignInCommand&,
+                           const std::string& code,
+                           const contracts::RequestMeta&);
+  std::vector<std::string> ConfirmEnrollment(
+      const std::optional<contracts::AuthContext>&, const std::string& token,
+      const std::string& code);
+  void DisableTotp(const contracts::AuthContext&, const std::string& proof);
+
  private:
-  void LockCurrent(ports::DbTransaction&, const contracts::AuthContext&);
+  void VerifyFactor(ports::DbTransaction&, const domain::UserId&,
+                    const std::string& code);
+  std::vector<std::string> IssueRecoveryCodes(ports::DbTransaction&,
+                                              const domain::UserId&);
+  domain::entities::Session LockCurrent(ports::DbTransaction&,
+                                        const contracts::AuthContext&);
   void VerifyCredentials(const std::optional<domain::entities::User>& user,
                          std::string_view password,
                          std::string_view login_identifier,

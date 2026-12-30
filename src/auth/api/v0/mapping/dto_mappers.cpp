@@ -39,6 +39,7 @@ application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
   cmd.phone = dto.phone;
   cmd.password = dto.password;
   cmd.device = dto.device;
+  cmd.totp = dto.totp;
   return cmd;
 }
 

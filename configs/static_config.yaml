@@ -285,6 +285,31 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-totp-enroll:
+            path: /api/v0/users/me/totp/enroll
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-totp-confirm:
+            path: /api/v0/users/me/totp/confirm
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-totp-disable:
+            path: /api/v0/users/me/totp/disable
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-totp-recover:
+            path: /api/v0/auth/totp/recover
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-recovery-confirm:
+            path: /api/v0/auth/totp/recover/confirm
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-devices:
             path: /api/v0/users/me/devices
             method: GET

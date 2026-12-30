@@ -15,6 +15,7 @@ struct SignInRequest final {
   std::optional<std::string> phone;
   std::string password;
   std::optional<application::contracts::Installation> device{};
+  std::string totp{};
 };
 
 SignInRequest Parse(const userver::formats::json::Value& value,

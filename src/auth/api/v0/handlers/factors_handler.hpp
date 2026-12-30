@@ -11,6 +11,7 @@ class FactorHandler : public AuthJsonHandler {
                 const userver::components::ComponentContext& context);
 
  protected:
+  Value Confirm(const HttpRequest&, const Value&, bool recovery) const;
   bool RequiresJsonContentType() const override { return true; }
   application::services::AuthenticationService& authentication_;
   infrastructure::http::RequestMetaExtractor& meta_;
@@ -29,6 +30,51 @@ class RecoveryCodesHandler final : public FactorHandler {
  public:
   using FactorHandler::FactorHandler;
   static constexpr std::string_view kName = "handler-auth-recovery-codes";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
+
+class TotpEnrollHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-totp-enroll";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
+
+class TotpConfirmHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-totp-confirm";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
+
+class TotpDisableHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-totp-disable";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
+
+class TotpRecoverHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-totp-recover";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
+
+class RecoveryConfirmHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-recovery-confirm";
 
  private:
   Value Handle(const HttpRequest& request, const Value& body) const override;

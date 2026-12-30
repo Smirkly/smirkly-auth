@@ -12,18 +12,19 @@ std::string Scope(const std::string& action, const std::string& target,
 }
 }  // namespace
 
-void AuthenticationService::LockCurrent(ports::DbTransaction& tx,
-                                        const contracts::AuthContext& ctx) {
+domain::entities::Session AuthenticationService::LockCurrent(
+    ports::DbTransaction& tx, const contracts::AuthContext& ctx) {
   const auto current = deps_.sessions.LockById(tx, ctx.user_id, ctx.session_id);
   if (!current || current->revoked_at ||
       policies::IsExpired(*current, std::chrono::system_clock::now()))
     throw errors::AuthSessionRevoked("current session is no longer active");
+  return *current;
 }
 
 std::string AuthenticationService::ConfirmAction(
     const contracts::AuthContext& ctx, const std::string& action,
     const std::string& target, const std::string& password,
-    const contracts::RequestMeta& meta) {
+    const contracts::RequestMeta& meta, const std::string& totp) {
   const auto owner = deps_.users.FindById(ctx.user_id.Value(),
                                           ports::ReadConsistency::kStrong);
   if (!owner) throw errors::AuthUserNotFound("user not found");
@@ -34,6 +35,7 @@ std::string AuthenticationService::ConfirmAction(
   const auto current = deps_.users.LockById(*tx, ctx.user_id.Value());
   if (!current || current->password != owner->password)
     throw errors::InvalidCredentials("invalid credentials");
+  VerifyFactor(*tx, ctx.user_id, totp);
   const auto proof = deps_.refresh_tokens.Generate();
   deps_.factors.Issue(
       *tx, ctx, deps_.factor_security.Verifier(Scope(action, target, proof)));
@@ -57,14 +59,20 @@ std::vector<std::string> AuthenticationService::ReplaceRecoveryCodes(
     const contracts::AuthContext& ctx, const std::string& proof) {
   auto tx = deps_.transactions.Begin("auth.recovery_codes.replace");
   ConsumeActionProof(*tx, ctx, "recovery_codes", "", proof);
+  auto codes = IssueRecoveryCodes(*tx, ctx.user_id);
+  tx->Commit();
+  return codes;
+}
+
+std::vector<std::string> AuthenticationService::IssueRecoveryCodes(
+    ports::DbTransaction& tx, const domain::UserId& user_id) {
   std::vector<std::string> codes, verifiers;
   for (int i = 0; i < 8; ++i) {
     codes.push_back(deps_.refresh_tokens.Generate());
     verifiers.push_back(deps_.factor_security.Verifier(
-        "recovery:" + ctx.user_id.Value() + ":" + codes.back()));
+        "recovery:" + user_id.Value() + ":" + codes.back()));
   }
-  deps_.factors.ReplaceCodes(*tx, ctx.user_id, verifiers);
-  tx->Commit();
+  deps_.factors.ReplaceCodes(tx, user_id, verifiers);
   return codes;
 }
 }  // namespace smirkly::auth::application::services

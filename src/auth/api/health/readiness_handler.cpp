@@ -86,6 +86,9 @@ SELECT
     SELECT * FROM (VALUES
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
+      ('totp_enrollments', 'recovery_verifier'),
+      ('totp_factors', 'last_step'),
+      ('factor_failures', 'reset_at'),
       ('action_proofs', 'expires_at'),
       ('recovery_codes', 'verifier'),
       ('devices', 'binding_hash'),

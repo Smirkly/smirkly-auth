@@ -40,6 +40,38 @@ struct Unenrolled final : ports::FactorRepository,
                                     const std::string&) const override {
     return std::nullopt;
   }
+  std::optional<ActiveTotp> Current(Tx&, const UserId&) override {
+    return std::nullopt;
+  }
+  bool Accept(Tx&, const UserId&, std::int64_t) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Allowed(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  void Reject(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Enroll(Tx&, const UserId&, const std::string&, const std::string&,
+              const std::optional<std::string>&,
+              const std::optional<std::string>&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  std::optional<UserId> RecoveryOwner(Tx&, const std::string&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  std::optional<std::string> Pending(
+      Tx&, const UserId&, const std::string&,
+      const std::optional<std::string>&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Activate(Tx&, const UserId&, const std::string&, std::int64_t,
+                bool) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Disable(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
   std::string Verifier(std::string_view) const override { return {}; }
   void Issue(ports::DbTransaction&, const contracts::AuthContext&,
              const std::string&) override {

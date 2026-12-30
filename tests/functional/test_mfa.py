@@ -68,7 +68,7 @@ async def test_totp_requires_first_code_and_recovery_only_allows_rebinding(servi
     secret = start.json()["secret"]
     assert (await _login(service_client, owner)).status == 200
     step = int(time.time()) // 30
-    first = _totp(secret, step - 1)
+    first = _totp(secret, step)
     confirm = {"enrollment": start.json()["enrollment"], "totp": first}
     assert (await service_client.post(CONFIRM, headers=_bearer(other), json=confirm)).status == 403
     result = await service_client.post(CONFIRM, headers=_auth(owner), json=confirm)
@@ -85,7 +85,7 @@ async def test_totp_requires_first_code_and_recovery_only_allows_rebinding(servi
     })
     assert challenge.status == 403
     assert challenge.json()["code"] == "auth.mfa_required"
-    valid = _totp(secret, step)
+    valid = _totp(secret, step + 1)
     attempts = await asyncio.gather(*(_login(service_client, owner, totp=valid) for _ in range(2)))
     assert sorted(result.status for result in attempts) == [200, 403]
 
@@ -104,7 +104,7 @@ async def test_totp_requires_first_code_and_recovery_only_allows_rebinding(servi
     new_step = int(time.time()) // 30
     finish = {
         "enrollment": recovery.json()["enrollment"],
-        "totp": _totp(new_secret, new_step - 1),
+        "totp": _totp(new_secret, new_step),
     }
     reset = await service_client.post(RECOVER + "/confirm", json=finish)
     assert reset.status == 200
@@ -113,4 +113,4 @@ async def test_totp_requires_first_code_and_recovery_only_allows_rebinding(servi
     assert (await service_client.post(RECOVER + "/confirm", json=finish)).status == 403
     assert (await recover()).status == 403
     assert (await service_client.get("/api/v0/users/me", headers=_auth(owner))).status == 401
-    assert (await _login(service_client, owner, totp=_totp(new_secret, new_step))).status == 200
+    assert (await _login(service_client, owner, totp=_totp(new_secret, new_step + 1))).status == 200

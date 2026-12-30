@@ -221,7 +221,7 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
         '403':
-          description: Email is unverified or refresh is not same-origin
+          description: Email is unverified, refresh is not same-origin, or an additional factor is required or rejected. Retry password or reauthentication with totp on auth.mfa_required.
           content:
             application/json:
               schema:
@@ -234,6 +234,7 @@ paths:
                 $ref: '#/components/schemas/Error'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '503': {description: Authenticator unavailable}
 
   /api/v0/auth/logout:
     post:
@@ -314,6 +315,7 @@ paths:
                   type: string
                   enum: [username_change, email_change, email_cancel, phone_change, phone_remove, account_deactivate, account_delete, qr_approve, totp_enroll, totp_disable, recovery_codes, device_trust, passkey_add, passkey_remove]
                 target: {type: string, maxLength: 2048, description: Exact canonical target or empty for an account-wide action. Up to 2048 UTF-8 bytes.}
+                totp: {$ref: '#/components/schemas/Totp'}
                 password: {type: string, minLength: 1, writeOnly: true}
       responses:
         '200':
@@ -332,6 +334,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
 
   /api/v0/users/me/recovery-codes:
     post:
@@ -354,6 +357,118 @@ paths:
         '401': {$ref: '#/components/responses/BearerUnauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
+  /api/v0/users/me/totp/enroll:
+    post:
+      operationId: enrollTotp
+      tags: [Auth]
+      summary: Begin app enrollment with a totp_enroll proof
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProofRequest'}
+      responses:
+        '200':
+          description: Sensitive response displayed once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Enrollment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
+
+  /api/v0/users/me/totp/confirm:
+    post:
+      operationId: confirmTotp
+      tags: [Auth]
+      summary: Verify the first code and replace the old authenticator and codes
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmEnrollment'}
+      responses:
+        '200':
+          description: Sensitive response displayed once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCodes'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
+
+  /api/v0/users/me/totp/disable:
+    post:
+      operationId: disableTotp
+      tags: [Auth]
+      summary: Disable TOTP with a totp_disable proof
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProofRequest'}
+      responses:
+        '204': {description: Authenticator disabled}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
+
+  /api/v0/auth/totp/recover:
+    post:
+      operationId: recoverTotp
+      tags: [Auth]
+      summary: Reserve one code for limited re-enrollment only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecoveryRequest'}
+      responses:
+        '200':
+          description: Sensitive response displayed once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Enrollment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
+
+  /api/v0/auth/totp/recover/confirm:
+    post:
+      operationId: confirmTotpRecovery
+      tags: [Auth]
+      summary: Replace the authenticator and codes and revoke all sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmEnrollment'}
+      responses:
+        '200':
+          description: Sensitive response displayed once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCodes'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
 
   /api/v0/users/me/security-events:
     get:
@@ -393,7 +508,7 @@ paths:
                       additionalProperties: false
                       properties:
                         id: {type: string}
-                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced]}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered]}
                         occurred_at: {type: string, format: date-time}
                         outcome: {type: string, enum: [success, rejected]}
                         device_id: {type: string, format: uuid, nullable: true}
@@ -684,6 +799,33 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    Totp:
+      type: string
+      pattern: '^[0-9]{6}$'
+      writeOnly: true
+    Enrollment:
+      type: object
+      required: [enrollment, secret, expires_in]
+      additionalProperties: false
+      properties:
+        enrollment: {type: string, minLength: 43, maxLength: 43}
+        secret: {type: string, pattern: '^[A-Z2-7]{32}$', description: Base32 seed for SHA1 with six digits and a 30-second step}
+        expires_in: {type: integer, enum: [300]}
+    ConfirmEnrollment:
+      type: object
+      required: [enrollment, totp]
+      additionalProperties: false
+      properties:
+        enrollment: {type: string, minLength: 43, maxLength: 43}
+        totp: {$ref: '#/components/schemas/Totp'}
+    RecoveryRequest:
+      type: object
+      required: [username, password, code]
+      additionalProperties: false
+      properties:
+        username: {$ref: '#/components/schemas/UsernameInput'}
+        password: {type: string, format: password, minLength: 1, maxLength: 256}
+        code: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
     ActionProof:
       type: string
       minLength: 43
@@ -844,6 +986,7 @@ components:
         type:
           type: string
           enum: [password]
+        totp: {$ref: '#/components/schemas/Totp'}
         device: {$ref: '#/components/schemas/Installation'}
         username:
           $ref: '#/components/schemas/UsernameInput'
@@ -874,6 +1017,7 @@ components:
         type:
           type: string
           enum: [reauthentication]
+        totp: {$ref: '#/components/schemas/Totp'}
         password:
           type: string
           format: password
