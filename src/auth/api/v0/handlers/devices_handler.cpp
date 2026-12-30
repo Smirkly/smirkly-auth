@@ -14,6 +14,8 @@
 
 namespace smirkly::auth::api::v0::handlers {
 namespace json = userver::formats::json;
+constexpr auto kUtcFormat = "%Y-%m-%dT%H:%M:%E*SZ";
+
 DeviceHandlerBase::DeviceHandlerBase(
     const userver::components::ComponentConfig& config,
     const userver::components::ComponentContext& context)
@@ -38,8 +40,8 @@ DevicesHandler::Value DevicesHandler::Handle(const HttpRequest& request,
     out["client_type"] = item.type;
     out["os_version"] = item.os.value_or("unknown");
     out["app_version"] = item.app.value_or("unknown");
-    out["last_seen_at"] = userver::utils::datetime::UtcTimestring(
-        item.activity, userver::utils::datetime::kRfc3339Format);
+    out["last_seen_at"] =
+        userver::utils::datetime::UtcTimestring(item.activity, kUtcFormat);
     out["bound"] = item.bound;
     out["trusted"] = false;
     json::ValueBuilder actions(json::Type::kArray);
@@ -139,8 +141,8 @@ SecurityEventsHandler::Value SecurityEventsHandler::Handle(
     row["id"] = event.id;
     row["type"] = event.type;
     row["outcome"] = event.outcome;
-    row["occurred_at"] = userver::utils::datetime::UtcTimestring(
-        event.occurred_at, userver::utils::datetime::kRfc3339Format);
+    row["occurred_at"] =
+        userver::utils::datetime::UtcTimestring(event.occurred_at, kUtcFormat);
     if (event.device_id)
       row["device_id"] = *event.device_id;
     else
