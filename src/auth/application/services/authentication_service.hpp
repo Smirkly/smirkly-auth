@@ -92,6 +92,7 @@ class AuthenticationService final {
   void DisableTotp(const contracts::AuthContext&, const std::string& proof);
 
  private:
+  friend class PasskeyService;
   void VerifyFactor(ports::DbTransaction&, const domain::UserId&,
                     const std::string& code);
   std::vector<std::string> IssueRecoveryCodes(ports::DbTransaction&,

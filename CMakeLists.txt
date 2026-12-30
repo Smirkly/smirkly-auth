@@ -54,6 +54,7 @@ userver_add_sql_library(
         read/sessions/*.sql
         read/users/*.sql
         write/factors/*.sql
+        write/passkeys/*.sql
         write/devices/*.sql
         write/email_outbox/*.sql
         write/password_resets/*.sql

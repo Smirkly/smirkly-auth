@@ -96,6 +96,8 @@ components_manager:
                 timeout_ms: 30000
 
         auth-service:
+            passkey-origin: $passkey-origin
+            passkey-origin#fallback: "https://localhost:18443"
             infra-component: auth-infra
             security-component: auth-security
         server:
@@ -275,6 +277,11 @@ components_manager:
         handler-auth-me:
             path: /api/v0/users/me
             method: GET
+            task_processor: main-task-processor
+
+        handler-auth-passkey-options:
+            path: /api/v0/auth/passkeys/options
+            method: POST
             task_processor: main-task-processor
 
         handler-auth-action-proof:

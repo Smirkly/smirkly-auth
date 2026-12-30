@@ -1,0 +1,21 @@
+#pragma once
+#include <auth/api/v0/handlers/factors_handler.hpp>
+#include <auth/application/services/passkey_service.hpp>
+namespace smirkly::auth::api::v0::handlers {
+class PasskeyHandler : public FactorHandler {
+ public:
+  PasskeyHandler(const userver::components::ComponentConfig&,
+                 const userver::components::ComponentContext&);
+
+ protected:
+  application::services::PasskeyService& keys_;
+};
+class PasskeyOptionsHandler final : public PasskeyHandler {
+ public:
+  using PasskeyHandler::PasskeyHandler;
+  static constexpr std::string_view kName = "handler-auth-passkey-options";
+
+ private:
+  Value Handle(const HttpRequest&, const Value&) const override;
+};
+}  // namespace smirkly::auth::api::v0::handlers

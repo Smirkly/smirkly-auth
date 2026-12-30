@@ -11,6 +11,7 @@
 #include <auth/infrastructure/postgres/repositories/postgres_email_outbox_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_email_verification_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_factor_repository.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_passkey_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_password_reset_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_session_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_sign_in_attempt_repository.hpp>
@@ -31,6 +32,7 @@ userver::storages::postgres::ClusterPtr GetPostgresCluster(
 }  // namespace
 
 struct AuthInfraComponent::Impl {
+  infrastructure::postgres::PostgresPasskeyRepository passkey_repo;
   infrastructure::postgres::PostgresFactorRepository factor_repo;
   infrastructure::postgres::PostgresDeviceRepository device_repo;
   infrastructure::postgres::PostgresSessionRepository session_repo;
@@ -141,6 +143,11 @@ AuthInfraComponent::GetPasswordResetRepository() noexcept {
 const application::ports::PasswordResetRepository&
 AuthInfraComponent::GetPasswordResetRepository() const noexcept {
   return impl_->password_reset_repo;
+}
+
+application::ports::PasskeyRepository&
+AuthInfraComponent::GetPasskeyRepository() noexcept {
+  return impl_->passkey_repo;
 }
 
 application::ports::FactorRepository&

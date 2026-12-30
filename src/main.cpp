@@ -32,6 +32,7 @@
 #include <auth/api/v0/handlers/jwks_handler.hpp>
 #include <auth/api/v0/handlers/logout_handler.hpp>
 #include <auth/api/v0/handlers/me_handler.hpp>
+#include <auth/api/v0/handlers/passkeys_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_confirm_handler.hpp>
 #include <auth/api/v0/handlers/password_reset_request_handler.hpp>
 #include <auth/api/v0/handlers/resend_email_verification_handler.hpp>
@@ -93,6 +94,7 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::LogoutHandler>()
           .Append<smirkly::auth::api::v0::handlers::ChangePasswordHandler>()
           .Append<smirkly::auth::api::v0::handlers::MeHandler>()
+          .Append<smirkly::auth::api::v0::handlers::PasskeyOptionsHandler>()
           .Append<smirkly::auth::api::v0::handlers::ActionProofHandler>()
           .Append<smirkly::auth::api::v0::handlers::RecoveryCodesHandler>()
           .Append<smirkly::auth::api::v0::handlers::TotpEnrollHandler>()
