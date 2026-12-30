@@ -115,6 +115,7 @@ struct AuthenticationServiceFixture final {
           .attempts = sign_in_attempt_repo,
           .passwords = password_hasher,
           .refresh_token_hasher = refresh_token_hasher,
+          .binding_hasher = refresh_token_hasher,
           .access_tokens = token_provider,
           .refresh_tokens = refresh_tokens,
           .factor_security = factors,

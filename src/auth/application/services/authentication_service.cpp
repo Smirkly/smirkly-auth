@@ -135,12 +135,12 @@ contracts::SignInResult AuthenticationService::SignIn(
     new_device_data.device_name = input_device.name;
     new_device_data.os_version = input_device.os_version;
     new_device_data.app_version = input_device.app_version;
-    const auto verifier = [&](const std::string& value) {
-      return deps_.refresh_token_hasher.Hash("installation:" + user.id + ":" +
-                                             value);
-    };
+    const auto scope = "installation:" + user.id + ":";
     if (input_device.binding) {
-      new_device_data.binding_hash = verifier(*input_device.binding);
+      const auto input = scope + *input_device.binding;
+      new_device_data.binding_hash = deps_.binding_hasher.Hash(input);
+      new_device_data.previous_binding_hash =
+          deps_.binding_hasher.PreviousHash(input);
       device_id = deps_.devices.Recognize(*tx, new_device_data);
     }
     if (cmd.trust_token &&
@@ -152,7 +152,8 @@ contracts::SignInResult AuthenticationService::SignIn(
       throw errors::MfaRejected("invalid device trust");
     if (!device_id) {
       binding = deps_.refresh_tokens.Generate();
-      new_device_data.binding_hash = verifier(*binding);
+      new_device_data.binding_hash =
+          deps_.binding_hasher.Hash(scope + *binding);
     }
   }
   if (!device_id) device_id = deps_.devices.Insert(*tx, new_device_data).id;
@@ -184,7 +185,13 @@ contracts::RefreshResult AuthenticationService::Refresh(
 
   const auto hash = deps_.refresh_token_hasher.Hash(cmd.refresh_token);
   auto tx = deps_.transactions.Begin("auth.refresh");
-  const auto session_opt = deps_.sessions.LockByRefreshTokenHash(*tx, hash);
+  auto session_opt = deps_.sessions.LockByRefreshTokenHash(*tx, hash);
+  if (!session_opt) {
+    if (auto previous =
+            deps_.refresh_token_hasher.PreviousHash(cmd.refresh_token)) {
+      session_opt = deps_.sessions.LockByRefreshTokenHash(*tx, *previous);
+    }
+  }
   if (!session_opt) {
     throw errors::InvalidRefreshToken("invalid refresh token");
   }

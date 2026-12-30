@@ -18,6 +18,7 @@ struct NewDeviceData final {
   std::optional<std::string> app_version;
   std::optional<std::string> fingerprint;
   std::optional<std::string> binding_hash{};
+  std::optional<std::string> previous_binding_hash{};
 };
 
 enum class DeviceAction { kRename, kForgetBinding, kRevoke, kUntrust };

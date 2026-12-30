@@ -11,8 +11,8 @@ constexpr std::string_view kDomain = "email-verification:v1";
 }  // namespace
 
 HmacSha256VerificationCodeHasher::HmacSha256VerificationCodeHasher(
-    std::string pepper)
-    : hmac_(std::move(pepper)) {}
+    std::string pepper, std::optional<common::strings::SecretString> previous)
+    : hmac_(std::move(pepper), std::move(previous)) {}
 
 std::string HmacSha256VerificationCodeHasher::Hash(
     std::string_view user_id, std::string_view code) const {

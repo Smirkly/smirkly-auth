@@ -31,24 +31,20 @@ bool HasPrefix(std::string_view value, std::string_view prefix) noexcept {
   return value.size() >= prefix.size() &&
          value.substr(0, prefix.size()) == prefix;
 }
-}  // namespace hmac_sha256_token_hasher
-
-HmacSha256TokenHasher::HmacSha256TokenHasher(std::string pepper)
-    : pepper_(std::move(pepper)) {
-  if (pepper_.GetUnderlying().empty()) {
+void Validate(std::string_view pepper) {
+  if (pepper.empty()) {
     throw std::runtime_error("HMAC pepper must not be empty");
   }
-  if (pepper_.GetUnderlying().size() >
+  if (pepper.size() >
       static_cast<std::size_t>(std::numeric_limits<int>::max())) {
     throw std::runtime_error("HMAC pepper is too large");
   }
 }
 
-std::string HmacSha256TokenHasher::Hash(std::string_view token) const {
+std::string Digest(const std::string& pepper, std::string_view token) {
   std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
   unsigned int digest_size = 0;
 
-  const auto& pepper = pepper_.GetUnderlying();
   const auto* result =
       HMAC(EVP_sha256(), pepper.data(), static_cast<int>(pepper.size()),
            reinterpret_cast<const unsigned char*>(token.data()), token.size(),
@@ -59,6 +55,25 @@ std::string HmacSha256TokenHasher::Hash(std::string_view token) const {
 
   return std::string{hmac_sha256_token_hasher::kHashPrefix} +
          hmac_sha256_token_hasher::ToHex(digest.data(), digest_size);
+}
+
+}  // namespace hmac_sha256_token_hasher
+
+HmacSha256TokenHasher::HmacSha256TokenHasher(
+    std::string pepper, std::optional<common::strings::SecretString> previous)
+    : pepper_(std::move(pepper)), previous_(std::move(previous)) {
+  hmac_sha256_token_hasher::Validate(pepper_.GetUnderlying());
+  if (previous_) hmac_sha256_token_hasher::Validate(previous_->GetUnderlying());
+}
+
+std::string HmacSha256TokenHasher::Hash(std::string_view token) const {
+  return hmac_sha256_token_hasher::Digest(pepper_.GetUnderlying(), token);
+}
+
+std::optional<std::string> HmacSha256TokenHasher::PreviousHash(
+    std::string_view token) const {
+  if (!previous_) return std::nullopt;
+  return hmac_sha256_token_hasher::Digest(previous_->GetUnderlying(), token);
 }
 
 bool HmacSha256TokenHasher::Verify(std::string_view token,
@@ -73,6 +88,11 @@ bool HmacSha256TokenHasher::Verify(std::string_view token,
     return false;
   }
 
-  return CRYPTO_memcmp(expected.data(), hash.data(), expected.size()) == 0;
+  const bool active =
+      CRYPTO_memcmp(expected.data(), hash.data(), expected.size()) == 0;
+  const auto previous = PreviousHash(token);
+  const bool old = previous && CRYPTO_memcmp(previous->data(), hash.data(),
+                                             expected.size()) == 0;
+  return active || old;
 }
 }  // namespace smirkly::auth::infrastructure::security

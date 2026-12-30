@@ -11,7 +11,9 @@ namespace smirkly::auth::infrastructure::security {
 class HmacSha256VerificationCodeHasher final
     : public application::ports::security::VerificationCodeHasher {
  public:
-  explicit HmacSha256VerificationCodeHasher(std::string pepper);
+  explicit HmacSha256VerificationCodeHasher(
+      std::string pepper,
+      std::optional<common::strings::SecretString> previous = std::nullopt);
 
   [[nodiscard]] std::string Hash(std::string_view user_id,
                                  std::string_view code) const override;

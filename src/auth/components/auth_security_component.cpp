@@ -27,6 +27,8 @@ struct AuthSecurityComponent::Impl {
   infrastructure::security::jwt::JwtCppTokenProvider token_provider;
   infrastructure::security::TaskProcessorPasswordHasher password_hasher;
   infrastructure::security::HmacSha256TokenHasher refresh_token_hasher;
+  infrastructure::security::HmacSha256TokenHasher reset_token_hasher;
+  infrastructure::security::HmacSha256TokenHasher binding_hasher;
   infrastructure::security::HmacSha256VerificationCodeHasher
       verification_code_hasher;
   infrastructure::security::RandomVerificationCodeGenerator code_generator;
@@ -44,9 +46,14 @@ struct AuthSecurityComponent::Impl {
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
             std::make_unique<infrastructure::security::Argon2idPasswordHasher>(
                 settings.password_hashing.argon2id)),
-        refresh_token_hasher(secrets.RefreshTokenPepper().GetUnderlying()),
-        verification_code_hasher(
-            secrets.VerificationCodePepper().GetUnderlying()),
+        refresh_token_hasher(secrets.Refresh().active.GetUnderlying(),
+                             secrets.Refresh().previous),
+        reset_token_hasher(secrets.Reset().active.GetUnderlying(),
+                           secrets.Reset().previous),
+        binding_hasher(secrets.Binding().active.GetUnderlying(),
+                       secrets.Binding().previous),
+        verification_code_hasher(secrets.Verification().active.GetUnderlying(),
+                                 secrets.Verification().previous),
         code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
         uuid_generator(),
@@ -172,6 +179,16 @@ AuthSecurityComponent::GetPasswordHasher() noexcept {
 const application::ports::PasswordHasher&
 AuthSecurityComponent::GetPasswordHasher() const noexcept {
   return impl_->password_hasher;
+}
+
+application::ports::security::TokenHasher&
+AuthSecurityComponent::GetResetTokenHasher() noexcept {
+  return impl_->reset_token_hasher;
+}
+
+application::ports::security::TokenHasher&
+AuthSecurityComponent::GetBindingHasher() noexcept {
+  return impl_->binding_hasher;
 }
 
 application::ports::security::TokenHasher&
