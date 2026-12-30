@@ -24,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 17;
+constexpr int kExpectedSchemaVersion = 18;
 
 struct CheckResult final {
   bool ok{false};
@@ -86,6 +86,8 @@ SELECT
     SELECT * FROM (VALUES
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
+      ('action_proofs', 'expires_at'),
+      ('recovery_codes', 'verifier'),
       ('devices', 'binding_hash'),
       ('sessions', 'authenticated_at'),
       ('sessions', 'absolute_expires_at'),

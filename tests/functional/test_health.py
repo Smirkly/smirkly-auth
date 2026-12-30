@@ -4,7 +4,7 @@ import psycopg2
 import pytest
 
 
-EXPECTED_VERSION = 17
+EXPECTED_VERSION = 18
 
 
 async def test_liveness_on_monitor_listener(monitor_client):
@@ -37,6 +37,7 @@ async def test_health_is_not_exposed_on_public_listener(service_client):
 
 @pytest.mark.parametrize("tracked", [False, True])
 @pytest.mark.parametrize("table, column", [
+    ("action_proofs", "expires_at"), ("recovery_codes", None),
     ("sign_up_attempts", None),
     ("devices", "binding_hash"),
     ("security_events", None),

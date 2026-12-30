@@ -60,6 +60,8 @@ struct AuthApplicationComponent::Impl final {
                 .refresh_token_hasher = security.GetRefreshTokenHasher(),
                 .access_tokens = security.GetJwtTokenProvider(),
                 .refresh_tokens = security.GetRefreshTokenGenerator(),
+                .factor_security = security.GetFactorSecurity(),
+                .factors = infra.GetFactorRepository(),
                 .devices = infra.GetDeviceRepository(),
                 .sessions = infra.GetSessionRepository(),
                 .ids = security.GetIdGenerator(),

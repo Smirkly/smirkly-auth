@@ -265,6 +265,16 @@ components_manager:
             method: GET
             task_processor: main-task-processor
 
+        handler-auth-action-proof:
+            path: /api/v0/users/me/action-proofs
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-recovery-codes:
+            path: /api/v0/users/me/recovery-codes
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-devices:
             path: /api/v0/users/me/devices
             method: GET

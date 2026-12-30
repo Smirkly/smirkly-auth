@@ -1,5 +1,6 @@
 #include <auth/components/auth_security_component.hpp>
 
+#include <auth/infrastructure/security/factor_security.hpp>
 #include <memory>
 
 #include <userver/components/component_config.hpp>
@@ -22,6 +23,7 @@
 namespace smirkly::auth::components {
 
 struct AuthSecurityComponent::Impl {
+  infrastructure::security::FactorSecurity factor_security;
   config::AuthSecuritySettings settings;
   infrastructure::security::jwt::JwtCppTokenProvider token_provider;
   infrastructure::security::TaskProcessorPasswordHasher password_hasher;
@@ -59,6 +61,11 @@ AuthSecurityComponent::AuthSecurityComponent(
           ctx.FindComponent<userver::components::Secdist>()
               .Get()
               .Get<config::AuthSecrets>())) {}
+
+const application::ports::security::FactorSecurity&
+AuthSecurityComponent::GetFactorSecurity() const noexcept {
+  return impl_->factor_security;
+}
 
 AuthSecurityComponent::~AuthSecurityComponent() = default;
 

@@ -32,7 +32,8 @@ a valid Bearer. No endpoint exchanges proofs for a general session.
 |---|---|
 | username_change, email_change, phone_change | normalized new value |
 | email_cancel | pending request identifier |
-| account_deactivate, account_delete, phone_remove | empty |
+| phone_remove | current normalized phone number |
+| account_deactivate, account_delete | empty |
 | qr_approve | request UUID |
 | totp_enroll, totp_disable, recovery_codes | empty |
 | device_trust | device UUID |

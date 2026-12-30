@@ -26,6 +26,9 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kSignInValidation:
       return {HttpStatus::kBadRequest, "auth.sign_in.validation_failed",
               error.what()};
+    case Code::kInvalidActionProof:
+      return {HttpStatus::kForbidden, "auth.invalid_action_proof",
+              "confirm this action again"};
     case Code::kInvalidCredentials:
       return {HttpStatus::kBadRequest, "auth.invalid_credentials",
               "invalid credentials"};

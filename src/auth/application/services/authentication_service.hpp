@@ -1,5 +1,7 @@
 #pragma once
 
+#include <auth/application/ports/repositories/factor_repository.hpp>
+#include <auth/application/ports/security/factor_security.hpp>
 #include <optional>
 #include <string_view>
 
@@ -34,6 +36,8 @@ class AuthenticationService final {
     ports::security::TokenHasher& refresh_token_hasher;
     ports::security::JwtTokenProvider& access_tokens;
     ports::security::TokenGenerator& refresh_tokens;
+    const ports::security::FactorSecurity& factor_security;
+    ports::FactorRepository& factors;
     ports::DeviceRepository& devices;
     ports::SessionRepository& sessions;
     ports::support::IdGenerator& ids;
@@ -57,7 +61,19 @@ class AuthenticationService final {
   contracts::MeResult AuthenticateCurrentUser(std::string_view access_token);
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
 
+  std::string ConfirmAction(const contracts::AuthContext&,
+                            const std::string& action,
+                            const std::string& target,
+                            const std::string& password,
+                            const contracts::RequestMeta&);
+  void ConsumeActionProof(ports::DbTransaction&, const contracts::AuthContext&,
+                          const std::string& action, const std::string& target,
+                          const std::string& proof);
+  std::vector<std::string> ReplaceRecoveryCodes(const contracts::AuthContext&,
+                                                const std::string& proof);
+
  private:
+  void LockCurrent(ports::DbTransaction&, const contracts::AuthContext&);
   void VerifyCredentials(const std::optional<domain::entities::User>& user,
                          std::string_view password,
                          std::string_view login_identifier,

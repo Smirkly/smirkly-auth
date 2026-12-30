@@ -29,7 +29,25 @@ using auth::tests::FakeUserRepository;
 using auth::tests::MakeSession;
 using auth::tests::MakeUser;
 
+struct Unenrolled final : ports::FactorRepository,
+                          ports::security::FactorSecurity {
+  std::string Verifier(std::string_view) const override { return {}; }
+  void Issue(ports::DbTransaction&, const contracts::AuthContext&,
+             const std::string&) override {
+    FAIL();
+  }
+  bool Consume(ports::DbTransaction&, const contracts::AuthContext&,
+               const std::string&) override {
+    return false;
+  }
+  void ReplaceCodes(ports::DbTransaction&, const auth::domain::UserId&,
+                    const std::vector<std::string>&) override {
+    FAIL();
+  }
+};
+
 struct AuthenticationServiceFixture final {
+  Unenrolled factors;
   FakeTransactionManager tx_manager;
   FakeUserRepository user_repo;
   FakeSignInAttemptRepository sign_in_attempt_repo;
@@ -50,6 +68,8 @@ struct AuthenticationServiceFixture final {
           .refresh_token_hasher = refresh_token_hasher,
           .access_tokens = token_provider,
           .refresh_tokens = refresh_tokens,
+          .factor_security = factors,
+          .factors = factors,
           .devices = device_repo,
           .sessions = session_repo,
           .ids = id_generator,

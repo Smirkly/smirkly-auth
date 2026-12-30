@@ -22,6 +22,8 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "New device signed in";
   else if (msg.event_type == "binding_removed")
     description = "Device binding removed";
+  else if (msg.event_type == "recovery_codes_replaced")
+    description = "Recovery codes replaced";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

@@ -1,4 +1,5 @@
 #pragma once
+#include <auth/application/ports/security/factor_security.hpp>
 
 #include <chrono>
 #include <memory>
@@ -29,6 +30,8 @@ namespace smirkly::auth::components {
 class AuthSecurityComponent final
     : public userver::components::LoggableComponentBase {
  public:
+  const application::ports::security::FactorSecurity& GetFactorSecurity()
+      const noexcept;
   static constexpr std::string_view kName = "auth-security";
 
   AuthSecurityComponent(const userver::components::ComponentConfig& cfg,

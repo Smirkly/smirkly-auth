@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Smirkly Auth API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Authentication API for Smirkly clients and backend services.
 
@@ -295,6 +295,66 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/users/me/action-proofs:
+    post:
+      operationId: confirmAction
+      tags: [Auth]
+      security: [{bearerAuth: []}]
+      summary: Confirm one operation for this exact session without changing its lifetime
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, password]
+              properties:
+                action:
+                  type: string
+                  enum: [username_change, email_change, email_cancel, phone_change, phone_remove, account_deactivate, account_delete, qr_approve, totp_enroll, totp_disable, recovery_codes, device_trust, passkey_add, passkey_remove]
+                target: {type: string, maxLength: 2048, description: Exact canonical target or empty for an account-wide action. Up to 2048 UTF-8 bytes.}
+                password: {type: string, minLength: 1, writeOnly: true}
+      responses:
+        '200':
+          description: Single-use proof. Revocation or rotation cancels it early.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proof, expires_in]
+                additionalProperties: false
+                properties:
+                  proof: {$ref: '#/components/schemas/ActionProof'}
+                  expires_in: {type: integer, enum: [300]}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /api/v0/users/me/recovery-codes:
+    post:
+      operationId: replaceRecoveryCodes
+      tags: [Auth]
+      security: [{bearerAuth: []}]
+      summary: Replace recovery codes and display the new set once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProofRequest'}
+      responses:
+        '200':
+          description: Keep these codes offline
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecoveryCodes'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/security-events:
     get:
       operationId: listSecurityEvents
@@ -333,7 +393,7 @@ paths:
                       additionalProperties: false
                       properties:
                         id: {type: string}
-                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed]}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced]}
                         occurred_at: {type: string, format: date-time}
                         outcome: {type: string, enum: [success, rejected]}
                         device_id: {type: string, format: uuid, nullable: true}
@@ -624,6 +684,28 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    ActionProof:
+      type: string
+      minLength: 43
+      maxLength: 43
+    ProofRequest:
+      type: object
+      additionalProperties: false
+      required: [proof]
+      properties:
+        proof: {$ref: '#/components/schemas/ActionProof'}
+    RecoveryCodes:
+      type: object
+      required: [codes]
+      additionalProperties: false
+      properties:
+        codes:
+          type: array
+          minItems: 8
+          maxItems: 8
+          uniqueItems: true
+          items: {type: string, minLength: 43, maxLength: 43}
+
     Error:
       type: object
       required: [code, message]
