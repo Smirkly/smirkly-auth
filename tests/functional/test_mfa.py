@@ -156,3 +156,96 @@ async def test_device_trust_is_separate_from_binding_and_limited_to_sign_in(serv
     assert (await service_client.delete(path, headers=_auth(owner))).status == 204
     assert (await _login(service_client, owner, device=device, trust_token=token)).status == 403
     assert (await service_client.get(DEVICES, headers=_bearer(allowed))).status == 200
+
+
+async def test_proof_expiry_owner_rotation_and_form_precedence(service_client, pgsql):
+    from test_auth_context_sessions import _create_signed_in_user, _refresh
+    owner = await _create_signed_in_user(service_client, pgsql)
+    another = await _create_signed_in_user(service_client, pgsql)
+    assert (await service_client.post(PROOFS, data="{}")).status == 415
+    for extra in ({"target": None}, {"totp": "12345"}, {"extra": "value"}):
+        response = await service_client.post(PROOFS, json={
+            "action": "recovery_codes", "password": owner["password"], **extra,
+        })
+        assert response.status == 400
+    proof = await _proof(service_client, owner, "recovery_codes")
+    body = {"proof": proof}
+    assert (await service_client.post(CODES, headers=_auth(another), json=body)).status == 403
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("UPDATE action_proofs SET expires_at = now() WHERE session_id = %s",
+                   (owner["session_id"],))
+    assert cursor.rowcount == 1
+    assert (await service_client.post(CODES, headers=_auth(owner), json=body)).status == 403
+    current = {"proof": await _proof(service_client, owner, "recovery_codes")}
+    rotated = await _refresh(service_client, owner["refresh_cookie"])
+    assert rotated.status == 200
+    assert (await service_client.post(CODES, headers=_auth(owner), json=current)).status == 401
+    assert (await service_client.post(CODES, headers=_bearer(rotated), json=current)).status == 403
+
+
+async def test_totp_throttling_and_disable_require_a_live_additional_factor(service_client, pgsql):
+    import time
+    from test_auth_context_sessions import _create_signed_in_user
+    owner = await _create_signed_in_user(service_client, pgsql)
+    headers = _auth(owner)
+    proof = await _proof(service_client, owner, "totp_enroll")
+    start = await service_client.post(ENROLL, headers=headers, json={"proof": proof})
+    stale = await _proof(service_client, owner, "totp_disable")
+    seed = start.json()["secret"]
+    step = int(time.time()) // 30
+    first = _totp(seed, step)
+    data = {"enrollment": start.json()["enrollment"], "totp": first}
+    result = await service_client.post(CONFIRM, headers=headers, json=data)
+    assert result.status == 200
+    disable = "/api/v0/users/me/totp/disable"
+    assert (await service_client.post(disable, headers=headers, json={"proof": stale})).status == 403
+    denied = await service_client.post(TOKEN, headers=headers, json={
+        "type": "reauthentication", "password": owner["password"],
+    })
+    assert denied.status == 403
+    assert "Set-Cookie" not in denied.headers
+    for _ in range(5):
+        assert (await _login(service_client, owner, totp=first)).status == 403
+    next_code = _totp(seed, step + 1)
+    assert (await _login(service_client, owner, totp=next_code)).status == 429
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        UPDATE factor_failures SET reset_at = now()
+         WHERE user_id = (SELECT id FROM users WHERE username = %s)
+    """, (owner["username"],))
+    fresh = await _proof(service_client, owner, "totp_disable", totp=next_code)
+    assert (await service_client.post(disable, headers=headers, json={"proof": fresh})).status == 204
+    assert (await _login(service_client, owner)).status == 200
+
+
+async def test_password_reset_does_not_remove_mfa_or_finish_pending_recovery(service_client, pgsql):
+    import time
+    from test_auth_context_sessions import _create_signed_in_user
+    from test_password_reset import _latest_reset_token
+    owner = await _create_signed_in_user(service_client, pgsql)
+    proof = await _proof(service_client, owner, "totp_enroll")
+    start = await service_client.post(ENROLL, headers=_auth(owner), json={"proof": proof})
+    step = int(time.time()) // 30
+    result = await service_client.post(CONFIRM, headers=_auth(owner), json={
+        "enrollment": start.json()["enrollment"], "totp": _totp(start.json()["secret"], step),
+    })
+    assert result.status == 200
+    claim = await service_client.post(RECOVER, json={
+        "username": owner["username"], "password": owner["password"], "code": result.json()["codes"][0],
+    })
+    assert claim.status == 200
+    email = owner["email"]
+    reset = "/api/v0/auth/password/reset/"
+    assert (await service_client.post(reset + "request", json={"email": email})).status == 204
+    owner["password"] = "NewStrongPass123!"
+    changed = await service_client.post(reset + "confirm", json={
+        "email": email, "token": _latest_reset_token(pgsql, email), "new_password": owner["password"],
+    })
+    assert changed.status == 204
+    invalidated = await service_client.post(RECOVER + "/confirm", json={
+        "enrollment": claim.json()["enrollment"], "totp": _totp(claim.json()["secret"], step),
+    })
+    assert invalidated.status == 403
+    assert (await _login(service_client, owner)).status == 403
+    valid = await _login(service_client, owner, totp=_totp(start.json()["secret"], step + 1))
+    assert valid.status == 200
