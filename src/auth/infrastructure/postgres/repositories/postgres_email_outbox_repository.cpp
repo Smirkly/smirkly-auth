@@ -26,6 +26,14 @@ void PostgresEmailOutboxRepository::Insert(
       job.correlation_id);
 }
 
+std::chrono::seconds PostgresEmailOutboxRepository::OldestReadyAge(
+    application::ports::DbTransaction& tx) {
+  auto& pg_tx = AsPgTx(tx, "PostgresEmailOutboxRepository::OldestReadyAge");
+  return std::chrono::seconds{pg_tx.Native()
+                                  .Execute(sql::kEmailOutboxOldestReady)
+                                  .AsSingleRow<std::int64_t>()};
+}
+
 std::optional<application::ports::EmailOutboxEntry>
 PostgresEmailOutboxRepository::ClaimNext(
     application::ports::DbTransaction& tx,
@@ -45,6 +53,9 @@ PostgresEmailOutboxRepository::ClaimNext(
   entry.discarded = row["status"].As<std::string>() == "dead";
   if (entry.discarded) return entry;
   entry.expires_utc = row["expires_utc"].As<std::string>();
+  entry.created_at = row["created_at"]
+                         .As<userver::storages::postgres::TimePointTz>()
+                         .GetUnderlying();
   entry.lease_id = row["lease_id"].As<std::string>();
   entry.to_email = row["to_email"].As<std::string>();
   entry.correlation_id = row["correlation_id"].As<std::string>();

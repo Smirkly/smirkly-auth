@@ -9,6 +9,9 @@ class PostgresEmailOutboxRepository final
   void Insert(application::ports::DbTransaction& tx,
               const application::ports::EnqueueEmail& job) override;
 
+  std::chrono::seconds OldestReadyAge(
+      application::ports::DbTransaction& tx) override;
+
   std::optional<application::ports::EmailOutboxEntry> ClaimNext(
       application::ports::DbTransaction& tx,
       const application::ports::EmailOutboxClaim& options) override;

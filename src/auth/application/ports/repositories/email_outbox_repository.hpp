@@ -28,6 +28,7 @@ struct EmailOutboxEntry {
   std::int32_t attempts{0};
   std::string expires_utc;
   bool discarded{false};
+  std::chrono::system_clock::time_point created_at{};
 };
 
 struct EmailOutboxClaim {
@@ -45,6 +46,8 @@ class EmailOutboxRepository {
   virtual ~EmailOutboxRepository() = default;
 
   virtual void Insert(DbTransaction& tx, const EnqueueEmail& msg) = 0;
+
+  virtual std::chrono::seconds OldestReadyAge(DbTransaction& tx) = 0;
 
   virtual std::optional<EmailOutboxEntry> ClaimNext(
       DbTransaction& tx, const EmailOutboxClaim& options) = 0;

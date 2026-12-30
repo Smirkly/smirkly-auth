@@ -38,5 +38,5 @@ SET status       = CASE WHEN c.failure IS NULL THEN 'processing' ELSE 'dead' END
 FROM candidate c
 WHERE e.id = c.id
 RETURNING e.id::text AS id, e.lease_id::text AS lease_id, e.to_email,
-          e.template, e.payload, e.correlation_id, e.status, e.attempts,
+          e.template, e.payload, e.correlation_id, e.status, e.attempts, e.created_at,
           to_char(c.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS expires_utc;

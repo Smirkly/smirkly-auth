@@ -31,7 +31,17 @@ def check_startup_failure(
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(config))
 
-    def check(contents, expected, sensitive=()):
+    def check(contents, expected, sensitive=(), *, config_outage=False):
+        if config_outage:
+            components["dynamic-config"]["updates-enabled"] = True
+            components["dynamic-config"]["fs-cache-path"] = str(tmp_path / "empty-cache.json")
+            components["dynamic-config-client"].update({
+                "load-enabled": True,
+                "config-url": f"http://127.0.0.1:{choose_free_port()}/configs/values",
+                "http-timeout": "100ms", "http-retries": 1,
+            })
+            components["dynamic-config-client-updater"]["load-enabled"] = True
+            config_path.write_text(yaml.safe_dump(config))
         try:
             if contents is not None:
                 secdist.touch(mode=0o600)
@@ -135,3 +145,10 @@ def test_rejects_duplicate_previous_pepper(check_startup_failure, service_secdis
     previous = document["auth"]["refresh_token_pepper"]
     document["auth"]["rotation"] = {"previous_refresh_token_pepper": previous}
     check_startup_failure(json.dumps(document), "duplicate secdist pepper version", [previous])
+
+
+def test_unavailable_dynamic_config_without_snapshot_fails_closed(
+    check_startup_failure, service_secdist_path,
+):
+    check_startup_failure(service_secdist_path.read_text(), "Failed to fetch initial dynamic config",
+                          config_outage=True)

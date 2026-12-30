@@ -109,9 +109,12 @@ void EmailOutboxProcessor::Tick() {
     std::optional<ports::EmailOutboxEntry> claimed;
     try {
       auto tx = tx_manager_.Begin("email_outbox.claim");
+      const auto oldest = i == 0 ? outbox_repo_.OldestReadyAge(*tx)
+                                 : std::chrono::seconds::zero();
       claimed = outbox_repo_.ClaimNext(
           *tx, ClaimOptions(cfg, static_config_.minimum_lease));
       tx->Commit();
+      if (i == 0) metrics_.RecordPoll(oldest);
     } catch (const std::exception&) {
       metrics_.RecordError(
           application::ports::observability::EmailOutboxErrorStage::kClaim);
@@ -172,6 +175,8 @@ void EmailOutboxProcessor::Tick() {
         sender_.SendPasswordResetEmail(
             std::get<ports::PasswordResetEmail>(message));
       }
+      metrics_.ObserveAcceptance(std::chrono::system_clock::now() -
+                                 job.created_at);
     } catch (const std::exception& e) {
       const auto* error =
           dynamic_cast<const application::ports::EmailDeliveryError*>(&e);
