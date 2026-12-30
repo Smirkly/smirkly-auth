@@ -61,9 +61,12 @@ def replica(service_binary, service_config_path_temp, choose_free_port, tmp_path
             deadline = time.monotonic() + 15
             while process.poll() is None and time.monotonic() < deadline:
                 try:
-                    if call("/health/ready", ready=True)[0].status == 200:
+                    # The monitor listener can serve readiness before userver
+                    # starts accepting connections on the public listener.
+                    if (call("/health/ready", ready=True)[0].status == 200
+                            and call("/.well-known/jwks.json")[0].status == 200):
                         break
-                except OSError:
+                except (OSError, http.client.HTTPException):
                     pass
                 time.sleep(0.05)
             else:
