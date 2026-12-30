@@ -2,6 +2,7 @@ import re
 from contextlib import closing
 
 import psycopg2
+import pytest
 
 from test_auth_context_sessions import (
     _create_signed_in_user,
@@ -42,7 +43,8 @@ async def test_binding_recognizes_only_the_issuing_account(service_client, pgsql
     assert bool(re.fullmatch(r"[a-zA-Z0-9_-]{43}", binding))
     repeat = await _login(service_client, owner, binding=binding)
     assert repeat.status == 200
-    assert "device_binding" not in repeat.json()
+    if "device_binding" in repeat.json():
+        pytest.fail("known installation received another binding")
     foreign = await _login(service_client, other, binding=binding)
     assert foreign.status == 200
     assert bool(foreign.json()["device_binding"] != binding)
@@ -238,13 +240,15 @@ async def test_current_device_revocation_clears_cookie_and_chat_access(
     owner = await _create_signed_in_user(service_client, pgsql)
     login = await _login(service_client, owner)
     sign_in = root.evolve(schema=spec["components"]["schemas"]["SignInResponse"])
-    assert sign_in.is_valid(login.json())
+    if not sign_in.is_valid(login.json()):
+        pytest.fail("sign-in response violates OpenAPI")
     reauth = await _reauthenticate(service_client, login.json()["tokens"], password=owner["password"])
     assert reauth.status == 200
     for path in (DEVICES, EVENTS):
         response = await service_client.get(path, headers=_bearer(reauth))
         schema = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-        assert root.evolve(schema=schema).is_valid(response.json())
+        if not root.evolve(schema=schema).is_valid(response.json()):
+            pytest.fail(f"{path} response violates OpenAPI")
     current, = [d for d in await _list(service_client, _bearer(reauth)) if d["current"]]
     revoked = await service_client.delete(f"{DEVICES}/{current['id']}", headers=_bearer(reauth))
     assert revoked.status == 204
@@ -254,4 +258,5 @@ async def test_current_device_revocation_clears_cookie_and_chat_access(
         result = await monitor_client.post("/internal/v1/chat/access", headers=headers)
         assert result.status == status
     new = await _login(service_client, owner, binding=login.json()["device_binding"])
-    assert "device_binding" in new.json()
+    if "device_binding" not in new.json():
+        pytest.fail("a revoked installation needs a new binding")

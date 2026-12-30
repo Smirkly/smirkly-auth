@@ -39,7 +39,7 @@ DevicesHandler::Value DevicesHandler::Handle(const HttpRequest& request,
     out["os_version"] = item.os.value_or("unknown");
     out["app_version"] = item.app.value_or("unknown");
     out["last_seen_at"] = userver::utils::datetime::UtcTimestring(
-        item.activity, "%Y-%m-%dT%H:%E*SZ");
+        item.activity, userver::utils::datetime::kRfc3339Format);
     out["bound"] = item.bound;
     out["trusted"] = false;
     json::ValueBuilder actions(json::Type::kArray);
@@ -140,7 +140,7 @@ SecurityEventsHandler::Value SecurityEventsHandler::Handle(
     row["type"] = event.type;
     row["outcome"] = event.outcome;
     row["occurred_at"] = userver::utils::datetime::UtcTimestring(
-        event.occurred_at, "%Y-%m-%dT%H:%E*SZ");
+        event.occurred_at, userver::utils::datetime::kRfc3339Format);
     if (event.device_id)
       row["device_id"] = *event.device_id;
     else
