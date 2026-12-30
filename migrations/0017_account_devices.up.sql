@@ -20,6 +20,18 @@ CREATE TRIGGER session_device_activity
     FOR EACH ROW WHEN (NEW.device_id IS NOT NULL)
     EXECUTE FUNCTION record_device_activity();
 
+-- Include pre-upgrade rotations and expired sessions before retention runs.
+WITH activity AS (
+    SELECT user_id, device_id, max(greatest(created_at, last_used_at)) AS seen_at
+    FROM sessions
+    WHERE device_id IS NOT NULL
+    GROUP BY user_id, device_id
+)
+UPDATE devices d SET last_seen_at = a.seen_at
+FROM activity a
+WHERE d.user_id = a.user_id AND d.id = a.device_id
+  AND (d.last_seen_at IS NULL OR d.last_seen_at < a.seen_at);
+
 -- No raw identifier, secret, IP, user agent or display text is recorded.
 CREATE TABLE security_events (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
