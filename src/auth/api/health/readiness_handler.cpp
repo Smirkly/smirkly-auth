@@ -73,6 +73,7 @@ SELECT
   to_regclass('public.users') IS NOT NULL
   AND to_regclass('public.devices') IS NOT NULL
   AND to_regclass('public.security_events') IS NOT NULL
+  AND to_regclass('public.deliverable_security_alerts') IS NOT NULL
   AND to_regclass('public.sessions') IS NOT NULL
   AND to_regclass('public.email_outbox') IS NOT NULL
   AND to_regclass('public.email_verifications') IS NOT NULL

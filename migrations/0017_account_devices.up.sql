@@ -97,3 +97,15 @@ $$;
 CREATE TRIGGER security_alert AFTER INSERT ON security_events
     FOR EACH ROW WHEN (NEW.event_type IN ('new_device','binding_removed','password_changed'))
     EXECUTE FUNCTION enqueue_security_alert();
+
+-- Re-evaluate the current owner, address and event age at both worker
+-- boundaries. Do not retain eligibility from an earlier claim.
+CREATE VIEW deliverable_security_alerts AS
+SELECT job.id, event.occurred_at + interval '2160 hours' AS expires_at
+FROM email_outbox job
+JOIN security_events event ON event.id = job.security_event_id
+JOIN users owner ON owner.id = event.user_id
+WHERE job.template = 'security_alert'
+  AND owner.is_email_verified AND owner.deleted_at IS NULL
+  AND lower(owner.email) = lower(job.to_email)
+  AND event.occurred_at >= statement_timestamp() - interval '2160 hours';

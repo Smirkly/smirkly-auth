@@ -1,3 +1,4 @@
+DROP VIEW deliverable_security_alerts;
 DROP TRIGGER security_alert ON security_events;
 DROP FUNCTION enqueue_security_alert();
 DELETE FROM email_outbox WHERE template = 'security_alert';
