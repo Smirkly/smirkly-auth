@@ -26,6 +26,8 @@ if (NOT CURL_FOUND)
 endif()
 
 find_package(OpenSSL REQUIRED Crypto)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FIDO2 REQUIRED IMPORTED_TARGET libfido2>=1.13)
 find_package(Argon2 REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc)
 
@@ -84,6 +86,7 @@ target_link_libraries(
         userver::core
         userver::postgresql
         ${PROJECT_NAME}_sql
+        PkgConfig::FIDO2
         Argon2::Argon2
         ICU::uc
         CURL::libcurl

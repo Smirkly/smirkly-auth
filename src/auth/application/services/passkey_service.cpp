@@ -7,8 +7,12 @@
 namespace smirkly::auth::application::services {
 PasskeyService::PasskeyService(AuthenticationService& auth,
                                ports::PasskeyRepository& keys,
+                               const ports::security::WebAuthn& webauthn,
                                std::string origin)
-    : auth_(auth), keys_(keys), origin_(std::move(origin)) {
+    : auth_(auth),
+      keys_(keys),
+      webauthn_(webauthn),
+      origin_(std::move(origin)) {
   if (origin_.empty()) return;
   std::smatch match;
   if (!std::regex_match(origin_, match,
@@ -43,4 +47,29 @@ PasskeyService::Options PasskeyService::Begin(
   tx->Commit();
   return options;
 }
+
+void PasskeyService::Register(const contracts::AuthContext& ctx,
+                              const ports::security::PasskeyResponse& response,
+                              const std::string& proof) {
+  auto tx = auth_.deps_.transactions.Begin("auth.passkeys.register");
+  auth_.LockCurrent(*tx, ctx);
+  const auto scope =
+      keys_.Consume(*tx, Verifier(response.challenge), "register", ctx);
+  if (!scope) throw errors::MfaRejected("expired passkey request");
+  auth_.ConsumeActionProof(*tx, ctx, "passkey_add", scope->target, proof);
+  const auto key = webauthn_.Register(origin_, rp_id_, response);
+  if (!keys_.Add(*tx, ctx.user_id, response.id, scope->target, key))
+    throw errors::MfaRejected("passkey rejected");
+  tx->Commit();
+}
+
+std::vector<ports::PasskeySummary> PasskeyService::List(
+    const contracts::AuthContext& ctx) {
+  auto tx = auth_.deps_.transactions.Begin("auth.passkeys.list");
+  auth_.LockCurrent(*tx, ctx);
+  auto list = keys_.List(*tx, ctx.user_id);
+  tx->Commit();
+  return list;
+}
+
 }  // namespace smirkly::auth::application::services

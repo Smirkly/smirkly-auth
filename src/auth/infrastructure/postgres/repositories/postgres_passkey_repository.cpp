@@ -31,4 +31,34 @@ std::vector<PasskeySummary> PostgresPasskeyRepository::List(
          row["last_used"].As<std::optional<std::int64_t>>()});
   return result;
 }
+
+std::optional<application::ports::PasskeyScope>
+PostgresPasskeyRepository::Consume(
+    Tx& tx, const std::string& verifier, const std::string& purpose,
+    const std::optional<application::contracts::AuthContext>& ctx) {
+  std::optional<std::string> owner, session;
+  if (ctx) {
+    owner = ctx->user_id.Value();
+    session = ctx->session_id.Value();
+  }
+  const auto rows =
+      AsPgTx(tx, "consume passkey challenge")
+          .Native()
+          .Execute(sql::kPasskeysConsume, verifier, purpose, owner, session);
+  if (rows.IsEmpty()) return std::nullopt;
+  const auto row = rows.Front();
+  return Scope{purpose, ctx, row["action"].As<std::string>(),
+               row["target"].As<std::string>()};
+}
+bool PostgresPasskeyRepository::Add(Tx& tx, const UserId& user,
+                                    const std::string& id,
+                                    const std::string& name, const Key& key) {
+  return !AsPgTx(tx, "register passkey")
+              .Native()
+              .Execute(sql::kPasskeysAdd, user.Value(), id, name,
+                       key.public_key, key.backup_eligible, key.backed_up,
+                       key.sign_count)
+              .IsEmpty();
+}
+
 }  // namespace smirkly::auth::infrastructure::postgres

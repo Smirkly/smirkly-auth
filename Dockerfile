@@ -11,6 +11,7 @@ RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         curl \
         libicu-dev \
+        libfido2-dev \
         libargon2-dev \
         libfreetype6 \
         libxi6 \
@@ -60,7 +61,7 @@ RUN cmake --preset release -DSMIRKLY_AUTH_ENABLE_TESTSUITE=OFF -DSMIRKLY_AUTH_EN
 FROM ${USERVER_IMAGE} AS prod
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes libargon2-1 libicu74 \
+    && apt-get install --no-install-recommends --yes libargon2-1 libicu74 libfido2-1 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 smirkly-auth \
     && useradd --system --uid 10001 --gid smirkly-auth \

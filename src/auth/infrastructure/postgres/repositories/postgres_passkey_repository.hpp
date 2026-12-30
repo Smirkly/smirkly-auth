@@ -4,6 +4,11 @@ namespace smirkly::auth::infrastructure::postgres {
 class PostgresPasskeyRepository final
     : public application::ports::PasskeyRepository {
  public:
+  std::optional<Scope> Consume(
+      Tx&, const std::string&, const std::string&,
+      const std::optional<application::contracts::AuthContext>&) override;
+  bool Add(Tx&, const UserId&, const std::string&, const std::string&,
+           const Key&) override;
   bool Issue(Tx&, const Scope&, const std::string&,
              const std::string&) override;
   std::vector<application::ports::PasskeySummary> List(Tx&,

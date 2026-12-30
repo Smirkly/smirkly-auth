@@ -269,6 +269,16 @@ components_manager:
             method: GET
             task_processor: main-task-processor
 
+        handler-auth-passkey-list:
+            path: /api/v0/users/me/passkeys
+            method: GET
+            task_processor: main-task-processor
+
+        handler-auth-passkey-finish:
+            path: /api/v0/auth/passkeys/finish
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-passkey-options:
             path: /api/v0/auth/passkeys/options
             method: POST

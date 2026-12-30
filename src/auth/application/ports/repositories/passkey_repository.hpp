@@ -1,6 +1,7 @@
 #pragma once
 
 #include <auth/application/contracts/auth_context.hpp>
+#include <auth/application/ports/security/webauthn.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
 #include <cstdint>
 #include <optional>
@@ -28,6 +29,12 @@ class PasskeyRepository {
   using Tx = DbTransaction;
   using UserId = domain::UserId;
   using Scope = PasskeyScope;
+  using Key = security::VerifiedKey;
+  virtual std::optional<Scope> Consume(
+      Tx&, const std::string& verifier, const std::string& purpose,
+      const std::optional<contracts::AuthContext>&) = 0;
+  virtual bool Add(Tx&, const UserId&, const std::string& id,
+                   const std::string& name, const Key&) = 0;
   virtual ~PasskeyRepository() = default;
   virtual bool Issue(Tx&, const Scope&, const std::string& verifier,
                      const std::string& bucket) = 0;

@@ -13,13 +13,19 @@ class PasskeyService final {
     std::vector<ports::PasskeySummary> keys;
   };
   PasskeyService(AuthenticationService&, ports::PasskeyRepository&,
-                 std::string origin);
+                 const ports::security::WebAuthn&, std::string origin);
   Options Begin(const ports::PasskeyScope&, const contracts::RequestMeta&);
+
+  void Register(const contracts::AuthContext&,
+                const ports::security::PasskeyResponse&,
+                const std::string& proof);
+  std::vector<ports::PasskeySummary> List(const contracts::AuthContext&);
 
  private:
   std::string Verifier(const std::string& challenge) const;
   AuthenticationService& auth_;
   ports::PasskeyRepository& keys_;
+  const ports::security::WebAuthn& webauthn_;
   std::string origin_;
   std::string rp_id_;
 };

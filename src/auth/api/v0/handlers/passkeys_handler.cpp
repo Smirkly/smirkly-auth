@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/handlers/passkeys_handler.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
@@ -5,7 +6,6 @@
 #include <auth/components/auth_application_component.hpp>
 #include <userver/components/component_context.hpp>
 #include <userver/crypto/base64.hpp>
-#include <userver/utils/text_light.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 namespace json = userver::formats::json;
@@ -74,4 +74,57 @@ PasskeyOptionsHandler::Value PasskeyOptionsHandler::Handle(
   }
   return response.ExtractValue();
 }
+
+namespace {
+bool Encoded(const std::optional<std::string>& value, std::size_t limit) {
+  return value && !value->empty() && value->size() <= limit &&
+         value->find_first_not_of(
+             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+             "_") == std::string::npos;
+}
+}  // namespace
+PasskeyListHandler::Value PasskeyListHandler::Handle(const HttpRequest& request,
+                                                     const Value&) const {
+  const auto ctx = auth::RequireAccessContext(request, authentication_);
+  json::ValueBuilder response, list(json::Type::kArray);
+  for (const auto& item : keys_.List(ctx)) {
+    json::ValueBuilder key;
+    key["id"] = item.id;
+    key["name"] = item.name;
+    key["backup_eligible"] = item.backup_eligible;
+    key["backed_up"] = item.backed_up;
+    if (item.last_used)
+      key["last_used_at"] = *item.last_used;
+    else
+      key["last_used_at"] = nullptr;
+    list.PushBack(key.ExtractValue());
+  }
+  response["passkeys"] = list.ExtractValue();
+  return response.ExtractValue();
+}
+PasskeyFinishHandler::Value PasskeyFinishHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
+  const auto purpose = utils::GetString(body, "purpose");
+  const auto challenge = utils::GetString(body, "challenge");
+  const auto id = utils::GetString(body, "id");
+  const auto client = utils::GetString(body, "clientDataJSON");
+  const auto data = utils::GetString(body, "authenticatorData");
+  const auto proof = utils::GetString(body, "proof");
+  const auto invalid = [&] {
+    return utils::BadRequestResponse(request, "auth.passkey.validation_failed",
+                                     "invalid passkey response");
+  };
+  if (!purpose || !Encoded(challenge, 43) || challenge->size() != 43 ||
+      !Encoded(id, 1364) || !Encoded(client, 8192) || !Encoded(data, 8192))
+    return invalid();
+  const application::ports::security::PasskeyResponse response{*id, *challenge,
+                                                               *client, *data};
+  if (*purpose != "register" || !Encoded(proof, 43) || proof->size() != 43 ||
+      body.GetSize() != 6)
+    return invalid();
+  keys_.Register(auth::RequireAccessContext(request, authentication_), response,
+                 *proof);
+  return NoContent(request);
+}
+
 }  // namespace smirkly::auth::api::v0::handlers

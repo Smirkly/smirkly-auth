@@ -18,4 +18,21 @@ class PasskeyOptionsHandler final : public PasskeyHandler {
  private:
   Value Handle(const HttpRequest&, const Value&) const override;
 };
+class PasskeyListHandler final : public PasskeyHandler {
+ public:
+  using PasskeyHandler::PasskeyHandler;
+  static constexpr std::string_view kName = "handler-auth-passkey-list";
+
+ private:
+  bool RequiresJsonContentType() const override { return false; }
+  Value Handle(const HttpRequest&, const Value&) const override;
+};
+class PasskeyFinishHandler final : public PasskeyHandler {
+ public:
+  using PasskeyHandler::PasskeyHandler;
+  static constexpr std::string_view kName = "handler-auth-passkey-finish";
+
+ private:
+  Value Handle(const HttpRequest&, const Value&) const override;
+};
 }  // namespace smirkly::auth::api::v0::handlers
