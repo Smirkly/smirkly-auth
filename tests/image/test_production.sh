@@ -54,8 +54,39 @@ docker exec -i "$name-db" psql -X -v ON_ERROR_STOP=1 -U smirkly_auth <<'SQL'
 INSERT INTO users (username, phone, password_hash)
 VALUES ('legacy_user', '+12025550129',
         '$argon2id$v=19$m=19456,t=2,p=1$c21pcmtseS10ZXN0LTAwMQ$KJ0vEeSr1gekayHlXD8qLsqZYWl5JWKvZceUeB+EvzU');
+INSERT INTO devices (user_id, device_type, device_name, created_at, last_seen_at)
+SELECT id, 'web', device, '2024-01-01 UTC', last_seen
+FROM users CROSS JOIN (VALUES
+    ('rotated', NULL::timestamptz),
+    ('unused', '2024-01-15 UTC'::timestamptz),
+    ('newer', '2024-03-01 UTC'::timestamptz)
+) AS old(device, last_seen);
+INSERT INTO sessions (user_id, device_id, refresh_token_hash, token_family_id,
+                      created_at, last_used_at, authenticated_at, expires_at, absolute_expires_at)
+SELECT d.user_id, d.id, gen_random_uuid()::text, gen_random_uuid(), created,
+       used, created, created + interval '1 day', created + interval '30 days'
+FROM devices d JOIN (VALUES
+    ('rotated', '2024-01-11 UTC'::timestamptz, '2024-02-01 UTC'::timestamptz),
+    ('rotated', '2024-01-30 UTC', NULL),
+    ('unused', '2024-02-02 UTC', NULL),
+    ('newer', '2024-02-10 UTC', NULL)
+) AS activity(device, created, used) ON d.device_name = activity.device;
 SQL
 migrate up
+docker exec -i "$name-db" psql -X -v ON_ERROR_STOP=1 -U smirkly_auth <<'SQL'
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM devices
+        WHERE (device_name, last_seen_at) IN (
+            ('rotated', '2024-02-01 UTC'::timestamptz),
+            ('unused', '2024-02-02 UTC'::timestamptz),
+            ('newer', '2024-03-01 UTC'::timestamptz)
+        )) <> 3 THEN
+        RAISE EXCEPTION 'upgrade lost device activity';
+    END IF;
+END;
+$$;
+SQL
 
 # Exercise the image's own entrypoint, default config and non-root user.
 mkdir -p "$work/runtime/secrets"
