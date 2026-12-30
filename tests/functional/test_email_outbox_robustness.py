@@ -448,3 +448,39 @@ async def test_device_alert_survives_worker_claim_without_exposing_credentials(
             if secret in body:
                 pytest.fail("Security alert leaked account data", pytrace=False)
         assert smtp.messages.empty()
+
+
+@pytest.mark.parametrize("after_claim", [False, True])
+async def test_alert_requires_verified_recipient_at_claim_and_delivery(
+    service_client, pgsql, worker, smtp, after_claim,
+):
+    from test_auth_context_sessions import _create_signed_in_user
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    cursor = pgsql["auth"].cursor()
+    if after_claim:
+        cursor.execute("""
+            CREATE FUNCTION test_unverify_recipient() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                UPDATE users SET is_email_verified = false WHERE email = NEW.to_email;
+                RETURN NULL;
+            END $$;
+            CREATE TRIGGER test_unverify_recipient AFTER UPDATE ON email_outbox
+            FOR EACH ROW WHEN (OLD.status = 'pending' AND NEW.status = 'processing'
+                               AND NEW.template = 'security_alert')
+            EXECUTE FUNCTION test_unverify_recipient();
+        """)
+    else:
+        cursor.execute("UPDATE users SET is_email_verified = false WHERE email = %s",
+                       (owner["email"],))
+    try:
+        with worker(smtp.port):
+            _wait_for(cursor, """
+                SELECT status, attempts, last_error, payload = '{}'::jsonb
+                FROM email_outbox WHERE template = 'security_alert'
+            """, [("dead", int(after_claim), "challenge_inactive", True)])
+            assert smtp.messages.empty()
+    finally:
+        if after_claim:
+            cursor.execute("DROP TRIGGER test_unverify_recipient ON email_outbox")
+            cursor.execute("DROP FUNCTION test_unverify_recipient()")
