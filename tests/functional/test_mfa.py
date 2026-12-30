@@ -249,3 +249,58 @@ async def test_password_reset_does_not_remove_mfa_or_finish_pending_recovery(ser
     assert (await _login(service_client, owner)).status == 403
     valid = await _login(service_client, owner, totp=_totp(start.json()["secret"], step + 1))
     assert valid.status == 200
+
+
+async def test_reissue_invalidates_a_reserved_code_and_unclaimed_siblings(service_client, pgsql):
+    import time
+    from test_auth_context_sessions import _create_signed_in_user
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    headers = _auth(owner)
+    proof = await _proof(service_client, owner, "totp_enroll")
+    start = await service_client.post(ENROLL, headers=headers, json={"proof": proof})
+    original = start.json()
+    step = int(time.time()) // 30
+    response = await service_client.post(CONFIRM, headers=headers, json={
+        "enrollment": original["enrollment"], "totp": _totp(original["secret"], step),
+    })
+    previous = response.json()["codes"]
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        SELECT f.sealed_seed, c.verifier FROM users u
+          JOIN totp_factors f ON u.id = f.user_id JOIN recovery_codes c ON c.user_id = u.id
+         WHERE u.username = %s
+    """, (owner["username"],))
+    stored = cursor.fetchall()
+    assert len(stored) == 8
+    assert all(original["secret"] not in sealed and verifier not in previous
+               for sealed, verifier in stored)
+
+    async def recover(code):
+        return await service_client.post(RECOVER, json={
+            "username": owner["username"], "password": owner["password"], "code": code,
+        })
+
+    pending = await recover(previous[0])
+    assert pending.status == 200
+    replace = await _proof(service_client, owner, "recovery_codes",
+                           totp=_totp(original["secret"], step + 1))
+    replacement = await service_client.post(CODES, headers=headers, json={"proof": replace})
+    assert replacement.status == 200
+    old = await service_client.post(RECOVER + "/confirm", json={
+        "enrollment": pending.json()["enrollment"],
+        "totp": _totp(pending.json()["secret"], step),
+    })
+    assert old.status == 403
+    assert (await recover(previous[1])).status == 403
+    latest = await recover(replacement.json()["codes"][0])
+    assert latest.status == 200
+    cursor.execute("""
+        UPDATE totp_enrollments SET expires_at = now()
+         WHERE user_id = (SELECT id FROM users WHERE username = %s)
+    """, (owner["username"],))
+    expired = await service_client.post(RECOVER + "/confirm", json={
+        "enrollment": latest.json()["enrollment"], "totp": _totp(latest.json()["secret"], step),
+    })
+    assert expired.status == 403
+    assert (await recover(replacement.json()["codes"][0])).status == 200
