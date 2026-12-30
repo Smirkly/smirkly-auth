@@ -65,7 +65,7 @@ def _wait_for(cursor, query, expected):
     assert observed == expected
 
 
-async def _sign_up(service_client, language="en"):
+async def _sign_up(service_client, language="en", *, password="StrongerPass123!"):
     suffix = uuid.uuid4().hex[:12]
     email = f"mail-{suffix}@example.com"
     response = await service_client.post(
@@ -73,7 +73,7 @@ async def _sign_up(service_client, language="en"):
         headers={"Accept-Language": language},
         json={
             "username": f"mail_{suffix}", "email": email,
-            "password": "StrongerPass123!",
+            "password": password,
         },
     )
     assert response.status == 201
@@ -454,10 +454,23 @@ async def test_device_alert_survives_worker_claim_without_exposing_credentials(
 async def test_alert_requires_verified_recipient_at_claim_and_delivery(
     service_client, pgsql, worker, smtp, after_claim,
 ):
-    from test_auth_context_sessions import _create_signed_in_user
-
-    owner = await _create_signed_in_user(service_client, pgsql)
+    # Consume the sign-up challenge. Simply flipping is_email_verified back
+    # to false would otherwise make the pending verification code sendable.
+    password = "A quiet summer evening"
+    recipient = await _sign_up(service_client, password=password)
     cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        SELECT payload->>'code' FROM email_outbox
+        WHERE template = 'verification_code' AND to_email = %s
+    """, (recipient,))
+    verified = await service_client.post(
+        "/api/v0/auth/email/verify", json={"email": recipient, "code": cursor.fetchone()[0]},
+    )
+    assert verified.status == 204
+    login = await service_client.post(
+        "/api/v0/auth/token", json={"type": "password", "email": recipient, "password": password},
+    )
+    assert login.status == 200
     if after_claim:
         cursor.execute("""
             CREATE FUNCTION test_unverify_recipient() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -472,13 +485,16 @@ async def test_alert_requires_verified_recipient_at_claim_and_delivery(
         """)
     else:
         cursor.execute("UPDATE users SET is_email_verified = false WHERE email = %s",
-                       (owner["email"],))
+                       (recipient,))
     try:
         with worker(smtp.port):
             _wait_for(cursor, """
-                SELECT status, attempts, last_error, payload = '{}'::jsonb
-                FROM email_outbox WHERE template = 'security_alert'
-            """, [("dead", int(after_claim), "challenge_inactive", True)])
+                SELECT template, status, attempts, last_error, payload = '{}'::jsonb
+                FROM email_outbox ORDER BY template
+            """, [
+                ("security_alert", "dead", int(after_claim), "challenge_inactive", True),
+                ("verification_code", "dead", 0, "challenge_inactive", True),
+            ])
             assert smtp.messages.empty()
     finally:
         if after_claim:
