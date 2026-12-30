@@ -18,19 +18,19 @@ class AuthSecrets final {
 
   [[nodiscard]] const SecretString& RefreshTokenPepper() const noexcept;
 
-  [[nodiscard]] const SecretString& VerificationCodePepper() const noexcept;
-
-  [[nodiscard]] const SecretString& SmtpPassword() const noexcept;
-
   [[nodiscard]] const SecretString& TotpKey() const noexcept {
     return totp_key_;
   }
 
+  [[nodiscard]] const SecretString& VerificationCodePepper() const noexcept;
+
+  [[nodiscard]] const SecretString& SmtpPassword() const noexcept;
+
  private:
-  SecretString totp_key_;
   SecretString refresh_token_pepper_;
   SecretString verification_code_pepper_;
   SecretString smtp_password_;
+  SecretString totp_key_;
 };
 
 }  // namespace smirkly::auth::config

@@ -23,7 +23,6 @@
 namespace smirkly::auth::components {
 
 struct AuthSecurityComponent::Impl {
-  infrastructure::security::FactorSecurity factor_security;
   config::AuthSecuritySettings settings;
   infrastructure::security::jwt::JwtCppTokenProvider token_provider;
   infrastructure::security::TaskProcessorPasswordHasher password_hasher;
@@ -34,12 +33,12 @@ struct AuthSecurityComponent::Impl {
   infrastructure::security::RandomTokenGenerator refresh_token_generator{32};
   infrastructure::security::RandomTokenGenerator password_reset_token_generator;
   infrastructure::ids::UuidGenerator uuid_generator;
+  infrastructure::security::FactorSecurity factor_security;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx,
        const config::AuthSecrets& secrets)
-      : factor_security(secrets.TotpKey()),
-        settings(config::ParseAuthSecuritySettings(cfg)),
+      : settings(config::ParseAuthSecuritySettings(cfg)),
         token_provider(config::LoadJwtConfig(settings.jwt)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),
@@ -50,7 +49,8 @@ struct AuthSecurityComponent::Impl {
             secrets.VerificationCodePepper().GetUnderlying()),
         code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
-        uuid_generator() {}
+        uuid_generator(),
+        factor_security(secrets.TotpKey()) {}
 };
 
 AuthSecurityComponent::AuthSecurityComponent(
