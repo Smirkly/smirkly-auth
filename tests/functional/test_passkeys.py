@@ -199,3 +199,19 @@ async def test_passkeys_confirm_removal_only_with_surviving_method(service_clien
     assert await _list(service_client, owner) == []
     from test_mfa import _login
     assert (await _login(service_client, owner)).status == 200
+
+
+async def test_passkeys_account_suspension_invalidates_pending_assertions(service_client, pgsql, tmp_path):
+    owner, _ = await _two_sessions(service_client, pgsql)
+    key = Credential(tmp_path / "key")
+    await _register(service_client, owner, key, "Phone")
+    pending = key.assertion(await _options(service_client, "sign_in"))
+    # Simulate the account lifecycle event without depending on account routes.
+    pgsql["auth"].cursor().execute(
+        "INSERT INTO security_events(user_id, event_type) "
+        "SELECT id, 'account_deactivated' FROM users WHERE username = %s",
+        (owner["username"],),
+    )
+    assert (await service_client.post(FINISH, json=pending)).status == 403
+    fresh = key.assertion(await _options(service_client, "sign_in"), count=2)
+    assert (await service_client.post(FINISH, json=fresh)).status == 200
