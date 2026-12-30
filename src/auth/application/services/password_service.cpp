@@ -73,7 +73,8 @@ void PasswordService::ChangePassword(const contracts::AuthContext& context,
       policies::IsExpired(*session, std::chrono::system_clock::now())) {
     throw errors::AuthSessionRevoked("current session is no longer active");
   }
-  if (current->password != user_opt->password) {
+  if (current->password != user_opt->password ||
+      current->username != user_opt->username) {
     throw errors::InvalidCurrentPassword("invalid current password");
   }
   deps_.resets.MarkActiveUsedByUserId(*tx, current->id,
@@ -231,6 +232,7 @@ void PasswordService::ConfirmReset(
   const auto current = deps_.users.LockById(*tx, user_opt->id);
   if (!current || current->email != user_opt->email ||
       current->password != user_opt->password ||
+      current->username != user_opt->username ||
       !deps_.resets.MarkUsed(*tx, reset.id, std::chrono::system_clock::now(),
                              policy.max_token_attempts)) {
     throw errors::InvalidPasswordResetToken(

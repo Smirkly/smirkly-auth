@@ -38,6 +38,8 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Authenticator app replaced using a recovery code";
   else if (msg.event_type == "recovery_codes_replaced")
     description = "Recovery codes replaced";
+  else if (msg.event_type == "username_changed")
+    description = "Sign-in username changed";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

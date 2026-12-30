@@ -7,6 +7,7 @@
 #include <userver/yaml_config/schema.hpp>
 
 namespace smirkly::auth::application::ports {
+class AccountRepository;
 class EmailOutboxRepository;
 class EmailVerificationRepository;
 class PasswordResetRepository;
@@ -86,6 +87,8 @@ class AuthInfraComponent final
 
   const application::ports::TransactionManager& GetTransactionManager()
       const noexcept;
+
+  application::ports::AccountRepository& GetAccountRepository() noexcept;
 
  private:
   struct Impl;

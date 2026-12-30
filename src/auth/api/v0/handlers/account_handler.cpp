@@ -1,0 +1,40 @@
+#include <auth/api/v0/handlers/account_handler.hpp>
+
+#include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/utils/json_error.hpp>
+#include <auth/api/v0/utils/json_request.hpp>
+#include <auth/components/auth_application_component.hpp>
+#include <userver/components/component_context.hpp>
+
+namespace smirkly::auth::api::v0::handlers {
+AccountHandler::AccountHandler(
+    const userver::components::ComponentConfig& config,
+    const userver::components::ComponentContext& context)
+    : FactorHandler(config, context),
+      accounts_(context.FindComponent<components::AuthApplicationComponent>()
+                    .GetAccountService()) {}
+
+AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
+                                             const Value& body) const {
+  const auto invalid = [&] {
+    return utils::BadRequestResponse(request, "auth.account.validation_failed",
+                                     "invalid account change");
+  };
+  const auto action = utils::GetString(body, "action");
+  const auto target = utils::GetString(body, "target");
+  const auto proof = utils::GetString(body, "proof");
+  if (!proof || proof->size() != 43 || !target || body.GetSize() != 3)
+    return invalid();
+  try {
+    if (action == "username_change") {
+      const domain::value_objects::Username name{*target};
+      accounts_.Rename(auth::RequireAccessContext(request, authentication_),
+                       name, *proof);
+      return NoContent(request);
+    }
+  } catch (const std::invalid_argument&) {
+    return invalid();
+  }
+  return invalid();
+}
+}  // namespace smirkly::auth::api::v0::handlers

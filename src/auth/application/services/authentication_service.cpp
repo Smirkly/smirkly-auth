@@ -100,6 +100,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   auto tx = deps_.transactions.Begin("auth.sign_in");
   const auto current = deps_.users.LockById(*tx, user.id);
   if (!current || current->password != user.password ||
+      (input.username && current->username != user.username) ||
       (input.email && current->email != user.email)) {
     throw errors::InvalidCredentials("invalid credentials");
   }

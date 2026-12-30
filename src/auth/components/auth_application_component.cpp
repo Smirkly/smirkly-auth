@@ -1,5 +1,6 @@
 #include <auth/components/auth_application_component.hpp>
 
+#include <auth/application/services/account_service.hpp>
 #include <auth/application/services/qr_service.hpp>
 #include <string>
 #include <utility>
@@ -28,6 +29,7 @@ struct AuthApplicationComponent::Impl final {
   config::DynamicConfigAuthRuntimePolicyProvider runtime_policy_provider;
   application::services::IdentityService identity_service;
   application::services::AuthenticationService authentication_service;
+  application::services::AccountService account_service;
   application::services::SessionService session_service;
   infrastructure::security::FidoWebAuthn webauthn;
   application::services::QrService qr_service;
@@ -75,6 +77,11 @@ struct AuthApplicationComponent::Impl final {
                 .ids = security.GetIdGenerator(),
                 .policies = runtime_policy_provider,
             }),
+        account_service(application::services::AccountService::Dependencies{
+            .transactions = infra.GetTransactionManager(),
+            .accounts = infra.GetAccountRepository(),
+            .authentication = authentication_service,
+        }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
         qr_service(authentication_service, infra.GetQrRepository()),
@@ -160,5 +167,9 @@ AuthApplicationComponent::GetPasskeyService() noexcept {
 application::services::DeviceService&
 AuthApplicationComponent::GetDeviceService() noexcept {
   return impl_->device_service;
+}
+application::services::AccountService&
+AuthApplicationComponent::GetAccountService() noexcept {
+  return impl_->account_service;
 }
 }  // namespace smirkly::auth::components
