@@ -10,6 +10,8 @@ import time
 import pytest
 import yaml
 
+from test_email_identity import EMAIL, _latest_code, _register
+from test_password_reset import _latest_reset_token
 from test_auth_context_sessions import _create_signed_in_user, _refresh_cookie_header
 
 
@@ -39,10 +41,12 @@ def replica(service_binary, service_config_path_temp, choose_free_port, tmp_path
             cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
-        def call(route, *, cookie=None, token=None, ready=False):
+        def call(route, *, cookie=None, token=None, ready=False, body=None):
             conn = http.client.HTTPConnection("127.0.0.1", monitor if ready else port, timeout=3)
             try:
-                if cookie:
+                if body:
+                    conn.request("POST", route, json.dumps(body), {"Content-Type": "application/json"})
+                elif cookie:
                     conn.request("POST", route, '{"type":"refresh_token"}',
                                  {"Cookie": cookie, "Content-Type": "application/json"})
                 else:
@@ -118,3 +122,32 @@ async def test_rotation_and_retirement(
         assert len(call(jwks)[1]["keys"]) == 1
         assert call(me, token=rotated["tokens"]["access_token"])[0].status == 200
         assert call(path, cookie=_refresh_cookie_header(response))[0].status == 200
+
+
+async def test_verification_and_reset_use_independent_overlap(
+    service_client, pgsql, replica, service_secdist_path, service_source_dir,
+):
+    await _register(service_client)
+    owner = await _create_signed_in_user(service_client, pgsql)
+    reset = "/api/v0/auth/password/reset/"
+    requested = await service_client.post(reset + "request", json={"email": owner["email"]})
+    assert requested.status == 204
+    code = _latest_code(pgsql)
+    token = _latest_reset_token(pgsql, owner["email"])
+    private = service_source_dir / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key"
+    document = json.loads(service_secdist_path.read_text())
+    auth = document["auth"]
+    auth["rotation"] = {
+        "reset_token_pepper": secrets.token_urlsafe(32),
+        "previous_reset_token_pepper": auth["refresh_token_pepper"],
+        "previous_verification_code_pepper": auth["verification_code_pepper"],
+    }
+    auth["verification_code_pepper"] = secrets.token_urlsafe(32)
+    auth["refresh_token_pepper"] = secrets.token_urlsafe(32)
+    with replica(document, private.read_bytes()) as call:
+        verified, _ = call("/api/v0/auth/email/verify", body={"email": EMAIL, "code": code})
+        assert verified.status == 204
+        confirmed, _ = call(reset + "confirm", body={
+            "email": owner["email"], "token": token, "new_password": "Orange light in June",
+        })
+        assert confirmed.status == 204
