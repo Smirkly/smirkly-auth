@@ -109,3 +109,11 @@ def test_requires_auth_database_alias(check_startup_failure, service_secdist_pat
     check_startup_failure(
         json.dumps(document), "dbalias smirkly_auth not found", document["auth"].values(),
     )
+
+
+def test_rejects_duplicate_kid(check_startup_failure, service_secdist_path, service_source_dir):
+    document = json.loads(service_secdist_path.read_text())
+    public = (service_source_dir / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key.pub").read_text()
+    key = {"kid": "same", "public_key": public}
+    document["auth"]["rotation"] = {"jwt": {**key, "verify": [key]}}
+    check_startup_failure(json.dumps(document), "duplicate JWT key id")
