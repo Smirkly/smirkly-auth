@@ -1,0 +1,120 @@
+"""A second Auth process shares only the isolated PostgreSQL test database."""
+
+from contextlib import contextmanager
+import http.client
+import json
+import secrets
+import subprocess
+import time
+
+import pytest
+import yaml
+
+from test_auth_context_sessions import _create_signed_in_user, _refresh_cookie_header
+
+
+@pytest.fixture
+def replica(service_binary, service_config_path_temp, choose_free_port, tmp_path):
+    @contextmanager
+    def run(document, private_key):
+        config = yaml.safe_load(service_config_path_temp.read_text())
+        components = config["components_manager"]["components"]
+        port, monitor = choose_free_port(), choose_free_port()
+        for listener, number in (("listener", port), ("listener-monitor", monitor)):
+            components["server"][listener].update(port=number, address="127.0.0.1")
+        components["logging"]["loggers"]["default"] = {
+            "file_path": "@stderr", "level": "warning",
+        }
+        pem, secdist = tmp_path / "key.pem", tmp_path / "secdist.json"
+        pem.touch(mode=0o600)
+        pem.write_bytes(private_key)
+        secdist.touch(mode=0o600)
+        secdist.write_text(json.dumps(document))
+        components["auth-security"]["jwt"]["private-key-path"] = str(pem)
+        components["default-secdist-provider"]["config"] = str(secdist)
+        path = tmp_path / "replica.yaml"
+        path.write_text(yaml.safe_dump(config))
+        process = subprocess.Popen(
+            [service_binary.resolve(), "--config", path],
+            cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+
+        def call(route, *, cookie=None, token=None, ready=False):
+            conn = http.client.HTTPConnection("127.0.0.1", monitor if ready else port, timeout=3)
+            try:
+                if cookie:
+                    conn.request("POST", route, '{"type":"refresh_token"}',
+                                 {"Cookie": cookie, "Content-Type": "application/json"})
+                else:
+                    conn.request("GET", route, headers={"Authorization": f"Bearer {token}"} if token else {})
+                response = conn.getresponse()
+                data = response.read()
+                return response, json.loads(data) if data else None
+            finally:
+                conn.close()
+
+        try:
+            deadline = time.monotonic() + 15
+            while process.poll() is None and time.monotonic() < deadline:
+                try:
+                    if call("/health/ready", ready=True)[0].status == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.05)
+            else:
+                pytest.fail("Rotation replica never became ready", pytrace=False)
+            yield call
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            pem.unlink()
+            secdist.unlink()
+
+    return run
+
+
+async def test_rotation_and_retirement(
+    service_client, pgsql, replica, service_secdist_path, service_source_dir,
+):
+    path = "/api/v0/auth/token"
+    me = "/api/v0/users/me"
+    owner = await _create_signed_in_user(service_client, pgsql)
+    jwks = "/.well-known/jwks.json"
+    old, = (await service_client.get(jwks)).json()["keys"]
+    private = subprocess.check_output(["openssl", "genrsa", "2048"], stderr=subprocess.DEVNULL)
+    public = subprocess.check_output(["openssl", "rsa", "-pubout"], input=private,
+                                     stderr=subprocess.DEVNULL).decode()
+    old_public = service_source_dir / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key.pub"
+    document = json.loads(service_secdist_path.read_text())
+    auth = document["auth"]
+    auth["rotation"] = {
+        "jwt": {"kid": "next", "public_key": public,
+                "verify": [{"kid": old["kid"], "public_key": old_public.read_text()}]},
+        "previous_refresh_token_pepper": auth["refresh_token_pepper"],
+    }
+    auth["refresh_token_pepper"] = secrets.token_urlsafe(32)
+    peer = await _create_signed_in_user(service_client, pgsql)
+    with replica(document, private) as call:
+        keys = call(jwks)[1]["keys"]
+        assert {k["kid"] for k in keys} == {"next", old["kid"]}
+        assert all(set(k) == {"kid", "use", "alg", "kty", "n", "e"} for k in keys)
+        assert call(me, token=owner["access_token"])[0].status == 200
+        response, rotated = call(path, cookie=owner["refresh_cookie"])
+        assert response.status == 200
+        assert call(me, token=rotated["tokens"]["access_token"])[0].status == 200
+        replay = call(path, cookie=owner["refresh_cookie"])[0]
+        assert replay.status == 400
+        assert call(path, cookie=_refresh_cookie_header(response))[0].status == 400
+        response, rotated = call(path, cookie=peer["refresh_cookie"])
+        assert response.status == 200
+
+    auth["rotation"] = {"jwt": {"kid": "next", "public_key": public, "verify": []}}
+    with replica(document, private) as call:
+        assert len(call(jwks)[1]["keys"]) == 1
+        assert call(me, token=rotated["tokens"]["access_token"])[0].status == 200
+        assert call(path, cookie=_refresh_cookie_header(response))[0].status == 200
