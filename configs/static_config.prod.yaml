@@ -161,6 +161,8 @@ components_manager:
             load-enabled: true
 
         http-client:
+            # This client must fetch the first snapshot before other components can start.
+            wait-for-dynamic-configs: false
         http-client-middleware-pipeline:
         http-client-core:
             fs-task-processor: fs-task-processor
