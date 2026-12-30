@@ -296,6 +296,171 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/auth/passkeys/options:
+    post:
+      operationId: beginPasskey
+      tags: [Auth]
+      security: [{}, {bearerAuth: []}]
+      summary: Start a two-minute WebAuthn ceremony
+      description: Register and confirm require Bearer. Sign-in requires no Authorization header.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [purpose]
+                  properties:
+                    purpose: {type: string, enum: [sign_in]}
+                - type: object
+                  additionalProperties: false
+                  required: [purpose, name]
+                  properties:
+                    purpose: {type: string, enum: [register]}
+                    name: {$ref: '#/components/schemas/PasskeyName'}
+                - type: object
+                  additionalProperties: false
+                  required: [purpose, action]
+                  properties:
+                    purpose: {type: string, enum: [confirm]}
+                    action: {$ref: '#/components/schemas/ActionName'}
+                    target: {type: string, maxLength: 2048, description: Exact target in at most 2048 UTF-8 bytes}
+      responses:
+        '200':
+          description: PublicKeyCredential options with unpadded base64url byte strings
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/PasskeyCreationOptions'}
+                  - {$ref: '#/components/schemas/PasskeyRequestOptions'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Passkeys disabled}
+
+  /api/v0/auth/passkeys/finish:
+    post:
+      operationId: finishPasskey
+      tags: [Auth]
+      security: [{}, {bearerAuth: []}]
+      summary: Register a passkey, sign in or issue a targeted proof
+      description: |
+        Use the challenge and purpose from options. For registration send the
+        authenticator data from getAuthenticatorData() with a passkey_add proof.
+        Registration and confirmation require the original Bearer. Only sign_in
+        sets a refresh cookie. Confirmation returns a one-use proof and preserves
+        all session deadlines. All binary inputs are unpadded base64url.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/PasskeyRegistration'}
+                - {$ref: '#/components/schemas/PasskeyAssertion'}
+      responses:
+        '200':
+          description: Session for sign_in or single-use proof for confirm
+          headers:
+            Set-Cookie:
+              description: Only for sign_in, Secure HttpOnly SameSite Strict refresh cookie
+              schema: {type: string}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Pragma: {$ref: '#/components/headers/NoCache'}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/SignInResponse'}
+                  - {$ref: '#/components/schemas/ActionProofResult'}
+        '204': {description: Passkey registered}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
+  /api/v0/auth/passkeys/cancel:
+    post:
+      operationId: cancelPasskey
+      tags: [Auth]
+      security: [{}, {bearerAuth: []}]
+      summary: Cancel a pending ceremony with the original session for register or confirm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, challenge]
+              properties:
+                purpose: {type: string, enum: [register, sign_in, confirm]}
+                challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
+      responses:
+        '204': {description: No matching pending ceremony remains}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
+  /api/v0/users/me/passkeys:
+    get:
+      operationId: listPasskeys
+      tags: [Auth]
+      security: [{bearerAuth: []}]
+      summary: List the current account's registered passkeys
+      responses:
+        '200':
+          description: Oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkeys]
+                additionalProperties: false
+                properties:
+                  passkeys:
+                    type: array
+                    maxItems: 16
+                    items:
+                      type: object
+                      required: [id, name, last_used_at, backup_eligible, backed_up]
+                      additionalProperties: false
+                      properties:
+                        id: {$ref: '#/components/schemas/PasskeyId'}
+                        name: {$ref: '#/components/schemas/PasskeyName'}
+                        last_used_at: {type: integer, format: int64, nullable: true, description: Unix seconds or null until first use}
+                        backup_eligible: {type: boolean}
+                        backed_up: {type: boolean}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+
+  /api/v0/users/me/passkeys/remove:
+    post:
+      operationId: removePasskey
+      tags: [Auth]
+      security: [{bearerAuth: []}]
+      summary: Remove a credential after proving a surviving method
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, proof]
+              properties:
+                id: {$ref: '#/components/schemas/PasskeyId'}
+                proof: {$ref: '#/components/schemas/ActionProof'}
+      responses:
+        '204': {description: Passkey removed and pending action proofs invalidated}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/action-proofs:
     post:
       operationId: confirmAction
@@ -311,9 +476,7 @@ paths:
               additionalProperties: false
               required: [action, password]
               properties:
-                action:
-                  type: string
-                  enum: [username_change, email_change, email_cancel, phone_change, phone_remove, account_deactivate, account_delete, qr_approve, totp_enroll, totp_disable, recovery_codes, device_trust, passkey_add, passkey_remove]
+                action: {$ref: '#/components/schemas/ActionName'}
                 target: {type: string, maxLength: 2048, description: Exact canonical target or empty for an account-wide action. Up to 2048 UTF-8 bytes.}
                 totp: {$ref: '#/components/schemas/Totp'}
                 password: {type: string, minLength: 1, writeOnly: true}
@@ -322,13 +485,7 @@ paths:
           description: Single-use proof. Revocation or rotation cancels it early.
           content:
             application/json:
-              schema:
-                type: object
-                required: [proof, expires_in]
-                additionalProperties: false
-                properties:
-                  proof: {$ref: '#/components/schemas/ActionProof'}
-                  expires_in: {type: integer, enum: [300]}
+              schema: {$ref: '#/components/schemas/ActionProofResult'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/BearerUnauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -867,6 +1024,105 @@ components:
         username: {$ref: '#/components/schemas/UsernameInput'}
         password: {type: string, format: password, minLength: 1, maxLength: 256}
         code: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+    ActionName:
+      type: string
+      enum: [username_change, email_change, email_cancel, phone_change, phone_remove, account_deactivate, account_delete, qr_approve, totp_enroll, totp_disable, recovery_codes, device_trust, passkey_add, passkey_remove]
+    ActionProofResult:
+      type: object
+      required: [proof, expires_in]
+      additionalProperties: false
+      properties:
+        proof: {$ref: '#/components/schemas/ActionProof'}
+        expires_in: {type: integer, enum: [300]}
+    PasskeyName:
+      type: string
+      minLength: 1
+      maxLength: 80
+      description: Nonblank display name without ASCII control characters
+    PasskeyId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,1364}$'
+    PasskeyChallenge:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    PasskeyData:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,8192}$'
+    PasskeyCreationOptions:
+      type: object
+      additionalProperties: false
+      required: [challenge, timeout, rp, user, pubKeyCredParams, authenticatorSelection, attestation, excludeCredentials]
+      properties:
+        challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
+        timeout: {type: integer, enum: [120000]}
+        rp:
+          type: object
+          required: [id, name]
+          properties:
+            id: {type: string}
+            name: {type: string}
+        user:
+          type: object
+          required: [id, name, displayName]
+          properties:
+            id: {type: string}
+            name: {type: string}
+            displayName: {type: string}
+        pubKeyCredParams:
+          type: array
+          items:
+            type: object
+            required: [type, alg]
+            properties:
+              type: {type: string, enum: [public-key]}
+              alg: {type: integer, enum: [-7]}
+        authenticatorSelection:
+          type: object
+          required: [residentKey, userVerification]
+          properties:
+            residentKey: {type: string, enum: [required]}
+            userVerification: {type: string, enum: [required]}
+        attestation: {type: string, enum: [none]}
+        excludeCredentials:
+          type: array
+          items:
+            type: object
+            required: [type, id]
+            properties:
+              type: {type: string, enum: [public-key]}
+              id: {$ref: '#/components/schemas/PasskeyId'}
+    PasskeyRequestOptions:
+      type: object
+      additionalProperties: false
+      required: [challenge, timeout, rpId, userVerification]
+      properties:
+        challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
+        timeout: {type: integer, enum: [120000]}
+        rpId: {type: string}
+        userVerification: {type: string, enum: [required]}
+    PasskeyRegistration:
+      type: object
+      additionalProperties: false
+      required: [purpose, challenge, id, clientDataJSON, authenticatorData, proof]
+      properties:
+        purpose: {type: string, enum: [register]}
+        challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
+        id: {$ref: '#/components/schemas/PasskeyId'}
+        clientDataJSON: {$ref: '#/components/schemas/PasskeyData'}
+        authenticatorData: {$ref: '#/components/schemas/PasskeyData'}
+        proof: {$ref: '#/components/schemas/ActionProof'}
+    PasskeyAssertion:
+      type: object
+      additionalProperties: false
+      required: [purpose, challenge, id, clientDataJSON, authenticatorData, userHandle, signature]
+      properties:
+        purpose: {type: string, enum: [sign_in, confirm]}
+        challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
+        id: {$ref: '#/components/schemas/PasskeyId'}
+        clientDataJSON: {$ref: '#/components/schemas/PasskeyData'}
+        authenticatorData: {$ref: '#/components/schemas/PasskeyData'}
+        userHandle: {type: string, pattern: '^[A-Za-z0-9_-]{1,86}$'}
+        signature: {type: string, pattern: '^[A-Za-z0-9_-]{1,256}$'}
     ActionProof:
       type: string
       minLength: 43
