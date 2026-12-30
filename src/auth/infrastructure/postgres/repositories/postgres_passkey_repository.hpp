@@ -9,6 +9,8 @@ class PostgresPasskeyRepository final
       const std::optional<application::contracts::AuthContext>&) override;
   bool Add(Tx&, const UserId&, const std::string&, const std::string&,
            const Key&) override;
+  std::optional<Credential> Find(Tx&, const std::string&) override;
+  bool Use(Tx&, const UserId&, const std::string&, const Key&) override;
   bool Issue(Tx&, const Scope&, const std::string&,
              const std::string&) override;
   std::vector<application::ports::PasskeySummary> List(Tx&,

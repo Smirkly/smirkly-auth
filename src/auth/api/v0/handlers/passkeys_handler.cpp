@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/handlers/passkeys_handler.hpp>
+#include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
@@ -119,11 +121,43 @@ PasskeyFinishHandler::Value PasskeyFinishHandler::Handle(
     return invalid();
   const application::ports::security::PasskeyResponse response{*id, *challenge,
                                                                *client, *data};
+  if (*purpose == "sign_in") {
+    const auto handle = utils::GetString(body, "userHandle");
+    const auto signature = utils::GetString(body, "signature");
+    if (!Encoded(handle, 86) || !Encoded(signature, 256) ||
+        body.GetSize() != 7 || request.HasHeader("Authorization") ||
+        (request.HasHeader("Sec-Fetch-Site") &&
+         request.GetHeader("Sec-Fetch-Site") != "same-origin"))
+      return invalid();
+    const auto result =
+        keys_.SignIn({response, *handle, *signature}, meta_.Extract(request));
+    auth::SetRefreshCookie(request, result.tokens.refresh_token,
+                           result.refresh_token_max_age);
+    return mapping::ToSessionJson(result);
+  }
+
   if (*purpose != "register" || !Encoded(proof, 43) || proof->size() != 43 ||
       body.GetSize() != 6)
     return invalid();
   keys_.Register(auth::RequireAccessContext(request, authentication_), response,
                  *proof);
+  return NoContent(request);
+}
+
+PasskeyCancelHandler::Value PasskeyCancelHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
+  const auto purpose = utils::GetString(body, "purpose");
+  const auto challenge = utils::GetString(body, "challenge");
+  if (!purpose ||
+      (*purpose != "register" && *purpose != "sign_in" &&
+       *purpose != "confirm") ||
+      !Encoded(challenge, 43) || challenge->size() != 43 || body.GetSize() != 2)
+    return utils::BadRequestResponse(request, "auth.passkey.validation_failed",
+                                     "invalid cancellation");
+  std::optional<application::contracts::AuthContext> ctx;
+  if (*purpose != "sign_in")
+    ctx = auth::RequireAccessContext(request, authentication_);
+  keys_.Cancel(ctx, *purpose, *challenge);
   return NoContent(request);
 }
 

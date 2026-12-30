@@ -61,4 +61,25 @@ bool PostgresPasskeyRepository::Add(Tx& tx, const UserId& user,
               .IsEmpty();
 }
 
+std::optional<PostgresPasskeyRepository::Credential>
+PostgresPasskeyRepository::Find(Tx& tx, const std::string& id) {
+  const auto rows =
+      AsPgTx(tx, "find passkey").Native().Execute(sql::kPasskeysFind, id);
+  if (rows.IsEmpty()) return std::nullopt;
+  const auto row = rows.Front();
+  return Credential{
+      UserId{row["user_id"].As<std::string>()},
+      Key{row["public_key"].As<std::string>(),
+          row["backup_eligible"].As<bool>(), row["backed_up"].As<bool>(),
+          row["sign_count"].As<std::int64_t>()}};
+}
+bool PostgresPasskeyRepository::Use(Tx& tx, const UserId& user,
+                                    const std::string& id, const Key& key) {
+  return !AsPgTx(tx, "record passkey use")
+              .Native()
+              .Execute(sql::kPasskeysUse, user.Value(), id, key.public_key,
+                       key.sign_count, key.backed_up, key.backup_eligible)
+              .IsEmpty();
+}
+
 }  // namespace smirkly::auth::infrastructure::postgres

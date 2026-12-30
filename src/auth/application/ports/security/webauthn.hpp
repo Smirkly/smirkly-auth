@@ -9,6 +9,11 @@ struct PasskeyResponse final {
   std::string client_data_json;
   std::string authenticator_data;
 };
+struct PasskeyAssertion final {
+  PasskeyResponse response;
+  std::string user_handle;
+  std::string signature;
+};
 struct VerifiedKey final {
   std::string public_key;
   bool backup_eligible;
@@ -17,6 +22,10 @@ struct VerifiedKey final {
 };
 class WebAuthn {
  public:
+  virtual VerifiedKey Verify(const std::string& origin,
+                             const std::string& rp_id, const std::string& owner,
+                             const PasskeyAssertion&,
+                             const VerifiedKey&) const = 0;
   virtual ~WebAuthn() = default;
   virtual VerifiedKey Register(const std::string& origin,
                                const std::string& rp_id,

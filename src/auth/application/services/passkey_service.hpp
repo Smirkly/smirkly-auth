@@ -1,5 +1,6 @@
 #pragma once
 #include <auth/application/contracts/request_meta.hpp>
+#include <auth/application/contracts/sign_in.hpp>
 #include <auth/application/ports/repositories/passkey_repository.hpp>
 
 namespace smirkly::auth::application::services {
@@ -21,7 +22,16 @@ class PasskeyService final {
                 const std::string& proof);
   std::vector<ports::PasskeySummary> List(const contracts::AuthContext&);
 
+  contracts::SignInResult SignIn(const ports::security::PasskeyAssertion&,
+                                 const contracts::RequestMeta&);
+  void Cancel(const std::optional<contracts::AuthContext>&,
+              const std::string& purpose, const std::string& challenge);
+
  private:
+  ports::PasskeyScope Verify(ports::DbTransaction&,
+                             const std::optional<contracts::AuthContext>&,
+                             const ports::security::PasskeyAssertion&,
+                             const ports::PasskeyRepository::Credential&);
   std::string Verifier(const std::string& challenge) const;
   AuthenticationService& auth_;
   ports::PasskeyRepository& keys_;

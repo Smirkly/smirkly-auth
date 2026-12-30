@@ -289,6 +289,11 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-passkey-cancel:
+            path: /api/v0/auth/passkeys/cancel
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-passkey-options:
             path: /api/v0/auth/passkeys/options
             method: POST

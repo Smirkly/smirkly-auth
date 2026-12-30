@@ -72,4 +72,45 @@ std::vector<ports::PasskeySummary> PasskeyService::List(
   return list;
 }
 
+void PasskeyService::Cancel(const std::optional<contracts::AuthContext>& ctx,
+                            const std::string& purpose,
+                            const std::string& challenge) {
+  auto tx = auth_.deps_.transactions.Begin("auth.passkeys.cancel");
+  if (ctx) auth_.LockCurrent(*tx, *ctx);
+  keys_.Consume(*tx, Verifier(challenge), purpose, ctx);
+  tx->Commit();
+}
+
+ports::PasskeyScope PasskeyService::Verify(
+    ports::DbTransaction& tx, const std::optional<contracts::AuthContext>& ctx,
+    const ports::security::PasskeyAssertion& assertion,
+    const ports::PasskeyRepository::Credential& credential) {
+  auto scope = keys_.Consume(tx, Verifier(assertion.response.challenge),
+                             ctx ? "confirm" : "sign_in", ctx);
+  if (!scope || (ctx && credential.owner != ctx->user_id))
+    throw errors::MfaRejected("invalid passkey challenge");
+  const auto verified = webauthn_.Verify(
+      origin_, rp_id_, credential.owner.Value(), assertion, credential.key);
+  if (!keys_.Use(tx, credential.owner, assertion.response.id, verified))
+    throw errors::MfaRejected("passkey rejected");
+  return *scope;
+}
+
+contracts::SignInResult PasskeyService::SignIn(
+    const ports::security::PasskeyAssertion& assertion,
+    const contracts::RequestMeta& meta) {
+  auto& deps = auth_.deps_;
+  auto tx = deps.transactions.Begin("auth.passkeys.sign_in");
+  const auto credential = keys_.Find(*tx, assertion.response.id);
+  if (!credential) throw errors::MfaRejected("passkey rejected");
+  const auto user = deps.users.LockById(*tx, credential->owner.Value());
+  if (!user) throw errors::MfaRejected("passkey rejected");
+  Verify(*tx, std::nullopt, assertion, *credential);
+  const auto runtime = deps.policies.Get();
+  if (runtime.sign_in.require_verified_email && user->email &&
+      !user->is_email_verified)
+    throw errors::EmailNotVerified("email is not verified");
+  return auth_.IssueSession(*tx, *user, {}, meta, runtime.session);
+}
+
 }  // namespace smirkly::auth::application::services

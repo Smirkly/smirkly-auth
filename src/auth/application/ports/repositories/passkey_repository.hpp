@@ -35,6 +35,12 @@ class PasskeyRepository {
       const std::optional<contracts::AuthContext>&) = 0;
   virtual bool Add(Tx&, const UserId&, const std::string& id,
                    const std::string& name, const Key&) = 0;
+  struct Credential final {
+    UserId owner;
+    Key key;
+  };
+  virtual std::optional<Credential> Find(Tx&, const std::string& id) = 0;
+  virtual bool Use(Tx&, const UserId&, const std::string& id, const Key&) = 0;
   virtual ~PasskeyRepository() = default;
   virtual bool Issue(Tx&, const Scope&, const std::string& verifier,
                      const std::string& bucket) = 0;

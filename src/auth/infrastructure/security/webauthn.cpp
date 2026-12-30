@@ -85,4 +85,39 @@ VerifiedKey FidoWebAuthn::Register(const std::string& origin,
   return {Encode(key, size), bool(flags & 8), bool(flags & 16),
           fido_cred_sigcount(cred.get())};
 }
+
+VerifiedKey FidoWebAuthn::Verify(
+    const std::string& origin, const std::string& rp_id,
+    const std::string& owner,
+    const application::ports::security::PasskeyAssertion& assertion,
+    const VerifiedKey& stored) const {
+  fido_init(0);
+  Check(Decode(assertion.user_handle) == owner);
+  const auto raw = ClientData(assertion.response, origin, "webauthn.get");
+  const auto data = Decode(assertion.response.authenticator_data);
+  const auto signature = Decode(assertion.signature);
+  const auto public_key = Decode(stored.public_key);
+  std::unique_ptr<es256_pk_t, Release<es256_pk_free>> pk(es256_pk_new());
+  Check(pk && es256_pk_from_ptr(pk.get(), public_key.data(),
+                                public_key.size()) == FIDO_OK);
+  std::unique_ptr<fido_assert_t, Release<fido_assert_free>> statement(
+      fido_assert_new());
+  auto* value = statement.get();
+  Check(value && fido_assert_set_count(value, 1) == FIDO_OK &&
+        fido_assert_set_rp(value, rp_id.c_str()) == FIDO_OK &&
+        fido_assert_set_up(value, FIDO_OPT_TRUE) == FIDO_OK &&
+        fido_assert_set_uv(value, FIDO_OPT_TRUE) == FIDO_OK &&
+        fido_assert_set_clientdata(value, Bytes(raw), raw.size()) == FIDO_OK &&
+        fido_assert_set_authdata_raw(value, 0, Bytes(data), data.size()) ==
+            FIDO_OK &&
+        fido_assert_set_sig(value, 0, Bytes(signature), signature.size()) ==
+            FIDO_OK &&
+        fido_assert_verify(value, 0, COSE_ES256, pk.get()) == FIDO_OK);
+  const auto flags = fido_assert_flags(value, 0);
+  CheckFlags(flags);
+  Check((flags & 0x40) == 0 && bool(flags & 8) == stored.backup_eligible);
+  return {stored.public_key, stored.backup_eligible, bool(flags & 16),
+          fido_assert_sigcount(value, 0)};
+}
+
 }  // namespace smirkly::auth::infrastructure::security
