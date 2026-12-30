@@ -260,3 +260,42 @@ async def test_current_device_revocation_clears_cookie_and_chat_access(
     new = await _login(service_client, owner, binding=login.json()["device_binding"])
     if "device_binding" not in new.json():
         pytest.fail("a revoked installation needs a new binding")
+
+
+@pytest.fixture(scope="session")
+def device_contract(service_source_dir):
+    import yaml
+    from openapi_schema_validator import OAS30WriteValidator
+
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    return spec, OAS30WriteValidator(spec)
+
+
+async def test_device_label_matches_login_and_rename_contract(
+    service_client, pgsql, device_contract,
+):
+    spec, root = device_contract
+    login_schema = root.evolve(schema=spec["components"]["schemas"]["Installation"])
+    patch = spec["paths"][DEVICES + "/{device_id}"]["patch"]
+    rename_schema = root.evolve(schema=patch["requestBody"]["content"]["application/json"]["schema"])
+    owner = await _create_signed_in_user(service_client, pgsql)
+    device, = await _list(service_client, _auth(owner))
+    for label, valid in (
+        ("👩‍💻" + "x" * 77, True),
+        ("👩‍💻" + "x" * 78, False),
+        ("x\u0085", False),
+        ("x\n", False),
+        ("\u00a0", False),
+    ):
+        assert login_schema.is_valid({**CLIENT, "name": label}) is valid
+        assert rename_schema.is_valid({"name": label}) is valid
+        login = await _login(service_client, owner, name=label)
+        assert login.status == (200 if valid else 400)
+        renamed = await service_client.patch(
+            f"{DEVICES}/{device['id']}", headers=_auth(owner), json={"name": label},
+        )
+        assert renamed.status == (204 if valid else 400)
+        if valid:
+            for headers in (_auth(owner), _bearer(login)):
+                current, = [d for d in await _list(service_client, headers) if d["current"]]
+                assert current["name"] == label
