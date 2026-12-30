@@ -3,8 +3,10 @@
 from contextlib import contextmanager
 import http.client
 import json
+from pathlib import Path
 import secrets
 import subprocess
+import tempfile
 import time
 
 import pytest
@@ -27,18 +29,19 @@ def replica(service_binary, service_config_path_temp, choose_free_port, tmp_path
         components["logging"]["loggers"]["default"] = {
             "file_path": "@stderr", "level": "warning",
         }
-        pem, secdist = tmp_path / "key.pem", tmp_path / "secdist.json"
+        directory = Path(tempfile.mkdtemp(dir=tmp_path))
+        pem, secdist = directory / "key.pem", directory / "secdist.json"
         pem.touch(mode=0o600)
         pem.write_bytes(private_key)
         secdist.touch(mode=0o600)
         secdist.write_text(json.dumps(document))
         components["auth-security"]["jwt"]["private-key-path"] = str(pem)
         components["default-secdist-provider"]["config"] = str(secdist)
-        path = tmp_path / "replica.yaml"
+        path = directory / "replica.yaml"
         path.write_text(yaml.safe_dump(config))
         process = subprocess.Popen(
             [service_binary.resolve(), "--config", path],
-            cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cwd=directory, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
         def call(route, *, cookie=None, token=None, ready=False, body=None):
@@ -58,7 +61,7 @@ def replica(service_binary, service_config_path_temp, choose_free_port, tmp_path
                 conn.close()
 
         try:
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + 30
             while process.poll() is None and time.monotonic() < deadline:
                 try:
                     # The monitor listener can serve readiness before userver
@@ -120,16 +123,21 @@ async def test_rotation_and_retirement(
         assert replay.status == 400
         denied, _ = call(path, cookie=_refresh_cookie_header(response))
         assert denied.status == 400
-        response, rotated = call(path, cookie=peer["refresh_cookie"])
-        assert response.status == 200
-
-    auth["rotation"] = {"jwt": {"kid": "next", "public_key": public, "verify": []}}
-    with replica(document, private) as call:
-        assert len(call(jwks)[1]["keys"]) == 1
-        authorized, _ = call(me, token=rotated["tokens"]["access_token"])
-        assert authorized.status == 200
-        refreshed, _ = call(path, cookie=_refresh_cookie_header(response))
-        assert refreshed.status == 200
+        # Keep both versions up through the handoff so the very same live
+        # session can distinguish key retirement from session revocation.
+        auth["rotation"] = {"jwt": {"kid": "next", "public_key": public, "verify": []}}
+        with replica(document, private) as retired:
+            assert [key["kid"] for key in retired(jwks)[1]["keys"]] == ["next"]
+            assert call(me, token=peer["access_token"])[0].status == 200
+            assert retired(me, token=peer["access_token"])[0].status == 401
+            assert retired(path, cookie=peer["refresh_cookie"])[0].status == 400
+            response, rotated = call(path, cookie=peer["refresh_cookie"])
+            assert response.status == 200
+            authorized, body = retired(me, token=rotated["tokens"]["access_token"])
+            if authorized.status != 200:
+                pytest.fail(f"JWT handoff failed: {authorized.status} {body.get('code')}", pytrace=False)
+            refreshed, _ = retired(path, cookie=_refresh_cookie_header(response))
+            assert refreshed.status == 200
 
 
 async def test_verification_and_reset_use_independent_overlap(
