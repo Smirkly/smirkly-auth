@@ -215,3 +215,56 @@ async def test_passkeys_account_suspension_invalidates_pending_assertions(servic
     assert (await service_client.post(FINISH, json=pending)).status == 403
     fresh = key.assertion(await _options(service_client, "sign_in"), count=2)
     assert (await service_client.post(FINISH, json=fresh)).status == 200
+
+
+async def test_passkeys_verified_uv_remains_available_with_totp_and_matches_contract(
+    service_client, pgsql, tmp_path, service_source_dir,
+):
+    import time
+    import yaml
+    from openapi_schema_validator import OAS30ReadValidator, oas30_format_checker
+    from test_mfa import CONFIRM, ENROLL, _login, _totp
+
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    root = OAS30ReadValidator(spec, format_checker=oas30_format_checker)
+
+    def validate(path, value):
+        method = "get" if path == KEYS else "post"
+        response = spec["paths"][path][method]["responses"]["200"]
+        schema = response["content"]["application/json"]["schema"]
+        valid = root.evolve(schema=schema).is_valid(value)
+        assert valid, f"Unexpected response schema for {path}"
+
+    owner, _ = await _two_sessions(service_client, pgsql)
+    key = Credential(tmp_path / "key")
+    options = await _options(service_client, "register", _auth(owner), name="Tablet")
+    validate(OPTIONS, options)
+    proof = await _proof(service_client, owner, "passkey_add", target="Tablet")
+    registration = key.creation(options, proof, flags=0x4D)
+    assert (await service_client.post(FINISH, headers=_auth(owner), json=registration)).status == 204
+    start = await service_client.post(ENROLL, headers=_auth(owner), json={
+        "proof": await _proof(service_client, owner, "totp_enroll"),
+    })
+    assert start.status == 200
+    enrollment = start.json()
+    activated = await service_client.post(CONFIRM, headers=_auth(owner), json={
+        "enrollment": enrollment["enrollment"],
+        "totp": _totp(enrollment["secret"], int(time.time()) // 30),
+    })
+    assert activated.status == 200
+    assert (await _login(service_client, owner)).status == 403
+    options = await _options(service_client, "sign_in")
+    validate(OPTIONS, options)
+    signed = key.assertion(options, flags=0x1D, count=0)
+    result = await service_client.post(FINISH, json=signed)
+    assert result.status == 200
+    validate(FINISH, result.json())
+    keys = await _list(service_client, owner)
+    validate(KEYS, {"passkeys": keys})
+    assert keys[0]["backup_eligible"] and keys[0]["backed_up"]
+    options = await _options(service_client, "confirm", _bearer(result), action="recovery_codes")
+    signed = key.assertion(options, purpose="confirm", flags=0x1D, count=0)
+    confirmed = await service_client.post(FINISH, headers=_bearer(result), json=signed)
+    assert confirmed.status == 200
+    validate(FINISH, confirmed.json())
+    assert (await _login(service_client, owner)).status == 403
