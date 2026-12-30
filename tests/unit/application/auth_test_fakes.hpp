@@ -688,18 +688,18 @@ class FakeDeviceRepository final : public ports::DeviceRepository {
   std::vector<ports::SecurityEvent> Events(const std::string&,
                                            std::optional<std::int64_t>,
                                            std::int32_t) override {
-    return {};
+    throw std::logic_error("unexpected DeviceRepository::Events");
   }
   bool Update(ports::DbTransaction&, const std::string&, const std::string&,
               ports::DeviceAction, const std::optional<std::string>&) override {
-    return false;
+    throw std::logic_error("unexpected DeviceRepository::Update");
   }
   std::vector<ports::AccountDevice> List(const std::string&) override {
-    return {};
+    throw std::logic_error("unexpected DeviceRepository::List");
   }
   std::optional<std::string> Recognize(ports::DbTransaction&,
                                        const ports::NewDeviceData&) override {
-    return std::nullopt;
+    throw std::logic_error("unexpected DeviceRepository::Recognize");
   }
   domain::Device Insert(ports::DbTransaction&,
                         const ports::NewDeviceData& data) override {
@@ -717,7 +717,7 @@ class FakeDeviceRepository final : public ports::DeviceRepository {
   }
 
   std::optional<domain::Device> FindById(std::string_view) override {
-    return std::nullopt;
+    throw std::logic_error("unexpected DeviceRepository::FindById");
   }
 };
 
