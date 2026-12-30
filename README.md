@@ -358,3 +358,8 @@ before enabling installation recognition.
    The service reads credentials at startup. Updating the files alone does not
    reload them. Verify readiness, refresh an existing test session and check
    email delivery.
+
+### Account management
+
+[Changing sign-in identifiers, confirming email and suspending an account](docs/account.md)
+requires migration 0019 and clients that support action proofs and explicit return.
