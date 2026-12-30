@@ -22,7 +22,12 @@ class AuthSecrets final {
 
   [[nodiscard]] const SecretString& SmtpPassword() const noexcept;
 
+  [[nodiscard]] const SecretString& TotpKey() const noexcept {
+    return totp_key_;
+  }
+
  private:
+  SecretString totp_key_;
   SecretString refresh_token_pepper_;
   SecretString verification_code_pepper_;
   SecretString smtp_password_;

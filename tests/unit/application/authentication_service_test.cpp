@@ -31,6 +31,15 @@ using auth::tests::MakeUser;
 
 struct Unenrolled final : ports::FactorRepository,
                           ports::security::FactorSecurity {
+  ports::security::TotpSeed Generate(
+      const auth::domain::UserId&) const override {
+    return {};
+  }
+  std::optional<std::int64_t> Match(const auth::domain::UserId&,
+                                    const std::string&,
+                                    const std::string&) const override {
+    return std::nullopt;
+  }
   std::string Verifier(std::string_view) const override { return {}; }
   void Issue(ports::DbTransaction&, const contracts::AuthContext&,
              const std::string&) override {

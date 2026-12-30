@@ -40,6 +40,13 @@ AuthSecrets::AuthSecrets(const userver::formats::json::Value& document) {
   refresh_token_pepper_ = ReadSecret(auth, "refresh_token_pepper");
   verification_code_pepper_ = ReadSecret(auth, "verification_code_pepper");
   smtp_password_ = ReadSecret(auth, "smtp_password");
+  if (auth.HasMember("totp_key")) {
+    totp_key_ = ReadSecret(auth, "totp_key");
+    const auto& key = totp_key_.GetUnderlying();
+    if (key.size() != 64 ||
+        key.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+      throw std::runtime_error("invalid secdist auth.totp_key");
+  }
 }
 
 const AuthSecrets::SecretString& AuthSecrets::RefreshTokenPepper()

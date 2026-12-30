@@ -25,6 +25,7 @@ def service_secdist_path(service_tmpdir, pgsql_local):
         "auth": {
             "refresh_token_pepper": secrets.token_urlsafe(32),
             "verification_code_pepper": secrets.token_urlsafe(32),
+            "totp_key": secrets.token_hex(32),
             "smtp_password": secrets.token_urlsafe(32),
         },
         "postgresql_settings": {

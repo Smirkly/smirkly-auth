@@ -38,7 +38,8 @@ struct AuthSecurityComponent::Impl {
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx,
        const config::AuthSecrets& secrets)
-      : settings(config::ParseAuthSecuritySettings(cfg)),
+      : factor_security(secrets.TotpKey()),
+        settings(config::ParseAuthSecuritySettings(cfg)),
         token_provider(config::LoadJwtConfig(settings.jwt)),
         password_hasher(
             ctx.GetTaskProcessor(settings.password_hashing.task_processor_name),

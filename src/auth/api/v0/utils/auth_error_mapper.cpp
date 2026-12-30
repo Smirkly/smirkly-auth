@@ -26,6 +26,15 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kSignInValidation:
       return {HttpStatus::kBadRequest, "auth.sign_in.validation_failed",
               error.what()};
+    case Code::kMfaRequired:
+      return {HttpStatus::kForbidden, "auth.mfa_required",
+              "additional factor required"};
+    case Code::kMfaUnavailable:
+      return {HttpStatus::kServiceUnavailable, "auth.mfa_unavailable",
+              "authenticator unavailable"};
+    case Code::kMfaRejected:
+      return {HttpStatus::kForbidden, "auth.mfa_rejected",
+              "invalid or expired confirmation"};
     case Code::kInvalidActionProof:
       return {HttpStatus::kForbidden, "auth.invalid_action_proof",
               "confirm this action again"};
