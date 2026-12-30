@@ -153,3 +153,49 @@ async def test_passkeys_login_cancellation_expiry_and_concurrent_replay(service_
     assert success.json()["user"]["username"] == owner["username"]
     assert isinstance((await _list(service_client, owner))[0]["last_used_at"], int)
     await denied(key.assertion(await _options(service_client, "sign_in"), count=1))
+
+
+async def test_passkeys_confirm_removal_only_with_surviving_method(service_client, pgsql, tmp_path):
+    owner, other = await _two_sessions(service_client, pgsql)
+    another, _ = await _two_sessions(service_client, pgsql)
+    first, second = Credential(tmp_path / "key1"), Credential(tmp_path / "key2")
+    await _register(service_client, owner, first, "Phone")
+    await _register(service_client, owner, second, "Laptop")
+    assert len(await _list(service_client, owner)) == 2
+    assert await _list(service_client, another) == []
+
+    async def confirm(subject, key, target, count=1):
+        options = await _options(service_client, "confirm", _auth(subject),
+                                 action="passkey_remove", target=_encode(target.id))
+        return key.assertion(options, purpose="confirm", count=count)
+
+    async def finish(request, headers):
+        return await service_client.post(FINISH, headers=headers, json=request)
+
+    async def remove(key, proof):
+        return await service_client.post(KEYS + "/remove", headers=_auth(owner),
+                                         json={"id": _encode(key.id), "proof": proof})
+
+    foreign = await confirm(another, first, second)
+    assert (await finish(foreign, _auth(another))).status == 403
+    request = await confirm(owner, first, second)
+    assert (await finish(request, _bearer(other))).status == 403
+    assert (await finish({**request, "purpose": "sign_in"}, {})).status == 403
+    result = await finish(request, _auth(owner))
+    assert result.status == 200
+    assert "Set-Cookie" not in result.headers
+    assert set(result.json()) == {"proof", "expires_in"}
+    proof = result.json()["proof"]
+    assert (await finish(request, _auth(owner))).status == 403
+    assert (await remove(first, proof)).status == 403
+    assert (await remove(second, proof)).status == 204
+    assert (await remove(second, proof)).status == 403
+    removed = second.assertion(await _options(service_client, "sign_in"))
+    assert (await finish(removed, {})).status == 403
+    self_removal = await confirm(owner, first, first, count=2)
+    assert (await finish(self_removal, _auth(owner))).status == 403
+    fallback = await _proof(service_client, owner, "passkey_remove", target=_encode(first.id))
+    assert (await remove(first, fallback)).status == 204
+    assert await _list(service_client, owner) == []
+    from test_mfa import _login
+    assert (await _login(service_client, owner)).status == 200
