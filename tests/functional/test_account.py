@@ -49,3 +49,24 @@ async def test_username_belongs_to_one_owner_without_changing_user_id(service_cl
     assert (await _change(service_client, foreign, "username_change", name)).status == 409
     assert (await _events(service_client, _auth(owner))).count("username_changed") == 1
     assert "username_changed" not in await _events(service_client, _auth(foreign))
+
+
+async def test_phone_replacement_never_proves_ownership(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    foreign = await _create_signed_in_user(service_client, pgsql)
+    first, second = "+12125550101", "+12125550102"
+    result = await _change(service_client, owner, "phone_change", first)
+    assert result.status == 204
+    login = await _login(service_client, owner, phone="+1 (212) 555-0101")
+    assert login.status == 200 and login.json()["user"]["is_phone_verified"] is False
+    assert (await _change(service_client, foreign, "phone_change", first)).status == 409
+    assert (await _change(service_client, owner, "phone_change", second)).status == 204
+    assert (await _login(service_client, owner, phone=first)).status == 400
+    assert (await _change(service_client, owner, "phone_remove", first)).status == 409
+    assert (await _login(service_client, owner, phone=second)).status == 200
+    assert (await _change(service_client, owner, "phone_remove", second)).status == 204
+    assert (await _login(service_client, owner, phone=second)).status == 400
+    current = (await service_client.get(ME, headers=_bearer(login))).json()["user"]
+    assert "phone" not in current and current["is_phone_verified"] is False
+    events = await _events(service_client, _auth(owner))
+    assert events.count("phone_changed") == 2 and events.count("phone_removed") == 1
