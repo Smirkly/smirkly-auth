@@ -19,6 +19,10 @@ class PostgresFactorRepository final
       const std::optional<std::string>&) override;
   bool Activate(Tx&, const UserId&, const std::string&, std::int64_t,
                 bool) override;
+  bool GrantTrust(Tx&, const application::contracts::AuthContext&,
+                  const std::string&, const std::string&) override;
+  bool Trusted(Tx&, const UserId&, const std::string&,
+               const std::string&) override;
   bool Disable(Tx&, const UserId&) override;
   void Issue(application::ports::DbTransaction&,
              const application::contracts::AuthContext&,

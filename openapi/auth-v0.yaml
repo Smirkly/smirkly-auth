@@ -470,6 +470,47 @@ paths:
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '503': {description: Authenticator unavailable}
 
+  /api/v0/users/me/devices/{device_id}/trust:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      operationId: trustDevice
+      tags: [Auth]
+      summary: Trust the current bound installation for password sign-in only
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProofRequest'}
+      responses:
+        '200':
+          description: Sensitive response displayed once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeviceTrust'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '404': {description: Device not found}
+
+    delete:
+      operationId: revokeDeviceTrust
+      tags: [Auth]
+      security: [{bearerAuth: []}]
+      summary: Revoke trust without removing the binding or ending sessions
+      responses:
+        '204': {description: Trust removed}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {description: Device not found}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/security-events:
     get:
       operationId: listSecurityEvents
@@ -508,7 +549,7 @@ paths:
                       additionalProperties: false
                       properties:
                         id: {type: string}
-                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered]}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered, device_trusted, device_untrusted]}
                         occurred_at: {type: string, format: date-time}
                         outcome: {type: string, enum: [success, rejected]}
                         device_id: {type: string, format: uuid, nullable: true}
@@ -926,6 +967,14 @@ components:
           minLength: 1
           maxLength: 256
 
+    DeviceTrust:
+      type: object
+      additionalProperties: false
+      required: [trust_token, expires_in]
+      properties:
+        trust_token: {type: string, minLength: 43, maxLength: 43}
+        expires_in: {type: integer, enum: [2592000]}
+
     Device:
       type: object
       additionalProperties: false
@@ -938,11 +987,12 @@ components:
         app_version: {type: string}
         last_seen_at: {type: string, format: date-time}
         bound: {type: boolean}
-        trusted: {type: boolean, enum: [false]}
+        trusted: {type: boolean}
+        trusted_until: {type: string, format: date-time}
         current: {type: boolean}
         actions:
           type: array
-          items: {type: string, enum: [rename, forget_binding, revoke]}
+          items: {type: string, enum: [rename, forget_binding, revoke, untrust]}
         sessions:
           type: array
           items:
@@ -987,6 +1037,7 @@ components:
           type: string
           enum: [password]
         totp: {$ref: '#/components/schemas/Totp'}
+        trust_token: {type: string, minLength: 43, maxLength: 43, writeOnly: true, description: Requires matching device.binding and excludes totp}
         device: {$ref: '#/components/schemas/Installation'}
         username:
           $ref: '#/components/schemas/UsernameInput'

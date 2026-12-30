@@ -43,6 +43,14 @@ class DeviceRevokeHandler final : public DeviceHandlerBase {
  private:
   Value Handle(const HttpRequest& request, const Value& body) const override;
 };
+class DeviceUntrustHandler final : public DeviceHandlerBase {
+ public:
+  using DeviceHandlerBase::DeviceHandlerBase;
+  static constexpr std::string_view kName = "handler-auth-device-untrust";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value&) const override;
+};
 class DeviceForgetHandler final : public DeviceHandlerBase {
  public:
   using DeviceHandlerBase::DeviceHandlerBase;

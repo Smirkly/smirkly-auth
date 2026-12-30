@@ -77,7 +77,12 @@ std::optional<TokenRequest> ParseTokenRequest(
       return ReauthenticateRequest{std::move(*password), totp.value_or("")};
     }
   }
-  if (*type == "password" && fields == (body.HasMember("device") ? 4u : 3u)) {
+  const auto trust = utils::GetString(body, "trust_token");
+  if (body.HasMember("trust_token") &&
+      (!trust || trust->size() != 43 || totp || !body.HasMember("device")))
+    return std::nullopt;
+  if (*type == "password" &&
+      fields == (body.HasMember("device") ? 4u : 3u) + (trust ? 1u : 0u)) {
     const auto identifiers = static_cast<int>(body.HasMember("username")) +
                              static_cast<int>(body.HasMember("email")) +
                              static_cast<int>(body.HasMember("phone"));
@@ -88,6 +93,9 @@ std::optional<TokenRequest> ParseTokenRequest(
           input->device = ParseInstallation(body["device"]);
           if (!input->device) return std::nullopt;
         }
+        if (trust && (!input->device || !input->device->binding))
+          return std::nullopt;
+        input->trust_token = trust;
         input->totp = totp.value_or("");
         return std::move(*input);
       }

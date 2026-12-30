@@ -22,6 +22,10 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "New device signed in";
   else if (msg.event_type == "binding_removed")
     description = "Device binding removed";
+  else if (msg.event_type == "device_trusted")
+    description = "Device trusted for password sign-in";
+  else if (msg.event_type == "device_untrusted")
+    description = "Device trust revoked";
   else if (msg.event_type == "totp_enabled")
     description = "Authenticator app registered";
   else if (msg.event_type == "totp_disabled")

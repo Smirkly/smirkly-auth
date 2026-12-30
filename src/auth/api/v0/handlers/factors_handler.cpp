@@ -3,10 +3,12 @@
 #include <auth/api/v0/handlers/factors_handler.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
+#include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/validation/password_validator.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <auth/components/auth_http_component.hpp>
 #include <userver/components/component_context.hpp>
+#include <userver/utils/boost_uuid4.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 namespace json = userver::formats::json;
@@ -92,6 +94,26 @@ RecoveryCodesHandler::Value RecoveryCodesHandler::Handle(
 }  // namespace smirkly::auth::api::v0::handlers
 
 namespace smirkly::auth::api::v0::handlers {
+DeviceTrustHandler::Value DeviceTrustHandler::Handle(const HttpRequest& request,
+                                                     const Value& body) const {
+  const auto proof = utils::GetString(body, "proof");
+  if (!proof || proof->size() != 43 || body.GetSize() != 1)
+    return utils::BadRequestResponse(request, "auth.action.validation_failed",
+                                     "invalid proof");
+  std::string id;
+  try {
+    id = userver::utils::ToString(
+        userver::utils::BoostUuidFromString(request.GetPathArg("device_id")));
+  } catch (const std::runtime_error&) {
+    throw application::errors::DeviceNotFound("device not found");
+  }
+  const auto ctx = auth::RequireAccessContext(request, authentication_);
+  json::ValueBuilder response;
+  response["trust_token"] = authentication_.TrustDevice(ctx, id, *proof);
+  response["expires_in"] = 2592000;
+  return response.ExtractValue();
+}
+
 TotpEnrollHandler::Value TotpEnrollHandler::Handle(const HttpRequest& request,
                                                    const Value& body) const {
   const auto proof = utils::GetString(body, "proof");

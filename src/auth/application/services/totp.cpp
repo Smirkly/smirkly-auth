@@ -110,6 +110,22 @@ std::vector<std::string> AuthenticationService::ConfirmEnrollment(
   return codes;
 }
 
+std::string AuthenticationService::TrustDevice(
+    const contracts::AuthContext& ctx, const std::string& device_id,
+    const std::string& proof) {
+  auto tx = deps_.transactions.Begin("auth.device.trust");
+  ConsumeActionProof(*tx, ctx, "device_trust", device_id, proof);
+  const auto token = deps_.refresh_tokens.Generate();
+  if (!deps_.factors.GrantTrust(
+          *tx, ctx, device_id,
+          deps_.factor_security.Verifier("trust:" + ctx.user_id.Value() + ":" +
+                                         device_id + ":" + token)))
+    throw errors::MfaRejected(
+        "trust requires the current bound device and TOTP");
+  tx->Commit();
+  return token;
+}
+
 void AuthenticationService::DisableTotp(const contracts::AuthContext& ctx,
                                         const std::string& proof) {
   auto tx = deps_.transactions.Begin("auth.totp.disable");

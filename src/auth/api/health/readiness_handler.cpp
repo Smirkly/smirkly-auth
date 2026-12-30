@@ -91,6 +91,8 @@ SELECT
       ('factor_failures', 'reset_at'),
       ('action_proofs', 'expires_at'),
       ('recovery_codes', 'verifier'),
+      ('devices', 'trust_verifier'),
+      ('devices', 'trusted_until'),
       ('devices', 'binding_hash'),
       ('sessions', 'authenticated_at'),
       ('sessions', 'absolute_expires_at'),

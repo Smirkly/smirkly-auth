@@ -79,4 +79,13 @@ class RecoveryConfirmHandler final : public FactorHandler {
  private:
   Value Handle(const HttpRequest& request, const Value& body) const override;
 };
+
+class DeviceTrustHandler final : public FactorHandler {
+ public:
+  using FactorHandler::FactorHandler;
+  static constexpr std::string_view kName = "handler-auth-device-trust";
+
+ private:
+  Value Handle(const HttpRequest& request, const Value& body) const override;
+};
 }  // namespace smirkly::auth::api::v0::handlers

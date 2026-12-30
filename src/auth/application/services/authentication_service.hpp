@@ -85,6 +85,9 @@ class AuthenticationService final {
   std::vector<std::string> ConfirmEnrollment(
       const std::optional<contracts::AuthContext>&, const std::string& token,
       const std::string& code);
+  std::string TrustDevice(const contracts::AuthContext&,
+                          const std::string& device_id,
+                          const std::string& proof);
   void DisableTotp(const contracts::AuthContext&, const std::string& proof);
 
  private:

@@ -33,6 +33,11 @@ class FactorRepository {
       const std::optional<std::string>&) = 0;
   virtual bool Activate(Tx&, const UserId&, const std::string&, std::int64_t,
                         bool) = 0;
+  virtual bool GrantTrust(Tx&, const contracts::AuthContext&,
+                          const std::string& device_id,
+                          const std::string& verifier) = 0;
+  virtual bool Trusted(Tx&, const UserId&, const std::string& device_id,
+                       const std::string& verifier) = 0;
   virtual bool Disable(Tx&, const UserId&) = 0;
   virtual void Issue(DbTransaction&, const contracts::AuthContext&,
                      const std::string& verifier) = 0;

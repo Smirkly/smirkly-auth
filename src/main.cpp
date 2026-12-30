@@ -100,6 +100,8 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::TotpDisableHandler>()
           .Append<smirkly::auth::api::v0::handlers::TotpRecoverHandler>()
           .Append<smirkly::auth::api::v0::handlers::RecoveryConfirmHandler>()
+          .Append<smirkly::auth::api::v0::handlers::DeviceTrustHandler>()
+          .Append<smirkly::auth::api::v0::handlers::DeviceUntrustHandler>()
           .Append<smirkly::auth::api::v0::handlers::DevicesHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceRenameHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceRevokeHandler>()

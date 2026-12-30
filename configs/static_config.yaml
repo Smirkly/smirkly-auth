@@ -310,6 +310,16 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-device-trust:
+            path: /api/v0/users/me/devices/{device_id}/trust
+            method: POST
+            task_processor: main-task-processor
+
+        handler-auth-device-untrust:
+            path: /api/v0/users/me/devices/{device_id}/trust
+            method: DELETE
+            task_processor: main-task-processor
+
         handler-auth-devices:
             path: /api/v0/users/me/devices
             method: GET

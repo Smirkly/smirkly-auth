@@ -107,13 +107,34 @@ bool PostgresFactorRepository::Activate(Tx& tx, const UserId& id,
           .IsEmpty())
     return false;
   native.Execute(sql::kFactorsClear, id.Value());
+  native.Execute(sql::kFactorsRevokeTrust, id.Value());
   return true;
+}
+
+bool PostgresFactorRepository::GrantTrust(Tx& tx, const AuthContext& ctx,
+                                          const std::string& device_id,
+                                          const std::string& verifier) {
+  return !AsPgTx(tx, "grant trust")
+              .Native()
+              .Execute(sql::kFactorsGrantTrust, ctx.user_id.Value(), device_id,
+                       ctx.session_id.Value(), verifier)
+              .IsEmpty();
+}
+
+bool PostgresFactorRepository::Trusted(Tx& tx, const UserId& id,
+                                       const std::string& device_id,
+                                       const std::string& verifier) {
+  return AsPgTx(tx, "check trust")
+      .Native()
+      .Execute(sql::kFactorsTrusted, id.Value(), device_id, verifier)
+      .AsSingleRow<bool>();
 }
 
 bool PostgresFactorRepository::Disable(Tx& tx, const UserId& id) {
   auto& native = AsPgTx(tx, "disable factor").Native();
   if (native.Execute(sql::kFactorsDisable, id.Value()).IsEmpty()) return false;
   native.Execute(sql::kFactorsClear, id.Value());
+  native.Execute(sql::kFactorsRevokeTrust, id.Value());
   native.Execute(sql::kFactorsDropCodes, id.Value());
   return true;
 }

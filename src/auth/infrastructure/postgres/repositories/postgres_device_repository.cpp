@@ -70,6 +70,9 @@ std::vector<application::ports::AccountDevice> PostgresDeviceRepository::List(
                         row["app_version"].As<std::optional<std::string>>(),
                         row["activity"].As<pg::TimePointTz>().GetUnderlying(),
                         row["bound"].As<bool>()});
+      if (auto until =
+              row["trusted_until"].As<std::optional<pg::TimePointTz>>())
+        result.back().trusted_until = until->GetUnderlying();
     }
     if (auto sid = row["sid"].As<std::optional<std::string>>()) {
       result.back().sessions.push_back(
@@ -88,8 +91,10 @@ bool PostgresDeviceRepository::Update(application::ports::DbTransaction& tx,
   if (action == Action::kRevoke)
     native.Execute(sql::kDevicesRevokeSessions, owner, id);
   return !native
-              .Execute(sql::kDevicesUpdate, owner, id, name,
-                       action != Action::kRename)
+              .Execute(
+                  sql::kDevicesUpdate, owner, id, name,
+                  action == Action::kRevoke || action == Action::kForgetBinding,
+                  action != Action::kRename)
               .IsEmpty();
 }
 std::vector<application::ports::SecurityEvent> PostgresDeviceRepository::Events(

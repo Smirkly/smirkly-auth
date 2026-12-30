@@ -25,6 +25,7 @@ struct SignInCommand final {
   std::string password;
   std::optional<Installation> device{};
   std::string totp{};
+  std::optional<std::string> trust_token{};
 };
 
 struct SignInResult final {

@@ -40,6 +40,7 @@ application::contracts::SignInCommand ToCommand(const dto::SignInRequest& dto) {
   cmd.password = dto.password;
   cmd.device = dto.device;
   cmd.totp = dto.totp;
+  cmd.trust_token = dto.trust_token;
   return cmd;
 }
 

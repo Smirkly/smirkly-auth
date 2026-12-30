@@ -69,6 +69,14 @@ struct Unenrolled final : ports::FactorRepository,
                 bool) override {
     throw std::logic_error("unexpected factor access");
   }
+  bool GrantTrust(Tx&, const contracts::AuthContext&, const std::string&,
+                  const std::string&) override {
+    return false;
+  }
+  bool Trusted(Tx&, const UserId&, const std::string&,
+               const std::string&) override {
+    return false;
+  }
   bool Disable(Tx&, const UserId&) override {
     throw std::logic_error("unexpected factor access");
   }
