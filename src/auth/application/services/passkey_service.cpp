@@ -31,7 +31,7 @@ PasskeyService::Options PasskeyService::Begin(
   if (origin_.empty()) throw errors::MfaUnavailable("passkeys disabled");
   auto& deps = auth_.deps_;
   auto tx = deps.transactions.Begin("auth.passkeys.begin");
-  std::string bucket;
+  ports::security::RequestBucket bucket;
   Options options{rp_id_, deps.refresh_tokens.Generate(), {}, {}};
   if (scope.context) {
     const auto& ctx = *scope.context;
@@ -40,10 +40,10 @@ PasskeyService::Options PasskeyService::Begin(
     if (!user) throw errors::AuthUserNotFound("user not found");
     options.username = user->username;
     options.keys = keys_.List(*tx, ctx.user_id);
-    bucket = ctx.user_id.Value();
+    bucket.current = ctx.user_id.Value();
   } else {
-    bucket =
-        deps.refresh_token_hasher.Hash("passkey-ip:" + meta.ip.value_or(""));
+    bucket = ports::security::RequestBucket::ForAddress(
+        deps.refresh_token_hasher, "passkey-ip:" + meta.ip.value_or(""));
   }
   if (!keys_.Issue(*tx, scope, Verifier(options.challenge), bucket))
     throw errors::TooManySignInAttempts("too many pending passkey requests");

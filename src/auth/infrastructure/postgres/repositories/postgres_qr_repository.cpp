@@ -6,14 +6,15 @@
 namespace smirkly::auth::infrastructure::postgres {
 bool PostgresQrRepository::Create(
     Tx& tx, const Id& id, const std::string& scan, const std::string& secret,
-    const std::string& match, const std::string& bucket,
+    const std::string& match,
+    const application::ports::security::RequestBucket& bucket,
     const application::contracts::Installation& device) {
   auto& native = AsPgTx(tx, "create QR request").Native();
-  native.Execute(sql::kQrBudget, bucket);
+  native.Execute(sql::kQrBudget, bucket.current, bucket.next);
   return !native
-              .Execute(sql::kQrCreate, id.Value(), scan, secret, match, bucket,
-                       mappers::ToPg(device.type), device.name,
-                       device.os_version, device.app_version)
+              .Execute(sql::kQrCreate, id.Value(), scan, secret, match,
+                       bucket.current, mappers::ToPg(device.type), device.name,
+                       device.os_version, device.app_version, bucket.next)
               .IsEmpty();
 }
 

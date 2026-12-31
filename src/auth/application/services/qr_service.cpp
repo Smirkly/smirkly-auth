@@ -16,7 +16,9 @@ QrService::Created QrService::Create(const contracts::Installation& device,
   if (!requests_.Create(
           *tx, created.id, security.Verifier("scan:" + created.scan),
           security.Verifier("collect:" + created.secret), created.match,
-          deps.binding_hasher.Hash("qr-ip:" + meta.ip.value_or("")), device))
+          ports::security::RequestBucket::ForAddress(
+              deps.binding_hasher, "qr-ip:" + meta.ip.value_or("")),
+          device))
     throw errors::TooManySignInAttempts("too many QR requests");
   tx->Commit();
   return created;

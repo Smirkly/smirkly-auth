@@ -8,7 +8,8 @@ class PostgresQrRepository final : public application::ports::QrRepository {
   using Id = application::ports::QrId;
   using Request = application::ports::QrRequest;
   bool Create(Tx&, const Id&, const std::string&, const std::string&,
-              const std::string&, const std::string&,
+              const std::string&,
+              const application::ports::security::RequestBucket&,
               const application::contracts::Installation&) override;
   std::optional<Request> Lock(Tx&, const Id&,
                               const application::ports::QrAccess&) override;

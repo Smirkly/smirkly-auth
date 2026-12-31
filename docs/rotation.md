@@ -119,3 +119,15 @@ Run `make test-debug`, `make test-release` and Platform's
 `make test-auth-ops-e2e` with compatible revisions. The rehearsal is local
 only. Public rollout needs separate TLS, operator permissions, durable
 storage, auditing, failover and OpenBao backup/restore review.
+
+
+## Pending request budgets
+
+Apply 0023 before rollout. During a planned overlap supply both
+`previous_binding_pepper` for QR and `previous_refresh_token_pepper` for
+passkey sign-in. Each new writer locks and counts both address HMACs,
+then saves both on the same row. The old writer sees the original bucket.
+Retain overlap for at least two minutes after draining the last old writer
+and observe the longer credential windows above. New-only writers will
+still see the second bucket until expiry. Drain requests for two minutes
+before dropping either alias column on a downgrade.
