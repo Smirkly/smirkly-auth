@@ -292,6 +292,16 @@ async def test_passkeys_verified_uv_remains_available_with_totp_and_matches_cont
     confirmed = await service_client.post(FINISH, headers=_bearer(result), json=signed)
     assert confirmed.status == 200
     validate(FINISH, confirmed.json())
+    from test_mfa import CODES, RECOVER
+    body = {"proof": confirmed.json()["proof"]}
+    replacement = await service_client.post(CODES, headers=_bearer(result), json=body)
+    assert replacement.status == 200 and len(set(replacement.json()["codes"])) == 8
+    assert (await service_client.post(CODES, headers=_bearer(result), json=body)).status == 403
+    recovered = await service_client.post(RECOVER, json={
+        "username": owner["username"], "password": owner["password"],
+        "code": replacement.json()["codes"][0],
+    })
+    assert recovered.status == 200 and "enrollment" in recovered.json()
     assert (await _login(service_client, owner)).status == 403
 
 

@@ -18,23 +18,23 @@ async def _proof(client, owner, action, **extra):
     return response.json()["proof"]
 
 
-async def test_recovery_code_reissue_consumes_only_one_matching_proof(service_client, pgsql):
+async def test_enrollment_consumes_only_one_matching_proof(service_client, pgsql):
     owner, other = await _two_sessions(service_client, pgsql)
 
-    async def reissue(proof, headers):
-        return await service_client.post(CODES, json={"proof": proof}, headers=headers)
+    async def enroll(proof, headers):
+        return await service_client.post(ENROLL, json={"proof": proof}, headers=headers)
 
-    for action, fields in [("totp_enroll", {}), ("recovery_codes", {"target": "other"})]:
+    for action, fields in [("recovery_codes", {}), ("totp_enroll", {"target": "other"})]:
         wrong = await _proof(service_client, owner, action, **fields)
-        assert (await reissue(wrong, _auth(owner))).status == 403
-    proof = await _proof(service_client, owner, "recovery_codes")
-    assert (await reissue(proof, _bearer(other))).status == 403
-    results = await asyncio.gather(*(reissue(proof, _auth(owner)) for _ in range(2)))
+        assert (await enroll(wrong, _auth(owner))).status == 403
+    proof = await _proof(service_client, owner, "totp_enroll")
+    assert (await enroll(proof, _bearer(other))).status == 403
+    results = await asyncio.gather(*(enroll(proof, _auth(owner)) for _ in range(2)))
     assert sorted(result.status for result in results) == [200, 403]
     success = next(result for result in results if result.status == 200)
     assert success.headers["Cache-Control"] == "no-store"
-    assert len(set(success.json()["codes"])) == 8
-    assert (await reissue(proof, _auth(owner))).status == 403
+    assert set(success.json()) == {"enrollment", "secret", "expires_in"}
+    assert (await enroll(proof, _auth(owner))).status == 403
 
 
 ENROLL = "/api/v0/users/me/totp/enroll"
@@ -165,22 +165,22 @@ async def test_proof_expiry_owner_rotation_and_form_precedence(service_client, p
     assert (await service_client.post(PROOFS, data="{}")).status == 415
     for extra in ({"target": None}, {"totp": "12345"}, {"extra": "value"}):
         response = await service_client.post(PROOFS, json={
-            "action": "recovery_codes", "password": owner["password"], **extra,
+            "action": "totp_enroll", "password": owner["password"], **extra,
         })
         assert response.status == 400
-    proof = await _proof(service_client, owner, "recovery_codes")
+    proof = await _proof(service_client, owner, "totp_enroll")
     body = {"proof": proof}
-    assert (await service_client.post(CODES, headers=_auth(another), json=body)).status == 403
+    assert (await service_client.post(ENROLL, headers=_auth(another), json=body)).status == 403
     cursor = pgsql["auth"].cursor()
     cursor.execute("UPDATE action_proofs SET expires_at = now() WHERE session_id = %s",
                    (owner["session_id"],))
     assert cursor.rowcount == 1
-    assert (await service_client.post(CODES, headers=_auth(owner), json=body)).status == 403
-    current = {"proof": await _proof(service_client, owner, "recovery_codes")}
+    assert (await service_client.post(ENROLL, headers=_auth(owner), json=body)).status == 403
+    current = {"proof": await _proof(service_client, owner, "totp_enroll")}
     rotated = await _refresh(service_client, owner["refresh_cookie"])
     assert rotated.status == 200
-    assert (await service_client.post(CODES, headers=_auth(owner), json=current)).status == 401
-    assert (await service_client.post(CODES, headers=_bearer(rotated), json=current)).status == 403
+    assert (await service_client.post(ENROLL, headers=_auth(owner), json=current)).status == 401
+    assert (await service_client.post(ENROLL, headers=_bearer(rotated), json=current)).status == 403
 
 
 async def test_totp_throttling_and_disable_require_a_live_additional_factor(service_client, pgsql):
@@ -304,3 +304,10 @@ async def test_reissue_invalidates_a_reserved_code_and_unclaimed_siblings(servic
     })
     assert expired.status == 403
     assert (await recover(replacement.json()["codes"][0])).status == 200
+
+
+async def test_recovery_codes_require_an_active_authenticator(service_client, pgsql):
+    owner, _ = await _two_sessions(service_client, pgsql)
+    proof = await _proof(service_client, owner, "recovery_codes")
+    denied = await service_client.post(CODES, headers=_auth(owner), json={"proof": proof})
+    assert denied.status == 403 and "codes" not in denied.json()
