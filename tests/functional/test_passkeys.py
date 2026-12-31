@@ -271,17 +271,24 @@ async def test_passkeys_verified_uv_remains_available_with_totp_and_matches_cont
 
 
 async def test_passkeys_pending_budget_releases_on_cancellation(service_client, pgsql):
-    async def begin():
-        return await service_client.post(OPTIONS, json={"purpose": "sign_in"})
+    # Concurrent requests can reach localhost over different loopback families.
+    # Both trusted proxies must report the same client for a one-slot race.
+    async def begin(address="198.51.100.76"):
+        return await service_client.post(
+            OPTIONS, headers={"X-Forwarded-For": address}, json={"purpose": "sign_in"},
+        )
 
     for _ in range(63):
         pending = await begin()
         assert pending.status == 200
     last = await asyncio.gather(begin(), begin())
     assert sorted(result.status for result in last) == [200, 429]
+    assert (await begin("198.51.100.77")).status == 200
+    assert (await begin()).status == 429
     challenge = next(r.json()["challenge"] for r in last if r.status == 200)
     cancelled = await service_client.post("/api/v0/auth/passkeys/cancel", json={
         "purpose": "sign_in", "challenge": challenge,
     })
     assert cancelled.status == 204
     assert (await begin()).status == 200
+    assert (await begin()).status == 429
