@@ -1,15 +1,25 @@
 #pragma once
 #include <auth/application/contracts/request_meta.hpp>
 #include <auth/application/ports/repositories/qr_repository.hpp>
+#include <auth/application/services/authentication_service.hpp>
 
 namespace smirkly::auth::application::services {
-class AuthenticationService;
 
 class QrService final {
  public:
-  QrService(AuthenticationService& auth, ports::QrRepository& requests)
-      : auth_(auth), requests_(requests) {}
-
+  struct Dependencies {
+    AuthenticationService& authentication;
+    ports::TransactionManager& transactions;
+    ports::UserRepository& users;
+    const ports::config::AuthRuntimePolicyProvider& policies;
+    ports::security::TokenGenerator& tokens;
+    const ports::security::FactorSecurity& factor_security;
+    const ports::security::TokenHasher& budget_hasher;
+    ports::QrRepository& requests;
+    ports::SessionRepository& sessions;
+    ports::support::IdGenerator& ids;
+  };
+  explicit QrService(Dependencies deps) : deps_(deps) {}
   struct Created final {
     ports::QrId id;
     std::string scan;
@@ -36,7 +46,6 @@ class QrService final {
                   const std::string& action, const contracts::RequestMeta&);
 
  private:
-  AuthenticationService& auth_;
-  ports::QrRepository& requests_;
+  Dependencies deps_;
 };
 }  // namespace smirkly::auth::application::services
