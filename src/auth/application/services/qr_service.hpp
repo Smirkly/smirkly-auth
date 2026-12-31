@@ -24,9 +24,16 @@ class QrService final {
   };
 
   Review Phone(const contracts::AuthContext&, const ports::QrId&,
-               const std::string& action, const std::string& scan);
+               const std::string& action, const std::string& scan,
+               const std::string& match, const std::string& proof);
   Created Create(const contracts::Installation&, const contracts::RequestMeta&);
-  std::string Status(const ports::QrId&, const std::string& secret);
+  struct Outcome final {
+    std::string state;
+    std::optional<contracts::SignInResult> login{};
+  };
+
+  Outcome Desktop(const ports::QrId&, const std::string& secret,
+                  const std::string& action, const contracts::RequestMeta&);
 
  private:
   AuthenticationService& auth_;

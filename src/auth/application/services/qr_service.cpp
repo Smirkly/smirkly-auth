@@ -22,22 +22,52 @@ QrService::Created QrService::Create(const contracts::Installation& device,
   return created;
 }
 
-std::string QrService::Status(const ports::QrId& id,
-                              const std::string& secret) {
+QrService::Outcome QrService::Desktop(const ports::QrId& id,
+                                      const std::string& secret,
+                                      const std::string& action,
+                                      const contracts::RequestMeta& meta) {
   auto& deps = auth_.deps_;
-  auto tx = deps.transactions.Begin("auth.qr.status");
-  auto qr = requests_.Lock(
+  auto tx = deps.transactions.Begin("auth.qr.desktop");
+  const auto qr = requests_.Lock(
       *tx, id,
       {.secret_verifier = deps.factor_security.Verifier("collect:" + secret)});
   if (!qr) throw errors::QrDenied("invalid QR request");
+
+  if (action == "collect" && qr->state == "approved") {
+    const auto& ctx = qr->approver.value();
+    const auto runtime = deps.policies.Get();
+    const auto owner = deps.users.LockById(*tx, ctx.user_id.Value());
+    const auto session =
+        deps.sessions.LockById(*tx, ctx.user_id, ctx.session_id);
+    if (!owner ||
+        (runtime.sign_in.require_verified_email && owner->email &&
+         !owner->is_email_verified) ||
+        !session || session->revoked_at ||
+        policies::IsExpired(*session, std::chrono::system_clock::now())) {
+      const auto cancelled =
+          requests_.Transition(*tx, id, "cancelled", std::nullopt);
+      tx->Commit();
+      return {cancelled ? "cancelled" : "expired"};
+    }
+    if (!requests_.Transition(*tx, id, "collected", std::nullopt))
+      return {"expired"};
+    contracts::SignInCommand input;
+    input.device = qr->device;
+    // IssueSession commits the transition, device, family and notification
+    // together.
+    return {"collected",
+            auth_.IssueSession(*tx, *owner, input, meta, runtime.session)};
+  }
   tx->Commit();
-  return qr->state;
+  return {qr->state};
 }
 
 QrService::Review QrService::Phone(const contracts::AuthContext& ctx,
                                    const ports::QrId& id,
                                    const std::string& action,
-                                   const std::string& scan) {
+                                   const std::string& scan,
+                                   const std::string& match,
+                                   const std::string& proof) {
   auto& deps = auth_.deps_;
   auto tx = deps.transactions.Begin("auth.qr.phone");
   ports::QrAccess access;
@@ -56,6 +86,11 @@ QrService::Review QrService::Phone(const contracts::AuthContext& ctx,
     qr->state = requests_.Transition(*tx, id, next, ctx) ? next : "expired";
   };
   if (action == "scan" && qr->state == "waiting") advance("scanned");
+  if (action == "approve" && qr->state == "scanned") {
+    if (match != qr->match) throw errors::QrDenied("comparison failed");
+    auth_.ConsumeActionProof(*tx, ctx, "qr_approve", id.Value(), proof);
+    advance("approved");
+  }
   if (action == "reject" && (qr->state == "scanned" || qr->state == "approved"))
     advance("rejected");
   tx->Commit();

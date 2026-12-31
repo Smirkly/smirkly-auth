@@ -1,6 +1,8 @@
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/dto/token_request.hpp>
 #include <auth/api/v0/handlers/qr_handler.hpp>
+#include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
@@ -74,15 +76,25 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
   const auto id = utils::GetString(body, "id");
   if (!ValidId(id)) return invalid();
   const auto secret = utils::GetString(body, "secret");
-  if (*action == "scan" || *action == "reject" ||
+  if (*action == "scan" || *action == "reject" || *action == "approve" ||
       (*action == "status" && !secret)) {
     const auto scan = utils::GetString(body, "scan");
-    if (*action == "scan" ? (!ValidToken(scan) || body.GetSize() != 3)
-                          : body.GetSize() != 2)
+    const auto match = utils::GetString(body, "match");
+    const auto proof = utils::GetString(body, "proof");
+    if (*action == "scan") {
+      if (!ValidToken(scan) || body.GetSize() != 3) return invalid();
+    } else if (*action == "approve") {
+      if (body.GetSize() != 4 || !ValidToken(proof) || !match ||
+          match->size() != 8 ||
+          match->find_first_not_of("0123456789abcdefABCDEF") !=
+              std::string::npos)
+        return invalid();
+    } else if (body.GetSize() != 2)
       return invalid();
     const auto review =
         qr_.Phone(auth::RequireAccessContext(request, authentication_),
-                  application::ports::QrId{*id}, *action, scan.value_or(""));
+                  application::ports::QrId{*id}, *action, scan.value_or(""),
+                  match.value_or(""), proof.value_or(""));
     response["state"] = review.state;
     if (review.preview) {
       response["username"] = review.username;
@@ -95,10 +107,18 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
     }
     return response.ExtractValue();
   }
-  if (*action != "status" || request.HasHeader("Authorization") ||
-      body.GetSize() != 3 || !ValidToken(secret))
+  if ((*action != "status" && *action != "collect") ||
+      request.HasHeader("Authorization") || body.GetSize() != 3 ||
+      !ValidToken(secret))
     return invalid();
-  response["state"] = qr_.Status(application::ports::QrId{*id}, *secret);
+  const auto result = qr_.Desktop(application::ports::QrId{*id}, *secret,
+                                  *action, meta_.Extract(request));
+  if (result.login) {
+    auth::SetRefreshCookie(request, result.login->tokens.refresh_token,
+                           result.login->refresh_token_max_age);
+    return mapping::ToSessionJson(*result.login);
+  }
+  response["state"] = result.state;
   return response.ExtractValue();
 }
 }  // namespace smirkly::auth::api::v0::handlers
