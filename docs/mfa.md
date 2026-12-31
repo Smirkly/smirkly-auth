@@ -155,8 +155,8 @@ This release makes no AAL certification claim. Its comparison uses
 An AAL2 deployment must offer a phishing-resistant option. Its recommended
 reauthentication limits are 24 hours overall and one hour idle. This release
 keeps ordinary messaging sessions at 30 days and grants no general elevated
-session. Passkey verification and browser evidence belong to the separate
-WebAuthn rollout.
+session. See [passkey verification and browser coverage](passkeys.md) for the
+separate WebAuthn rollout.
 
 | Flow | AAL1 considerations | AAL2 gaps and evidence |
 |---|---|---|
