@@ -199,6 +199,16 @@ async def test_suspension_requires_explicit_return_and_fresh_login(
     await _check(monitor_client, foreign["access_token"], 204)
     assert (await _refresh(service_client, owner["refresh_cookie"])).status == 400
     assert (await _login(service_client, owner, email=owner["email"])).status == 400
+    reset_path = "/api/v0/auth/password/reset/"
+    request = await service_client.post(reset_path + "request", json={"email": owner["email"]})
+    assert request.status == 204
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        SELECT count(*) FROM email_outbox
+        WHERE template = 'password_reset' AND to_email = %s
+    """, (owner["email"],))
+    assert cursor.fetchone()[0] == 1  # Only the original pre-suspension reset.
+    assert (await service_client.post(reset_path + "confirm", json=reset)).status == 400
     assert (await _change(service_client, foreign, "username_change", owner["username"])).status == 409
     assert (await _change(service_client, foreign, "email_change", owner["email"])).status == 409
     assert (await _restore(service_client, owner, other)).status == 400
@@ -287,12 +297,20 @@ async def test_password_sign_in_rechecks_identifier_and_status_after_waiting(
 
 
 async def test_return_requires_enrolled_factor_and_prevents_recovery_during_suspension(
-    service_client, pgsql,
+    service_client, pgsql, tmp_path,
 ):
     import time
+    from test_devices import CLIENT, DEVICES, _list
     from test_mfa import CONFIRM, ENROLL, RECOVER, _totp
+    from test_passkeys import Credential, FINISH, _options, _register
 
     owner = await _create_signed_in_user(service_client, pgsql)
+    bound = await _login(service_client, owner, username=owner["username"], device=CLIENT)
+    assert bound.status == 200
+    owner["access_token"] = bound.json()["tokens"]["access_token"]
+    current, = [d for d in await _list(service_client, _auth(owner)) if d["current"]]
+    credential = Credential(tmp_path / "key")
+    await _register(service_client, owner, credential, "Laptop")
     proof = await _proof(service_client, owner, "totp_enroll")
     start = await service_client.post(ENROLL, headers=_auth(owner), json={"proof": proof})
     assert start.status == 200
@@ -302,11 +320,27 @@ async def test_return_requires_enrolled_factor_and_prevents_recovery_during_susp
         "enrollment": start.json()["enrollment"], "totp": _totp(key, step),
     })
     assert first.status == 200
+    options = await _options(service_client, "confirm", _auth(owner),
+                             action="device_trust", target=current["id"])
+    grant = await service_client.post(FINISH, headers=_auth(owner),
+                                      json=credential.assertion(options, purpose="confirm"))
+    assert grant.status == 200
+    trusted = await service_client.post(f"{DEVICES}/{current['id']}/trust", headers=_auth(owner),
+                                        json={"proof": grant.json()["proof"]})
+    assert trusted.status == 200
+    device = {**CLIENT, "binding": bound.json()["device_binding"]}
+
+    async def trusted_login():
+        return await _login(service_client, owner, email=owner["email"], device=device,
+                            trust_token=trusted.json()["trust_token"])
+
+    assert (await trusted_login()).status == 200
     proof = await _proof(service_client, owner, "account_deactivate", totp=_totp(key, step + 1))
     stop = await service_client.post(ACCOUNT, headers=_auth(owner), json={
         "action": "account_deactivate", "proof": proof,
     })
     assert stop.status == 204
+    assert (await trusted_login()).status == 400
     recovery = await service_client.post(RECOVER, json={
         "username": owner["username"], "password": owner["password"], "code": first.json()["codes"][0],
     })
@@ -314,7 +348,7 @@ async def test_return_requires_enrolled_factor_and_prevents_recovery_during_susp
     assert (await _restore(service_client, owner, "reactivate")).status == 403
     replayed = await _restore(service_client, owner, "reactivate", totp=_totp(key, step + 1))
     assert replayed.status == 403 and replayed.json()["code"] == "auth.mfa_rejected"
-    # Advance the stored replay boundary in this isolated fixture without waiting a step.
+    # Simulate the passage of a step in the isolated fixture without sleeping.
     pgsql["auth"].cursor().execute("""
         UPDATE totp_factors SET last_step = %s
         WHERE user_id = (SELECT id FROM users WHERE username = %s)
@@ -322,3 +356,4 @@ async def test_return_requires_enrolled_factor_and_prevents_recovery_during_susp
     restored = await _restore(service_client, owner, "reactivate", totp=_totp(key, int(time.time()) // 30))
     assert restored.status == 204 and "Set-Cookie" not in restored.headers
     assert (await _login(service_client, owner, email=owner["email"])).status == 403
+    assert (await trusted_login()).status == 403
