@@ -40,6 +40,10 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Recovery codes replaced";
   else if (msg.event_type == "username_changed")
     description = "Sign-in username changed";
+  else if (msg.event_type == "phone_changed")
+    description = "Sign-in phone changed";
+  else if (msg.event_type == "phone_removed")
+    description = "Sign-in phone removed";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

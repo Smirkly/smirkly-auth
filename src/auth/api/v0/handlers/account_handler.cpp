@@ -26,6 +26,13 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
   if (!proof || proof->size() != 43 || !target || body.GetSize() != 3)
     return invalid();
   try {
+    if (action == "phone_change" || action == "phone_remove") {
+      const domain::value_objects::Phone number{*target};
+      accounts_.ChangePhone(
+          auth::RequireAccessContext(request, authentication_), number,
+          action == "phone_remove", *proof);
+      return NoContent(request);
+    }
     if (action == "username_change") {
       const domain::value_objects::Username name{*target};
       accounts_.Rename(auth::RequireAccessContext(request, authentication_),

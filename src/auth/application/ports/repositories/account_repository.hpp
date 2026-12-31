@@ -11,5 +11,7 @@ class AccountRepository {
 
   virtual ~AccountRepository() = default;
   virtual void Rename(Tx&, const UserId&, const std::string& username) = 0;
+  virtual void ChangePhone(Tx&, const UserId&, const std::string&,
+                           bool remove) = 0;
 };
 }  // namespace smirkly::auth::application::ports

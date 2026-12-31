@@ -101,6 +101,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   const auto current = deps_.users.LockById(*tx, user.id);
   if (!current || current->password != user.password ||
       (input.username && current->username != user.username) ||
+      (input.phone && current->phone != user.phone) ||
       (input.email && current->email != user.email)) {
     throw errors::InvalidCredentials("invalid credentials");
   }
