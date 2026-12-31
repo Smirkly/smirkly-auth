@@ -1291,10 +1291,15 @@ components:
         proof: {$ref: '#/components/schemas/ActionProof'}
     PasskeyAssertion:
       type: object
+      not:
+        required: [device]
+        properties:
+          purpose: {enum: [confirm]}
       additionalProperties: false
       required: [purpose, challenge, id, clientDataJSON, authenticatorData, userHandle, signature]
       properties:
         purpose: {type: string, enum: [sign_in, confirm]}
+        device: {$ref: '#/components/schemas/Installation'}
         challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
         id: {$ref: '#/components/schemas/PasskeyId'}
         clientDataJSON: {$ref: '#/components/schemas/PasskeyData'}

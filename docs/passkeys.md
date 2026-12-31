@@ -83,8 +83,10 @@ const body = {
 
 4. Sign-in returns a normal session and Secure HttpOnly refresh cookie.
    Continue to refresh through `/auth/token`. The existing password,
-   refresh and reauthentication request types are unchanged. Passkey sign-in
-   uses a new Web installation. A confirmation returns only `proof` and
+   refresh and reauthentication request types are unchanged. Only `sign_in` finish accepts the optional
+   [device object and binding](devices.md). Reuse the installation binding
+   for the selected account across password and passkey login. Without a
+   device the old client still gets a new Web installation. A confirmation returns only `proof` and
    `expires_in` (300 seconds). Spend the proof once with the same session
    and exact operation. It leaves authentication time and expiry unchanged.
 5. Feature-detect the browser APIs above. If converting binary values

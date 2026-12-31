@@ -102,7 +102,8 @@ ports::PasskeyScope PasskeyService::Verify(
 
 contracts::SignInResult PasskeyService::SignIn(
     const ports::security::PasskeyAssertion& assertion,
-    const contracts::RequestMeta& meta) {
+    const contracts::RequestMeta& meta,
+    std::optional<contracts::Installation> device) {
   auto& deps = auth_.deps_;
   auto tx = deps.transactions.Begin("auth.passkeys.sign_in");
   const auto credential = keys_.Find(*tx, assertion.response.id);
@@ -114,7 +115,9 @@ contracts::SignInResult PasskeyService::SignIn(
   if (runtime.sign_in.require_verified_email && user->email &&
       !user->is_email_verified)
     throw errors::EmailNotVerified("email is not verified");
-  return auth_.IssueSession(*tx, *user, {}, meta, runtime.session);
+  contracts::SignInCommand input;
+  input.device = std::move(device);
+  return auth_.IssueSession(*tx, *user, input, meta, runtime.session);
 }
 
 std::string PasskeyService::Confirm(

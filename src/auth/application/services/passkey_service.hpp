@@ -23,7 +23,8 @@ class PasskeyService final {
   std::vector<ports::PasskeySummary> List(const contracts::AuthContext&);
 
   contracts::SignInResult SignIn(const ports::security::PasskeyAssertion&,
-                                 const contracts::RequestMeta&);
+                                 const contracts::RequestMeta&,
+                                 std::optional<contracts::Installation>);
   void Cancel(const std::optional<contracts::AuthContext>&,
               const std::string& purpose, const std::string& challenge);
 
