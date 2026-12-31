@@ -131,3 +131,52 @@ async def test_cancel_racing_collection(service_client, pgsql, pgsql_local, coll
     assert results[1].json() == {"state": final}
     assert (await _phone(service_client, owner, qr, "status")).json() == {"state": final}
     assert len(await _list(service_client, _auth(owner))) == 1 + int(collect_first)
+
+
+@pytest.mark.parametrize("reason", ["expiry", "logout", "rotation"])
+async def test_stale_approval_does_not_issue_credentials(service_client, pgsql, reason):
+    from test_auth_context_sessions import _refresh
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    qr = await _start(service_client)
+    assert (await _phone(service_client, owner, qr, "scan")).status == 200
+    await _approve(service_client, owner, qr)
+    cursor = pgsql["auth"].cursor()
+    if reason == "expiry":
+        cursor.execute("UPDATE qr_sign_ins SET expires_at = now() WHERE id = %s", (qr["id"],))
+    elif reason == "rotation":
+        assert (await _refresh(service_client, owner["refresh_cookie"])).status == 200
+    else:
+        logged_out = await service_client.delete(
+            "/api/v0/users/me/sessions/" + owner["session_id"], headers=_auth(owner),
+        )
+        assert logged_out.status == 204
+    for _ in range(2):
+        denied = await _desktop(service_client, qr, "collect")
+        assert denied.status == 200
+        assert "Set-Cookie" not in denied.headers
+        assert denied.json() == {"state": "expired" if reason == "expiry" else "cancelled"}
+    cursor.execute("""
+        SELECT count(DISTINCT token_family_id) FROM sessions JOIN users ON user_id = users.id
+        WHERE username = %s
+    """, (owner["username"],))
+    assert cursor.fetchone() == (1,)
+
+
+async def test_qr_validation_precedes_authorization(service_client):
+    assert (await service_client.post(QR)).status == 415
+    qr = await _start(service_client)
+    for invalid in (
+        {"action": "create", "device": {**CLIENT, "binding": "a" * 43}},
+        {"action": "scan", "id": qr["id"], "scan": None},
+        {"action": "approve", "id": qr["id"], "proof": "a" * 43},
+        {"action": "reject", "id": "invalid"},
+        {"action": "status", "id": qr["id"], "secret": None},
+        {"action": "cancel", "id": qr["id"], "secret": "a" * 43, "other": 1},
+    ):
+        result = await service_client.post(QR, json=invalid)
+        assert result.status == 400
+        assert "Set-Cookie" not in result.headers
+    absent = await service_client.post(QR, json={"action": "reject", "id": qr["id"]})
+    assert absent.status == 401
+    assert absent.headers["WWW-Authenticate"] == "Bearer"
