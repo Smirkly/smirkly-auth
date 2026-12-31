@@ -15,6 +15,7 @@ class PasskeyService final {
   };
   PasskeyService(AuthenticationService&, ports::PasskeyRepository&,
                  const ports::security::WebAuthn&, std::string origin);
+  static bool CanConfirm(const std::string& action);
   Options Begin(const ports::PasskeyScope&, const contracts::RequestMeta&);
 
   void Register(const contracts::AuthContext&,

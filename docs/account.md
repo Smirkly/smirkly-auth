@@ -64,6 +64,13 @@ their existing budgets.
 
 ## Stopping and resuming access
 
+Confirm either suspension with your password and a fresh TOTP when enrolled.
+A passkey cannot prove you can return with those credentials. During rollout
+drain older writers before enabling suspension. Request a fresh proof if
+an outstanding one stops working. Username-based restoration never issues
+a session and works even when the sign-in policy now requires email
+verification. The next sign-in still checks that policy.
+
 Both suspension commands revoke all sessions and device trust, clear the
 calling client's refresh cookie and invalidate pending confirmations,
 enrollments and resets. Previously issued access loses Chat access within

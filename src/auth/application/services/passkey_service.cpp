@@ -120,6 +120,10 @@ contracts::SignInResult PasskeyService::SignIn(
   return auth_.IssueSession(*tx, *user, input, meta, runtime.session);
 }
 
+bool PasskeyService::CanConfirm(const std::string& action) {
+  return action != "account_deactivate" && action != "account_delete";
+}
+
 std::string PasskeyService::Confirm(
     const contracts::AuthContext& ctx,
     const ports::security::PasskeyAssertion& assertion) {
@@ -128,6 +132,8 @@ std::string PasskeyService::Confirm(
   const auto credential = keys_.Find(*tx, assertion.response.id);
   if (!credential) throw errors::MfaRejected("passkey rejected");
   const auto scope = Verify(*tx, ctx, assertion, *credential);
+  if (!CanConfirm(scope.action))
+    throw errors::MfaRejected("confirm using the account return method");
   if (scope.action == "passkey_remove" && scope.target == assertion.response.id)
     throw errors::MfaRejected("confirm using a surviving method");
   auto proof = auth_.IssueActionProof(*tx, ctx, scope.action, scope.target);

@@ -45,7 +45,8 @@ PasskeyOptionsHandler::Value PasskeyOptionsHandler::Handle(
   } else if (*purpose == "confirm") {
     const auto action = utils::GetString(body, "action");
     const auto target = utils::GetString(body, "target");
-    if (!ValidScope(action, target) || body.GetSize() != (target ? 3u : 2u))
+    if (!ValidScope(action, target) || !keys_.CanConfirm(*action) ||
+        body.GetSize() != (target ? 3u : 2u))
       return invalid();
     scope.action = *action;
     scope.target = target.value_or("");

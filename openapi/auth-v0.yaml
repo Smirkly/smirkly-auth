@@ -381,6 +381,7 @@ paths:
       operationId: changeAccount
       tags: [Auth]
       summary: Change a sign-in identifier or suspend the current account
+      description: Suspension requires a password proof with TOTP when enrolled. Passkey proofs are ineligible.
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -503,7 +504,10 @@ paths:
                   required: [purpose, action]
                   properties:
                     purpose: {type: string, enum: [confirm]}
-                    action: {$ref: '#/components/schemas/ActionName'}
+                    action:
+                      allOf:
+                        - {$ref: '#/components/schemas/ActionName'}
+                        - not: {enum: [account_deactivate, account_delete]}
                     target: {type: string, maxLength: 2048, description: Exact target in at most 2048 UTF-8 bytes}
       responses:
         '200':

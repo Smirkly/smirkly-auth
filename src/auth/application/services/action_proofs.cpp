@@ -8,7 +8,11 @@ namespace {
 // fixed-length random string. A verifier never reveals the destination.
 std::string Scope(const std::string& action, const std::string& target,
                   const std::string& proof) {
-  return "action:" + action + ":" + proof + ":" + target;
+  // Invalidate pre-upgrade proofs that could have come from a passkey.
+  const auto prefix =
+      action == "account_deactivate" || action == "account_delete" ? "return:"
+                                                                   : "action:";
+  return prefix + action + ":" + proof + ":" + target;
 }
 }  // namespace
 
