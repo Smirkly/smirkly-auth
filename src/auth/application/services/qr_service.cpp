@@ -99,6 +99,7 @@ QrService::Review QrService::Phone(const contracts::AuthContext& ctx,
     if (match != qr->match) throw errors::QrDenied("comparison failed");
     auth_.ConsumeActionProof(*tx, ctx, "qr_approve", id.Value(), proof);
     advance("approved");
+    if (qr->state == "expired") return {"expired"};  // Roll back the proof.
   }
   if (action == "reject" && (qr->state == "scanned" || qr->state == "approved"))
     advance("rejected");
