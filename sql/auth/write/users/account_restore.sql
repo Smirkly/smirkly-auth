@@ -7,4 +7,4 @@ WITH restored AS (
 )
 INSERT INTO security_events(user_id, event_type)
 SELECT id, CASE WHEN $3 THEN 'deletion_cancelled' ELSE 'account_reactivated' END FROM restored
-RETURNING user_id;
+RETURNING 1;

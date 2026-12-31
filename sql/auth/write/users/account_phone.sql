@@ -7,4 +7,4 @@ WITH changed AS (
 )
 INSERT INTO security_events(user_id, event_type)
 SELECT id, CASE WHEN $3 THEN 'phone_removed' ELSE 'phone_changed' END FROM changed
-RETURNING user_id;
+RETURNING 1;

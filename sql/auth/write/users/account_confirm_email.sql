@@ -4,4 +4,4 @@ WITH pending AS (
     RETURNING user_id, email
 )
 UPDATE users u SET email = p.email, is_email_verified = true
-FROM pending p WHERE u.id = p.user_id RETURNING u.id;
+FROM pending p WHERE u.id = p.user_id RETURNING 1;

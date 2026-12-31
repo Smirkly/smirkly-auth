@@ -4,4 +4,4 @@ WITH cancelled AS (
     RETURNING user_id
 )
 INSERT INTO security_events(user_id, event_type)
-SELECT user_id, 'email_change_cancelled' FROM cancelled RETURNING user_id;
+SELECT user_id, 'email_change_cancelled' FROM cancelled RETURNING 1;

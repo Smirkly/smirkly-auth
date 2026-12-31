@@ -8,4 +8,4 @@ WITH pending AS (
     RETURNING user_id
 )
 INSERT INTO security_events(user_id, event_type)
-SELECT user_id, 'email_change_requested' FROM pending RETURNING user_id;
+SELECT user_id, 'email_change_requested' FROM pending RETURNING 1;
