@@ -180,3 +180,23 @@ async def test_qr_validation_precedes_authorization(service_client):
     absent = await service_client.post(QR, json={"action": "reject", "id": qr["id"]})
     assert absent.status == 401
     assert absent.headers["WWW-Authenticate"] == "Bearer"
+
+
+async def test_live_qr_contract(service_client, service_source_dir, pgsql):
+    import yaml
+    from openapi_schema_validator import OAS30ReadValidator, oas30_format_checker
+
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    root = OAS30ReadValidator(spec, format_checker=oas30_format_checker)
+    operation = spec["paths"][QR]["post"]
+    schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    response = root.evolve(schema=schema)
+    owner = await _create_signed_in_user(service_client, pgsql)
+    qr = await _start(service_client)
+    payloads = [qr, (await _phone(service_client, owner, qr, "scan")).json()]
+    await _approve(service_client, owner, qr)
+    for action in ("status", "collect", "collect"):
+        payloads.append((await _desktop(service_client, qr, action)).json())
+    for i, body in enumerate(payloads):
+        if not response.is_valid(body):
+            pytest.fail(f"QR response #{i} violates the OpenAPI contract")
