@@ -1,0 +1,45 @@
+#include <auth/infrastructure/postgres/mappers/device_mapper.hpp>
+#include <auth/infrastructure/postgres/repositories/postgres_qr_repository.hpp>
+#include <auth/infrastructure/postgres/transactions/pg_tx_cast.hpp>
+#include <smirkly::auth/sql_queries.hpp>
+
+namespace smirkly::auth::infrastructure::postgres {
+bool PostgresQrRepository::Create(
+    Tx& tx, const Id& id, const std::string& scan, const std::string& secret,
+    const std::string& match, const std::string& bucket,
+    const application::contracts::Installation& device) {
+  auto& native = AsPgTx(tx, "create QR request").Native();
+  native.Execute(sql::kQrBudget, bucket);
+  return !native
+              .Execute(sql::kQrCreate, id.Value(), scan, secret, match, bucket,
+                       mappers::ToPg(device.type), device.name,
+                       device.os_version, device.app_version)
+              .IsEmpty();
+}
+
+std::optional<PostgresQrRepository::Request> PostgresQrRepository::Lock(
+    Tx& tx, const Id& id, const std::string& secret) {
+  const auto rows = AsPgTx(tx, "lock QR request")
+                        .Native()
+                        .Execute(sql::kQrLock, id.Value(), secret);
+  if (rows.IsEmpty()) return std::nullopt;
+  const auto row = rows.Front();
+  auto state = row["state"].As<std::string>();
+  if (row["expired"].As<bool>() &&
+      (state == "waiting" || state == "scanned" || state == "approved"))
+    state = "expired";
+  std::optional<application::contracts::AuthContext> approver;
+  if (auto owner = row["user_id"].As<std::optional<std::string>>())
+    approver = application::contracts::AuthContext{
+        domain::UserId{*owner},
+        domain::SessionId{row["session_id"].As<std::string>()}};
+  return Request{
+      state,
+      row["match_code"].As<std::string>(),
+      {mappers::DeviceTypeFromPg(row["client_type"].As<std::string>()),
+       row["device_name"].As<std::string>(),
+       row["os_version"].As<std::string>(),
+       row["app_version"].As<std::string>(), std::nullopt},
+      approver};
+}
+}  // namespace smirkly::auth::infrastructure::postgres

@@ -26,6 +26,8 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kSignInValidation:
       return {HttpStatus::kBadRequest, "auth.sign_in.validation_failed",
               error.what()};
+    case Code::kQrDenied:
+      return {HttpStatus::kForbidden, "auth.qr.denied", "invalid QR request"};
     case Code::kMfaRequired:
       return {HttpStatus::kForbidden, "auth.mfa_required",
               "additional factor required"};

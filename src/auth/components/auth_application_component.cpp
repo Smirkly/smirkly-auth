@@ -1,6 +1,8 @@
 #include <auth/components/auth_application_component.hpp>
 
+#include <auth/application/services/qr_service.hpp>
 #include <string>
+#include <utility>
 
 #include <userver/components/component_config.hpp>
 #include <userver/components/component_context.hpp>
@@ -28,6 +30,7 @@ struct AuthApplicationComponent::Impl final {
   application::services::AuthenticationService authentication_service;
   application::services::SessionService session_service;
   infrastructure::security::FidoWebAuthn webauthn;
+  application::services::QrService qr_service;
   application::services::PasskeyService passkey_service;
   application::services::DeviceService device_service;
   application::services::PasswordService password_service;
@@ -74,6 +77,7 @@ struct AuthApplicationComponent::Impl final {
             }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
+        qr_service(authentication_service, infra.GetQrRepository()),
         passkey_service(authentication_service, infra.GetPasskeyRepository(),
                         webauthn, config["passkey-origin"].As<std::string>("")),
         device_service(infra.GetTransactionManager(),
@@ -141,6 +145,11 @@ AuthApplicationComponent::GetPasswordService() noexcept {
 application::services::SessionService&
 AuthApplicationComponent::GetSessionService() noexcept {
   return impl_->session_service;
+}
+
+application::services::QrService&
+AuthApplicationComponent::GetQrService() noexcept {
+  return impl_->qr_service;
 }
 
 application::services::PasskeyService&

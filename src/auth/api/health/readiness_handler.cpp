@@ -86,6 +86,7 @@ SELECT
     SELECT * FROM (VALUES
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
+      ('qr_sign_ins', 'expires_at'),
       ('passkeys', 'public_key'),
       ('passkey_challenges', 'expires_at'),
       ('totp_enrollments', 'recovery_verifier'),

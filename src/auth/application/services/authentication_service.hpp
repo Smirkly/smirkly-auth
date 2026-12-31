@@ -92,6 +92,7 @@ class AuthenticationService final {
   void DisableTotp(const contracts::AuthContext&, const std::string& proof);
 
  private:
+  friend class QrService;
   friend class PasskeyService;
   contracts::SignInResult IssueSession(ports::DbTransaction&,
                                        const domain::entities::User&,

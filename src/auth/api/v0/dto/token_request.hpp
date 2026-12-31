@@ -13,6 +13,9 @@ namespace smirkly::auth::api::v0::dto {
 
 [[nodiscard]] bool ValidDeviceLabel(std::string_view value);
 
+[[nodiscard]] std::optional<application::contracts::Installation>
+ParseInstallation(const userver::formats::json::Value& device);
+
 struct RefreshTokenRequest final {};
 struct ReauthenticateRequest final {
   std::string password;

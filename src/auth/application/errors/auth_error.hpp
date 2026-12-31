@@ -12,6 +12,7 @@ enum class AuthErrorCode {
   kPhoneTaken,
 
   kSignInValidation,
+  kQrDenied,
   kMfaRequired,
   kMfaUnavailable,
   kMfaRejected,
