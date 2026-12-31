@@ -5,6 +5,19 @@
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <userver/components/component_context.hpp>
+#include <userver/utils/boost_uuid4.hpp>
+
+namespace {
+bool CanonicalUuid(const std::string& id) {
+  try {
+    return id.size() == 36 &&
+           userver::utils::ToString(userver::utils::BoostUuidFromString(id)) ==
+               id;
+  } catch (const std::runtime_error&) {
+    return false;
+  }
+}
+}  // namespace
 
 namespace smirkly::auth::api::v0::handlers {
 AccountHandler::AccountHandler(
@@ -23,9 +36,28 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
   const auto action = utils::GetString(body, "action");
   const auto target = utils::GetString(body, "target");
   const auto proof = utils::GetString(body, "proof");
+  if (action == "email_confirm") {
+    const auto id = utils::GetString(body, "request_id");
+    const auto code = utils::GetString(body, "code");
+    if (body.GetSize() != 3 || !id || !CanonicalUuid(*id) || !code ||
+        code->size() != 6 ||
+        code->find_first_not_of("0123456789") != std::string::npos)
+      return invalid();
+    accounts_.ConfirmEmail(auth::RequireAccessContext(request, authentication_),
+                           *id, *code, meta_.Extract(request));
+    return NoContent(request);
+  }
   if (!proof || proof->size() != 43 || !target || body.GetSize() != 3)
     return invalid();
   try {
+    if (action == "email_change") {
+      const domain::value_objects::Email email{*target};
+      userver::formats::json::ValueBuilder response;
+      response["request_id"] = accounts_.RequestEmail(
+          auth::RequireAccessContext(request, authentication_), email, *proof,
+          meta_.Extract(request));
+      return response.ExtractValue();
+    }
     if (action == "phone_change" || action == "phone_remove") {
       const domain::value_objects::Phone number{*target};
       accounts_.ChangePhone(

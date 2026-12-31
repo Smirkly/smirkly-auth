@@ -44,6 +44,12 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Sign-in phone changed";
   else if (msg.event_type == "phone_removed")
     description = "Sign-in phone removed";
+  else if (msg.event_type == "email_change_requested")
+    description = "Email change requested";
+  else if (msg.event_type == "email_replaced")
+    description = "Your email was removed from this account";
+  else if (msg.event_type == "email_changed")
+    description = "Email address confirmed";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

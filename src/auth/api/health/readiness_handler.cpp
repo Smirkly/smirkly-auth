@@ -84,6 +84,7 @@ SELECT
   AND to_regclass('public.password_reset_attempts') IS NOT NULL
   AND NOT EXISTS (
     SELECT * FROM (VALUES
+      ('email_changes', 'session_id'),
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
       ('qr_sign_ins', 'expires_at'),
