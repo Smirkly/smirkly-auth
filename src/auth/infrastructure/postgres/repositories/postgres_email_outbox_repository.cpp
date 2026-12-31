@@ -1,5 +1,6 @@
 #include <auth/infrastructure/postgres/repositories/postgres_email_outbox_repository.hpp>
 
+#include <userver/logging/log.hpp>
 #include <utility>
 
 #include <userver/formats/json/serialize.hpp>
@@ -20,10 +21,13 @@ void PostgresEmailOutboxRepository::Insert(
     payload[key] = value;
   }
 
-  pg_tx.Native().Execute(
+  const auto staged = pg_tx.Native().Execute(
       sql::kEmailOutboxInsert, job.to_email, job.template_name,
       USERVER_NAMESPACE::formats::json::ToString(payload.ExtractValue()),
       job.correlation_id);
+  // Only the random database job ID crosses into worker logs. The caller
+  // may still roll the transaction back.
+  LOG_INFO() << "mail staged job_id=" << staged.AsSingleRow<std::string>();
 }
 
 std::chrono::seconds PostgresEmailOutboxRepository::OldestReadyAge(
