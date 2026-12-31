@@ -70,3 +70,46 @@ async def test_phone_replacement_never_proves_ownership(service_client, pgsql):
     assert "phone" not in current and current["is_phone_verified"] is False
     events = await _events(service_client, _auth(owner))
     assert events.count("phone_changed") == 2 and events.count("phone_removed") == 1
+
+
+def _address():
+    return "new-" + uuid.uuid4().hex[:12] + "@example.com"
+
+
+async def _start_email(client, pgsql, owner, email):
+    response = await _change(client, owner, "email_change", email)
+    assert response.status == 200 and "Set-Cookie" not in response.headers
+    request_id = response.json()["request_id"]
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        SELECT payload->>'code' FROM email_outbox
+        WHERE template = 'verification_code' AND correlation_id = %s AND to_email = %s
+    """, (request_id, email))
+    return {"action": "email_confirm", "request_id": request_id, "code": cursor.fetchone()[0]}
+
+
+async def test_email_cutover_preserves_subject_and_cancels_old_reset(service_client, pgsql):
+    from test_session_races import _request_reset
+
+    owner, second = await _two_sessions(service_client, pgsql)
+    target = _address()
+    pending = await _start_email(service_client, pgsql, owner, target)
+    assert (await _login(service_client, owner, email=target)).status == 400
+    assert (await _login(service_client, owner, email=owner["email"])).status == 200
+    reset = await _request_reset(service_client, pgsql, owner["email"], "Bright autumn moon!")
+    wrong_session = await service_client.post(ACCOUNT, headers=_bearer(second), json=pending)
+    assert wrong_session.status == 410
+    confirmed = await asyncio.gather(*(
+        service_client.post(ACCOUNT, headers=_auth(owner), json=pending) for _ in range(2)
+    ))
+    assert sorted(result.status for result in confirmed) == [204, 410]
+    assert (await _login(service_client, owner, email=owner["email"])).status == 400
+    assert (await _login(service_client, owner, email=target.upper())).status == 200
+    current = (await service_client.get(ME, headers=_bearer(second))).json()["user"]
+    assert current["email"] == target and current["is_email_verified"] is True
+    assert current["id"] == second.json()["user"]["id"]
+    for email in (owner["email"], target):
+        result = await service_client.post("/api/v0/auth/password/reset/confirm",
+                                           json={**reset, "email": email})
+        assert result.status in (400, 410)
+    assert (await _events(service_client, _auth(owner))).count("email_changed") == 1
