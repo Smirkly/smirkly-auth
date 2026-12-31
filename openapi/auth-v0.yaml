@@ -888,7 +888,11 @@ paths:
                       additionalProperties: false
                       properties:
                         id: {type: string}
-                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered, device_trusted, device_untrusted]}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered, device_trusted, device_untrusted,
+                          action_confirmation, passkey_added, passkey_removed, username_changed,
+                          phone_changed, phone_removed, email_change_requested, email_replaced,
+                          email_changed, email_change_cancelled, account_deactivated, deletion_requested,
+                          deletion_cancelled, account_reactivated]}
                         occurred_at: {type: string, format: date-time}
                         outcome: {type: string, enum: [success, rejected]}
                         device_id: {type: string, format: uuid, nullable: true}

@@ -1,4 +1,5 @@
 #pragma once
+#include <auth/application/contracts/credential_use.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -23,7 +24,8 @@ class FactorRepository {
   virtual std::optional<ActiveTotp> Current(Tx&, const UserId&) = 0;
   virtual bool Accept(Tx&, const UserId&, std::int64_t) = 0;
   virtual bool Allowed(Tx&, const UserId&) = 0;
-  virtual void Reject(Tx&, const UserId&) = 0;
+  virtual void Reject(Tx&, const UserId&,
+                      smirkly::auth::application::contracts::CredentialUse) = 0;
   virtual bool Enroll(Tx&, const UserId&, const std::string&,
                       const std::string&, const std::optional<std::string>&,
                       const std::optional<std::string>&) = 0;

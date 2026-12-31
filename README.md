@@ -298,7 +298,7 @@ HTTPS origin. Existing password clients can continue using the token API.
 
 Apply 0020 for [QR sign-in](docs/qr.md), then 0021 for
 [account changes](docs/account.md). Drain all older Auth servers and mail
-workers before 0021. Readiness requires version 21 and all four schemas
+workers before 0021. Apply 0022 for security history. Readiness requires version 22
 even when clients still use password sign-in.
 
 ## Local OpenBao integration

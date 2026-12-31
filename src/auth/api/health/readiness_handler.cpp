@@ -24,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 21;
+constexpr int kExpectedSchemaVersion = 22;
 
 struct CheckResult final {
   bool ok{false};
@@ -88,6 +88,7 @@ SELECT
       ('users', 'cancel_before'),
       ('users', 'suspension_id'),
       ('email_changes', 'session_id'),
+      ('sign_in_attempts', 'purpose'),
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
       ('qr_sign_ins', 'expires_at'),

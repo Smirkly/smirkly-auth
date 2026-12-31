@@ -9,7 +9,8 @@ class PostgresFactorRepository final
   std::optional<ActiveTotp> Current(Tx&, const UserId&) override;
   bool Accept(Tx&, const UserId&, std::int64_t) override;
   bool Allowed(Tx&, const UserId&) override;
-  void Reject(Tx&, const UserId&) override;
+  void Reject(Tx&, const UserId&,
+              smirkly::auth::application::contracts::CredentialUse) override;
   bool Enroll(Tx&, const UserId&, const std::string&, const std::string&,
               const std::optional<std::string>&,
               const std::optional<std::string>&) override;

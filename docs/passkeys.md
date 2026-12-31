@@ -28,9 +28,10 @@ separate. Biometric samples and private keys stay outside Auth.
    devices. Smoke-test enrollment, sign-in, a targeted action, removal and
    both notification emails with a test account.
 5. To pause the rollout, clear the origin on all replicas and restart.
-   Preserve the schema and registrations. A previous MFA-aware binary can
-   serve password clients while passkeys are unavailable. Drain passkey
-   notifications first. The down migration deletes registrations and
+   Preserve the schema and registrations. Keep an account-aware binary that enforces
+   [0021 suspension](account.md) and apply 0022 for credential events.
+   Never fall back to a binary that ignores account status. Drain passkey
+   notifications before any permitted downgrade. The down migration deletes registrations and
    outstanding challenges. Reserve it for disposable or empty deployments.
    Reconcile removals since any backup before enabling passkeys on a restore.
 

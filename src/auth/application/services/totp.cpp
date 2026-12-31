@@ -10,9 +10,11 @@ void CheckLimit(ports::FactorRepository& factors, ports::DbTransaction& tx,
 }
 
 // Called before performing any mutation other than recording the failure.
-[[noreturn]] void Reject(ports::FactorRepository& factors,
-                         ports::DbTransaction& tx, const domain::UserId& id) {
-  factors.Reject(tx, id);
+[[noreturn]] void Reject(
+    ports::FactorRepository& factors, ports::DbTransaction& tx,
+    const domain::UserId& id,
+    contracts::CredentialUse use = contracts::CredentialUse::kAction) {
+  factors.Reject(tx, id, use);
   tx.Commit();
   throw errors::MfaRejected("invalid confirmation");
 }
@@ -20,7 +22,8 @@ void CheckLimit(ports::FactorRepository& factors, ports::DbTransaction& tx,
 
 void AuthenticationService::VerifyFactor(ports::DbTransaction& tx,
                                          const domain::UserId& id,
-                                         const std::string& code) {
+                                         const std::string& code,
+                                         contracts::CredentialUse use) {
   const auto current = deps_.factors.Current(tx, id);
   if (!current) {
     if (!code.empty()) throw errors::MfaRejected("no registered authenticator");
@@ -31,7 +34,7 @@ void AuthenticationService::VerifyFactor(ports::DbTransaction& tx,
   const auto step = deps_.factor_security.Match(id, current->sealed, code);
   if (!step || *step <= current->last_step ||
       !deps_.factors.Accept(tx, id, *step))
-    Reject(deps_.factors, tx, id);
+    Reject(deps_.factors, tx, id, use);
 }
 
 AuthenticationService::Enrollment AuthenticationService::BeginEnrollment(

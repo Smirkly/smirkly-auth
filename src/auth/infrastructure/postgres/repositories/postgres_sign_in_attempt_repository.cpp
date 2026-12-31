@@ -43,7 +43,8 @@ bool PostgresSignInAttemptRepository::TryRecordAttempt(
     std::chrono::system_clock::time_point now,
     std::chrono::system_clock::time_point since,
     std::size_t max_attempts_per_identifier, std::size_t max_attempts_per_user,
-    std::size_t max_attempts_per_ip) {
+    std::size_t max_attempts_per_ip,
+    application::contracts::CredentialUse use) {
   auto& pg_tx = AsPgTx(tx, "PostgresSignInAttemptRepository::TryRecordAttempt");
 
   pg_tx.Native().Execute(sql::kSignInAttemptsLockScopes, login_identifier,
@@ -55,7 +56,7 @@ bool PostgresSignInAttemptRepository::TryRecordAttempt(
       pgsql::TimePointTz{since},
       static_cast<std::int64_t>(max_attempts_per_identifier),
       static_cast<std::int64_t>(max_attempts_per_user),
-      static_cast<std::int64_t>(max_attempts_per_ip));
+      static_cast<std::int64_t>(max_attempts_per_ip), EventType(use));
 
   return !res.IsEmpty();
 }
