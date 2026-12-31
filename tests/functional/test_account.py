@@ -113,3 +113,40 @@ async def test_email_cutover_preserves_subject_and_cancels_old_reset(service_cli
                                            json={**reset, "email": email})
         assert result.status in (400, 410)
     assert (await _events(service_client, _auth(owner))).count("email_changed") == 1
+
+
+async def test_only_latest_unexpired_uncancelled_email_can_be_bound(service_client, pgsql):
+    owner, second = await _two_sessions(service_client, pgsql)
+    another = {**owner, "access_token": second.json()["tokens"]["access_token"]}
+    earlier = await _start_email(service_client, pgsql, owner, _address())
+    later = await _start_email(service_client, pgsql, owner, _address())
+    assert (await _change(service_client, another, "email_cancel", earlier["request_id"])).status == 410
+    assert (await _change(service_client, another, "email_cancel", later["request_id"])).status == 204
+    expired = await _start_email(service_client, pgsql, owner, _address())
+    pgsql["auth"].cursor().execute("UPDATE email_changes SET expires_at = now() WHERE id = %s",
+                                   (expired["request_id"],))
+    for stale in (earlier, later, expired):
+        assert (await service_client.post(ACCOUNT, headers=_auth(owner), json=stale)).status == 410
+    assert (await _login(service_client, owner, email=owner["email"])).status == 200
+    assert (await _events(service_client, _auth(owner))).count("email_change_cancelled") == 1
+
+
+async def test_competing_legacy_accounts_cannot_bind_the_same_address(service_client, pgsql):
+    owners = [await _create_signed_in_user(service_client, pgsql) for _ in range(2)]
+    target = _address()
+    pending = []
+    for owner in owners:
+        pgsql["auth"].cursor().execute(
+            "UPDATE users SET email = NULL, is_email_verified = FALSE WHERE username = %s",
+            (owner["username"],),
+        )
+        pending.append(await _start_email(service_client, pgsql, owner, target))
+    results = await asyncio.gather(*(
+        service_client.post(ACCOUNT, headers=_auth(owner), json=payload)
+        for owner, payload in zip(owners, pending)
+    ))
+    assert sorted(result.status for result in results) == [204, 409]
+    for owner, result in zip(owners, results):
+        current = (await service_client.get(ME, headers=_auth(owner))).json()["user"]
+        assert current.get("email") == (target if result.status == 204 else None)
+        assert current["is_email_verified"] == (result.status == 204)
