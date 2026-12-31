@@ -318,3 +318,30 @@ async def test_passkeys_pending_budget_releases_on_cancellation(service_client, 
     assert cancelled.status == 204
     assert (await begin()).status == 200
     assert (await begin()).status == 429
+
+
+async def test_passkeys_share_password_device_bindings_only_on_login(service_client, pgsql, tmp_path):
+    from test_devices import CLIENT, _list as devices, _login as password
+
+    owner, _ = await _two_sessions(service_client, pgsql)
+    key = Credential(tmp_path / "key")
+    await _register(service_client, owner, key, "Phone")
+    options = await _options(service_client, "confirm", _auth(owner), action="totp_enroll")
+    confirm = key.assertion(options, purpose="confirm")
+    assert (await service_client.post(FINISH, json={**confirm, "device": CLIENT})).status == 400
+    login = key.assertion(await _options(service_client, "sign_in"))
+    for bad in (None, {}, {**CLIENT, "binding": "bad"}):
+        assert (await service_client.post(FINISH, json={**login, "device": bad})).status == 400
+    first = await service_client.post(FINISH, json={**login, "device": CLIENT})
+    assert first.status == 200
+    binding = first.json()["device_binding"]
+    second = await password(service_client, owner, binding=binding)
+    assert second.status == 200 and "device_binding" not in second.json()
+    again = key.assertion(await _options(service_client, "sign_in"), count=2)
+    third = await service_client.post(FINISH, json={**again, "device": {**CLIENT, "binding": binding}})
+    assert third.status == 200 and "device_binding" not in third.json()
+    current, = [d for d in await devices(service_client, _bearer(third)) if d["current"]]
+    assert current["name"] == CLIENT["name"]
+    assert {s["id"] for s in current["sessions"]} == {
+        result.json()["session_id"] for result in (first, second, third)
+    }
