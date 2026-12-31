@@ -124,13 +124,26 @@ async def test_only_latest_unexpired_uncancelled_email_can_be_bound(service_clie
     later = await _start_email(service_client, pgsql, owner, _address())
     assert (await _change(service_client, another, "email_cancel", earlier["request_id"])).status == 410
     assert (await _change(service_client, another, "email_cancel", later["request_id"])).status == 204
-    expired = await _start_email(service_client, pgsql, owner, _address())
-    pgsql["auth"].cursor().execute("UPDATE email_changes SET expires_at = now() WHERE id = %s",
-                                   (expired["request_id"],))
-    for stale in (earlier, later, expired):
+    denied = await _change(service_client, owner, "email_change", _address())
+    assert denied.status == 429
+    for stale in (earlier, later):
         assert (await service_client.post(ACCOUNT, headers=_auth(owner), json=stale)).status == 410
     assert (await _login(service_client, owner, email=owner["email"])).status == 200
     assert (await _events(service_client, _auth(owner))).count("email_change_cancelled") == 1
+
+
+async def test_expired_request_and_wrong_codes_leave_contact_unchanged(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    expired = await _start_email(service_client, pgsql, owner, _address())
+    pgsql["auth"].cursor().execute("UPDATE email_changes SET expires_at = now() WHERE id = %s",
+                                   (expired["request_id"],))
+    assert (await service_client.post(ACCOUNT, headers=_auth(owner), json=expired)).status == 410
+    active = await _start_email(service_client, pgsql, owner, _address())
+    wrong = {**active, "code": "111111" if active["code"] == "000000" else "000000"}
+    for _ in range(2):
+        assert (await service_client.post(ACCOUNT, headers=_auth(owner), json=wrong)).status == 400
+    assert (await service_client.post(ACCOUNT, headers=_auth(owner), json=active)).status == 429
+    assert (await _login(service_client, owner, email=owner["email"])).status == 200
 
 
 async def test_competing_legacy_accounts_cannot_bind_the_same_address(service_client, pgsql):
@@ -185,19 +198,17 @@ async def test_suspension_requires_explicit_return_and_fresh_login(
         assert (await service_client.get(ME, headers=_auth({"access_token": token}))).status == 401
     await _check(monitor_client, foreign["access_token"], 204)
     assert (await _refresh(service_client, owner["refresh_cookie"])).status == 400
-    assert (await _login(service_client, owner, username=owner["username"])).status == 400
     assert (await _login(service_client, owner, email=owner["email"])).status == 400
     assert (await _change(service_client, foreign, "username_change", owner["username"])).status == 409
     assert (await _change(service_client, foreign, "email_change", owner["email"])).status == 409
     assert (await _restore(service_client, owner, other)).status == 400
-    assert (await _restore(service_client, owner, restore, password="wrong")).status == 400
     returns = await asyncio.gather(*(_restore(service_client, owner, restore) for _ in range(2)))
     assert sorted(result.status for result in returns) == [204, 400]
     assert all("Set-Cookie" not in result.headers for result in returns)
     assert (await _refresh(service_client, _refresh_cookie_header(second))).status == 400
     await _check(monitor_client, owner["access_token"], 401)
     assert (await service_client.post("/api/v0/auth/password/reset/confirm", json=reset)).status == 410
-    fresh = await _login(service_client, owner, username=owner["username"])
+    fresh = await _login(service_client, owner, email=owner["email"])
     assert fresh.status == 200 and fresh.json()["user"]["id"] == second.json()["user"]["id"]
     assert (await _events(service_client, _bearer(fresh))).count(event) == 1
 
@@ -217,8 +228,17 @@ async def test_deletion_deadline_retains_owner_and_prevents_reuse(service_client
     cursor.execute("UPDATE users SET cancel_before = now() WHERE username = %s", (owner["username"],))
     assert (await _restore(service_client, owner, "cancel_deletion")).status == 400
     assert (await _restore(service_client, owner, "reactivate")).status == 400
-    assert (await _login(service_client, owner, username=owner["username"])).status == 400
+    assert (await _login(service_client, owner, email=owner["email"])).status == 400
     result = await service_client.post("/api/v0/auth/sign-up", json={
         "username": owner["username"], "email": _address(), "password": owner["password"],
     })
     assert result.status == 409
+
+
+async def test_suspended_password_login_and_wrong_return_are_rejected(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    assert (await _change(service_client, owner, "account_deactivate")).status == 204
+    assert (await _login(service_client, owner, username=owner["username"])).status == 400
+    assert (await _restore(service_client, owner, "reactivate", password="wrong")).status == 400
+    assert (await _restore(service_client, owner, "reactivate")).status == 429
+    assert (await _login(service_client, owner, email=owner["email"])).status == 400
