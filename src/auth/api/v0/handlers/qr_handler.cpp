@@ -7,7 +7,6 @@
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <userver/components/component_context.hpp>
-#include <userver/utils/boost_uuid4.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
 namespace {
@@ -30,15 +29,6 @@ bool ValidToken(const std::optional<std::string>& value) {
          value->find_first_not_of(
              "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
              "_") == std::string::npos;
-}
-bool ValidId(const std::optional<std::string>& id) {
-  if (!id || id->size() != 36) return false;
-  try {
-    return userver::utils::ToString(userver::utils::BoostUuidFromString(*id)) ==
-           *id;
-  } catch (const std::runtime_error&) {
-    return false;
-  }
 }
 }  // namespace
 
@@ -74,7 +64,7 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
     return response.ExtractValue();
   }
   const auto id = utils::GetString(body, "id");
-  if (!ValidId(id)) return invalid();
+  if (!id || !utils::CanonicalUuid(*id)) return invalid();
   const auto secret = utils::GetString(body, "secret");
   if (*action == "scan" || *action == "reject" || *action == "approve" ||
       (*action == "status" && !secret)) {
