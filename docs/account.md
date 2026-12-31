@@ -1,6 +1,6 @@
 # Account changes and suspension
 
-Deploy migration 0019 with **all** older Auth servers and mail workers drained.
+Deploy migration 0021 with **all** older Auth servers and mail workers drained.
 They cannot enforce account status. Existing active sessions and clients need
 no conversion. Before exposing the controls, support the new flows below,
 including a signed-out return screen. Roll forward if any account is suspended.

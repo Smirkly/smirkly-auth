@@ -296,9 +296,10 @@ Do not run a pre-MFA Auth binary against accounts with enrolled factors.
 migration 0019. Production enrollment and sign-in require a configured
 HTTPS origin. Existing password clients can continue using the token API.
 
-Apply migration 0020 after 0019 before starting a [QR sign-in](docs/qr.md)
-build. The readiness check requires the QR schema even if clients still
-use password sign-in.
+Apply 0020 for [QR sign-in](docs/qr.md), then 0021 for
+[account changes](docs/account.md). Drain all older Auth servers and mail
+workers before 0021. Readiness requires version 21 and all four schemas
+even when clients still use password sign-in.
 
 ## Local OpenBao integration
 
@@ -362,4 +363,4 @@ before enabling installation recognition.
 ### Account management
 
 [Changing sign-in identifiers, confirming email and suspending an account](docs/account.md)
-requires migration 0019 and clients that support action proofs and explicit return.
+requires migration 0021 and clients that support action proofs and explicit return.

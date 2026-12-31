@@ -24,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 20;
+constexpr int kExpectedSchemaVersion = 21;
 
 struct CheckResult final {
   bool ok{false};

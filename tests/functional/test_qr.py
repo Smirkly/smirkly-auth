@@ -200,3 +200,29 @@ async def test_live_qr_contract(service_client, service_source_dir, pgsql):
     for i, body in enumerate(payloads):
         if not response.is_valid(body):
             pytest.fail(f"QR response #{i} violates the OpenAPI contract")
+
+
+@pytest.mark.parametrize("suspend,restore,expected", [
+    ("account_deactivate", "reactivate", 204),
+    ("account_delete", "cancel_deletion", 200),
+])
+async def test_reactivation_never_revives_pending_qr_consent(
+    service_client, pgsql, suspend, restore, expected,
+):
+    from test_account import _change, _restore
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    pending = []
+    for _ in range(2):
+        qr = await _start(service_client)
+        assert (await _phone(service_client, owner, qr, "scan")).status == 200
+        await _approve(service_client, owner, qr)
+        pending.append(qr)
+    assert (await _change(service_client, owner, suspend)).status == expected
+    for i, qr in enumerate(pending):
+        if i:
+            assert (await _restore(service_client, owner, restore)).status == 204
+        result = await _desktop(service_client, qr, "collect")
+        assert result.status == 200
+        assert "Set-Cookie" not in result.headers
+        assert result.json() == {"state": "cancelled"}

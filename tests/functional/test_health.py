@@ -4,7 +4,7 @@ import psycopg2
 import pytest
 
 
-EXPECTED_VERSION = 20
+EXPECTED_VERSION = 21
 
 
 async def test_liveness_on_monitor_listener(monitor_client):
