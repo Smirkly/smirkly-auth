@@ -242,3 +242,83 @@ async def test_suspended_password_login_and_wrong_return_are_rejected(service_cl
     assert (await _restore(service_client, owner, "reactivate", password="wrong")).status == 400
     assert (await _restore(service_client, owner, "reactivate")).status == 429
     assert (await _login(service_client, owner, email=owner["email"])).status == 400
+
+
+async def test_account_request_shape_precedes_credentials(service_client):
+    proof = "x" * 43
+    for path, body in (
+        (ACCOUNT, {"action": "username_change", "target": "!", "proof": proof}),
+        (ACCOUNT, {"action": "email_change", "target": "invalid", "proof": proof}),
+        (ACCOUNT, {"action": "email_cancel", "target": "not-a-uuid", "proof": proof}),
+        (ACCOUNT, {"action": "email_confirm", "request_id": str(uuid.uuid4()), "code": "x"}),
+        (ACCOUNT, {"action": "phone_change", "target": "123", "proof": proof}),
+        (ACCOUNT, {"action": "account_delete", "proof": proof, "user_id": str(uuid.uuid4())}),
+        (RESTORE, {"action": "reactivate", "username": "alice", "password": "x", "totp": "1234"}),
+    ):
+        result = await service_client.post(path, headers={"Authorization": "Bearer invalid"}, json=body)
+        assert result.status == 400
+        assert "Set-Cookie" not in result.headers
+    for path in (ACCOUNT, RESTORE):
+        assert (await service_client.post(path, data="{}")).status == 415
+    missing = await service_client.post(ACCOUNT, json={"action": "account_delete", "proof": proof})
+    assert missing.status == 401 and missing.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("action,status", [
+    ("username_change", 204), ("account_deactivate", 204), ("account_delete", 200),
+])
+async def test_password_sign_in_rechecks_identifier_and_status_after_waiting(
+    service_client, pgsql, pgsql_local, action, status,
+):
+    from test_session_races import _race
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    fields = {"target": "new_" + uuid.uuid4().hex[:12]} if action == "username_change" else {}
+    proof = await _proof(service_client, owner, action, **fields)
+    changed, stale = await _race(
+        pgsql_local, owner["username"],
+        lambda: service_client.post(ACCOUNT, headers=_auth(owner),
+                                    json={"action": action, "proof": proof, **fields}),
+        lambda: _login(service_client, owner, username=owner["username"]),
+    )
+    assert changed.status == status
+    assert stale.status == 400 and stale.json()["code"] == "auth.invalid_credentials"
+    assert "Set-Cookie" not in stale.headers
+
+
+async def test_return_requires_enrolled_factor_and_prevents_recovery_during_suspension(
+    service_client, pgsql,
+):
+    import time
+    from test_mfa import CONFIRM, ENROLL, RECOVER, _totp
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    proof = await _proof(service_client, owner, "totp_enroll")
+    start = await service_client.post(ENROLL, headers=_auth(owner), json={"proof": proof})
+    assert start.status == 200
+    key = start.json()["secret"]
+    step = int(time.time()) // 30
+    first = await service_client.post(CONFIRM, headers=_auth(owner), json={
+        "enrollment": start.json()["enrollment"], "totp": _totp(key, step),
+    })
+    assert first.status == 200
+    proof = await _proof(service_client, owner, "account_deactivate", totp=_totp(key, step + 1))
+    stop = await service_client.post(ACCOUNT, headers=_auth(owner), json={
+        "action": "account_deactivate", "proof": proof,
+    })
+    assert stop.status == 204
+    recovery = await service_client.post(RECOVER, json={
+        "username": owner["username"], "password": owner["password"], "code": first.json()["codes"][0],
+    })
+    assert recovery.status == 400 and "enrollment" not in recovery.json()
+    assert (await _restore(service_client, owner, "reactivate")).status == 403
+    replayed = await _restore(service_client, owner, "reactivate", totp=_totp(key, step + 1))
+    assert replayed.status == 403 and replayed.json()["code"] == "auth.mfa_rejected"
+    # Advance the stored replay boundary in this isolated fixture without waiting a step.
+    pgsql["auth"].cursor().execute("""
+        UPDATE totp_factors SET last_step = %s
+        WHERE user_id = (SELECT id FROM users WHERE username = %s)
+    """, (step - 2, owner["username"]))
+    restored = await _restore(service_client, owner, "reactivate", totp=_totp(key, int(time.time()) // 30))
+    assert restored.status == 204 and "Set-Cookie" not in restored.headers
+    assert (await _login(service_client, owner, email=owner["email"])).status == 403
