@@ -1,3 +1,4 @@
+import asyncio
 import json
 import subprocess
 
@@ -31,17 +32,7 @@ def check_startup_failure(
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(config))
 
-    def check(contents, expected, sensitive=(), *, config_outage=False):
-        if config_outage:
-            components["dynamic-config"]["updates-enabled"] = True
-            components["dynamic-config"]["fs-cache-path"] = str(tmp_path / "empty-cache.json")
-            components["dynamic-config-client"].update({
-                "load-enabled": True,
-                "config-url": f"http://127.0.0.1:{choose_free_port()}/configs/values",
-                "http-timeout": "100ms", "http-retries": 1,
-            })
-            components["dynamic-config-client-updater"]["load-enabled"] = True
-            config_path.write_text(yaml.safe_dump(config))
+    def check(contents, expected, sensitive=()):
         try:
             if contents is not None:
                 secdist.touch(mode=0o600)
@@ -147,8 +138,47 @@ def test_rejects_duplicate_previous_pepper(check_startup_failure, service_secdis
     check_startup_failure(json.dumps(document), "duplicate secdist pepper version", [previous])
 
 
-def test_unavailable_dynamic_config_without_snapshot_fails_closed(
-    check_startup_failure, service_secdist_path,
+async def test_unavailable_dynamic_config_without_snapshot_fails_closed(
+    service_binary, service_config_path_temp, choose_free_port, tmp_path, mockserver, mockserver_info,
 ):
-    check_startup_failure(service_secdist_path.read_text(), "Failed to fetch initial dynamic config",
-                          config_outage=True)
+    # The testsuite HTTP client only allows requests to the mock server.
+    # Require an actual failed fetch, not a local rejection by its URL policy.
+    requested = asyncio.Event()
+
+    @mockserver.handler("/cold-start/configs/values")
+    def unavailable(_request):
+        requested.set()
+        return mockserver.make_response(status=503)
+
+    config = yaml.safe_load(service_config_path_temp.read_text())
+    components = config["components_manager"]["components"]
+    for listener in ("listener", "listener-monitor"):
+        components["server"][listener].update(port=choose_free_port(), address="127.0.0.1")
+    components["logging"]["loggers"]["default"] = {"file_path": "@stderr", "level": "warning"}
+    components["dynamic-config"].update({
+        "updates-enabled": True,
+        "fs-cache-path": str(tmp_path / "empty-cache.json"),
+    })
+    components["dynamic-config-client"].update({
+        "load-enabled": True,
+        "config-url": mockserver_info.url("cold-start"),
+        "http-retries": 1,
+    })
+    components["dynamic-config-client-updater"]["load-enabled"] = True
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(yaml.safe_dump(config))
+    process = await asyncio.create_subprocess_exec(
+        service_binary.resolve(), "--config", config_path,
+        cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        # Keep the mockserver event loop running throughout startup and shutdown.
+        status = await asyncio.wait_for(process.wait(), timeout=30)
+    except asyncio.TimeoutError:
+        pytest.fail(f"Auth did not exit after config outage (fetch attempted: {requested.is_set()})")
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    assert requested.is_set(), "Auth never contacted the dynamic config source"
+    assert status == 1
