@@ -274,6 +274,11 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-restore-account:
+            path: /api/v0/auth/account/restore
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-passkey-list:
             path: /api/v0/users/me/passkeys
             method: GET

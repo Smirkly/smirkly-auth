@@ -46,6 +46,11 @@ class AccountService final {
   void CancelEmail(const contracts::AuthContext&, const std::string& id,
                    const std::string& proof);
 
+  std::optional<std::int64_t> Suspend(const contracts::AuthContext&,
+                                      bool deletion, const std::string& proof);
+  void Restore(const contracts::SignInCommand&, bool deletion,
+               const contracts::RequestMeta&);
+
  private:
   void LimitEmail(ports::DbTransaction&, const contracts::AuthContext&,
                   const std::string& email, const contracts::RequestMeta&,

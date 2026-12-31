@@ -1,5 +1,6 @@
 #pragma once
 
+#include <auth/application/ports/repositories/account_repository.hpp>
 #include <auth/application/ports/repositories/factor_repository.hpp>
 #include <auth/application/ports/security/factor_security.hpp>
 #include <optional>
@@ -61,6 +62,10 @@ class AuthenticationService final {
 
   contracts::MeResult AuthenticateCurrentUser(std::string_view access_token);
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
+
+  void RestoreAccount(ports::AccountRepository&,
+                      const contracts::SignInCommand&, bool deletion,
+                      const contracts::RequestMeta&);
 
   std::string ConfirmAction(const contracts::AuthContext&,
                             const std::string& action,

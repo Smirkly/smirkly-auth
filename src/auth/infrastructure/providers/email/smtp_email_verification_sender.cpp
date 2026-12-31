@@ -52,6 +52,14 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Email address confirmed";
   else if (msg.event_type == "email_change_cancelled")
     description = "Email change cancelled";
+  else if (msg.event_type == "account_deactivated")
+    description = "Account deactivated";
+  else if (msg.event_type == "deletion_requested")
+    description = "Account deletion requested";
+  else if (msg.event_type == "deletion_cancelled")
+    description = "Account deletion cancelled";
+  else if (msg.event_type == "account_reactivated")
+    description = "Account reactivated";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

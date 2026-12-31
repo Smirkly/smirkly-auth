@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <auth/application/errors/access_token_errors.hpp>
+#include <auth/application/errors/sign_in_errors.hpp>
 #include <auth/application/errors/verify_email_errors.hpp>
 #include <auth/application/factories/email_outbox_factory.hpp>
 #include <auth/application/services/account_service.hpp>
@@ -112,6 +113,49 @@ void AccountService::CancelEmail(const contracts::AuthContext& ctx,
   auto tx = deps_.transactions.Begin("auth.account.email.cancel");
   deps_.authentication.ConsumeActionProof(*tx, ctx, "email_cancel", id, proof);
   deps_.accounts.CancelEmail(*tx, ctx.user_id, id);
+  tx->Commit();
+}
+
+std::optional<std::int64_t> AccountService::Suspend(
+    const contracts::AuthContext& ctx, bool deletion,
+    const std::string& proof) {
+  auto tx = deps_.transactions.Begin("auth.account.suspend");
+  deps_.authentication.ConsumeActionProof(
+      *tx, ctx, deletion ? "account_delete" : "account_deactivate", "", proof);
+  CancelRecovery(*tx, ctx.user_id);
+  deps_.sessions.RevokeAllByUserId(*tx, ctx.user_id);
+  const auto deadline = deps_.accounts.Suspend(*tx, ctx.user_id, deletion);
+  tx->Commit();
+  return deadline;
+}
+
+void AccountService::Restore(const contracts::SignInCommand& cmd, bool deletion,
+                             const contracts::RequestMeta& meta) {
+  deps_.authentication.RestoreAccount(deps_.accounts, cmd, deletion, meta);
+}
+
+void AuthenticationService::RestoreAccount(ports::AccountRepository& accounts,
+                                           const contracts::SignInCommand& cmd,
+                                           bool deletion,
+                                           const contracts::RequestMeta& meta) {
+  const auto input = sign_in_validator_.ValidateAndNormalize(cmd);
+  if (!input.username) throw errors::SignInValidation("username required");
+  const auto snapshot = [&] {
+    auto tx = deps_.transactions.Begin("auth.account.suspended");
+    auto result = accounts.FindSuspended(*tx, *input.username, deletion);
+    tx->Commit();
+    return result;
+  }();
+  // Argon2 and sign-in budgets run outside the owner lock. Do not grant
+  // trust, start a session, or permit the normal recovery paths here.
+  VerifyCredentials(snapshot.owner, cmd.password, input.rate_limit_identifier,
+                    meta, deps_.policies.Get().sign_in);
+  auto tx = deps_.transactions.Begin("auth.account.restore");
+  if (!accounts.LockSuspended(*tx, snapshot))
+    throw errors::InvalidCredentials("invalid credentials");
+  VerifyFactor(*tx, domain::UserId{snapshot.owner->id}, cmd.totp);
+  if (!accounts.Restore(*tx, snapshot, deletion))
+    throw errors::InvalidCredentials("invalid credentials");
   tx->Commit();
 }
 }  // namespace smirkly::auth::application::services

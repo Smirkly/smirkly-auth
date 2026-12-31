@@ -1,11 +1,16 @@
-DROP TRIGGER account_alert ON security_events;
 DO $$
 BEGIN
+    IF EXISTS (SELECT FROM users WHERE account_state <> 'active') THEN
+        RAISE EXCEPTION 'cannot downgrade with suspended accounts';
+    END IF;
     IF EXISTS (SELECT FROM email_changes WHERE expires_at > clock_timestamp()) THEN
         RAISE EXCEPTION 'wait for pending email changes to expire before downgrade';
     END IF;
 END;
 $$;
+DROP TRIGGER account_alert ON security_events;
+DROP TRIGGER suspend_pending_factors ON users;
+ALTER TABLE users DROP COLUMN account_state, DROP COLUMN cancel_before, DROP COLUMN suspension_id;
 DROP TRIGGER session_cancel_email_change ON sessions;
 DROP FUNCTION cancel_session_email_change();
 DROP TABLE email_changes;

@@ -1,8 +1,25 @@
+-- Retain all unique identifiers on suspended accounts. A fresh suspension
+-- ID prevents a slow return request from undoing a later suspension.
+ALTER TABLE users
+    ADD COLUMN account_state text NOT NULL DEFAULT 'active',
+    ADD COLUMN cancel_before timestamptz,
+    ADD COLUMN suspension_id uuid,
+    ADD CONSTRAINT account_state_valid CHECK (
+        account_state IN ('active', 'deactivated', 'pending_deletion')
+        AND (suspension_id IS NULL) = (account_state = 'active')
+        AND (cancel_before IS NOT NULL) = (account_state = 'pending_deletion')
+    );
+
+CREATE TRIGGER suspend_pending_factors AFTER UPDATE OF account_state ON users
+    FOR EACH ROW WHEN (NEW.account_state <> 'active')
+    EXECUTE FUNCTION cancel_pending_factors();
+
 CREATE TRIGGER account_alert AFTER INSERT ON security_events
     FOR EACH ROW WHEN (NEW.event_type IN ('username_changed',
 'phone_changed', 'phone_removed',
 'email_change_requested', 'email_replaced', 'email_changed',
-'email_change_cancelled'))
+'email_change_cancelled',
+'account_deactivated', 'deletion_requested', 'deletion_cancelled', 'account_reactivated'))
     EXECUTE FUNCTION enqueue_security_alert();
 
 CREATE TABLE email_changes (

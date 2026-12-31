@@ -1,6 +1,7 @@
 #include <auth/api/v0/handlers/account_handler.hpp>
 
 #include <auth/api/v0/auth/bearer_token.hpp>
+#include <auth/api/v0/auth/refresh_cookie.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
@@ -47,8 +48,19 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
                            *id, *code, meta_.Extract(request));
     return NoContent(request);
   }
-  if (!proof || proof->size() != 43 || !target || body.GetSize() != 3)
-    return invalid();
+  if (!proof || proof->size() != 43) return invalid();
+  if (action == "account_deactivate" || action == "account_delete") {
+    if (body.GetSize() != 2) return invalid();
+    const auto deadline =
+        accounts_.Suspend(auth::RequireAccessContext(request, authentication_),
+                          action == "account_delete", *proof);
+    auth::ClearRefreshCookie(request);
+    if (!deadline) return NoContent(request);
+    userver::formats::json::ValueBuilder response;
+    response["cancel_before"] = *deadline;
+    return response.ExtractValue();
+  }
+  if (!target || body.GetSize() != 3) return invalid();
   try {
     if (action == "email_cancel" && CanonicalUuid(*target)) {
       accounts_.CancelEmail(
@@ -81,5 +93,32 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
     return invalid();
   }
   return invalid();
+}
+
+RestoreAccountHandler::RestoreAccountHandler(
+    const userver::components::ComponentConfig& config,
+    const userver::components::ComponentContext& context)
+    : FactorHandler(config, context),
+      accounts_(context.FindComponent<components::AuthApplicationComponent>()
+                    .GetAccountService()) {}
+
+RestoreAccountHandler::Value RestoreAccountHandler::Handle(
+    const HttpRequest& request, const Value& body) const {
+  const auto action = utils::GetString(body, "action");
+  const auto username = utils::GetString(body, "username");
+  const auto password = utils::GetString(body, "password");
+  const auto totp = utils::GetString(body, "totp");
+  if ((action != "reactivate" && action != "cancel_deletion") || !username ||
+      !password || body.GetSize() != (totp ? 4u : 3u) ||
+      (totp && (totp->size() != 6 ||
+                totp->find_first_not_of("0123456789") != std::string::npos)))
+    return utils::BadRequestResponse(request, "auth.account.validation_failed",
+                                     "invalid return request");
+  application::contracts::SignInCommand cmd;
+  cmd.username = *username;
+  cmd.password = *password;
+  cmd.totp = totp.value_or("");
+  accounts_.Restore(cmd, action == "cancel_deletion", meta_.Extract(request));
+  return NoContent(request);
 }
 }  // namespace smirkly::auth::api::v0::handlers

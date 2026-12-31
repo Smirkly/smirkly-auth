@@ -1,5 +1,6 @@
 #include <auth/infrastructure/postgres/repositories/postgres_account_repository.hpp>
 
+#include <auth/application/errors/access_token_errors.hpp>
 #include <auth/application/errors/sign_up_errors.hpp>
 #include <auth/application/errors/verify_email_errors.hpp>
 #include <auth/infrastructure/postgres/transactions/pg_tx_cast.hpp>
@@ -94,5 +95,47 @@ void PostgresAccountRepository::CancelEmail(Tx& tx, const UserId& owner,
           .Execute(sql::kAccountCancelEmail, owner.Value(), id)
           .IsEmpty())
     throw application::errors::CodeExpired("no pending request");
+}
+
+std::optional<std::int64_t> PostgresAccountRepository::Suspend(
+    Tx& tx, const UserId& owner, bool deletion) {
+  const auto rows = AsPgTx(tx, "suspend")
+                        .Native()
+                        .Execute(sql::kAccountSuspend, owner.Value(), deletion);
+  if (rows.IsEmpty())
+    throw application::errors::AuthSessionRevoked("inactive account");
+  return rows.AsSingleRow<std::optional<std::int64_t>>();
+}
+
+PostgresAccountRepository::Suspension PostgresAccountRepository::FindSuspended(
+    Tx& tx, const std::string& username, bool deletion) {
+  const auto rows = AsPgTx(tx, "lookup suspension")
+                        .Native()
+                        .Execute(sql::kAccountSuspended, username, deletion);
+  if (rows.IsEmpty()) return {};
+  const auto row = rows.Front();
+  domain::entities::User owner;
+  owner.id = row["id"].As<std::string>();
+  owner.username = row["username"].As<std::string>();
+  owner.password = row["password_hash"].As<std::string>();
+  owner.email = row["email"].As<std::optional<std::string>>();
+  owner.is_email_verified = row["is_email_verified"].As<bool>();
+  return {std::move(owner), row["suspension_id"].As<std::string>()};
+}
+bool PostgresAccountRepository::LockSuspended(Tx& tx,
+                                              const Suspension& snapshot) {
+  return !AsPgTx(tx, "lock suspension")
+              .Native()
+              .Execute(sql::kAccountLockSuspended, snapshot.owner->id,
+                       snapshot.id, snapshot.owner->password)
+              .IsEmpty();
+}
+bool PostgresAccountRepository::Restore(Tx& tx, const Suspension& snapshot,
+                                        bool deletion) {
+  return !AsPgTx(tx, "restore account")
+              .Native()
+              .Execute(sql::kAccountRestore, snapshot.owner->id, snapshot.id,
+                       deletion)
+              .IsEmpty();
 }
 }  // namespace smirkly::auth::infrastructure::postgres

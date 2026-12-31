@@ -17,5 +17,11 @@ class PostgresAccountRepository final
                            std::int32_t limit) override;
   void ConfirmEmail(Tx&, const UserId&, const std::string& id) override;
   void CancelEmail(Tx&, const UserId&, const std::string& id) override;
+  std::optional<std::int64_t> Suspend(Tx&, const UserId&,
+                                      bool deletion) override;
+  Suspension FindSuspended(Tx&, const std::string& username,
+                           bool deletion) override;
+  bool LockSuspended(Tx&, const Suspension&) override;
+  bool Restore(Tx&, const Suspension&, bool deletion) override;
 };
 }  // namespace smirkly::auth::infrastructure::postgres
