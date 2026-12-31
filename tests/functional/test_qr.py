@@ -1,8 +1,11 @@
 import asyncio
 
+import pytest
+
 from test_auth_context_sessions import _assert_token_response, _create_signed_in_user
 from test_devices import CLIENT, _auth, _bearer, _list
 from test_mfa import _proof
+from test_session_races import _race
 
 QR = "/api/v0/auth/qr"
 
@@ -104,3 +107,27 @@ async def test_one_new_family_only_after_match_and_specific_confirmation(service
     devices = await _list(service_client, _bearer(success))
     assert len({s["family_id"] for d in devices for s in d["sessions"]}) == 2
     assert len(await _list(service_client, _auth(owner))) == 2
+
+
+@pytest.mark.parametrize("collect_first", [False, True])
+async def test_cancel_racing_collection(service_client, pgsql, pgsql_local, collect_first):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    qr = await _start(service_client)
+    assert (await _phone(service_client, owner, qr, "scan")).status == 200
+    await _approve(service_client, owner, qr)
+
+    def collect():
+        return _desktop(service_client, qr, "collect")
+
+    def cancel():
+        return _desktop(service_client, qr, "cancel")
+
+    first, second = (collect, cancel) if collect_first else (cancel, collect)
+    results = await _race(pgsql_local, qr["id"], first, second,
+                          gate_sql="SELECT id FROM qr_sign_ins WHERE id = %s FOR UPDATE")
+    assert all(r.status == 200 for r in results)
+    final = "collected" if collect_first else "cancelled"
+    assert sum("Set-Cookie" in r.headers for r in results) == int(collect_first)
+    assert results[1].json() == {"state": final}
+    assert (await _phone(service_client, owner, qr, "status")).json() == {"state": final}
+    assert len(await _list(service_client, _auth(owner))) == 1 + int(collect_first)
