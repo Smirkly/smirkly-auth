@@ -50,6 +50,12 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
   if (!proof || proof->size() != 43 || !target || body.GetSize() != 3)
     return invalid();
   try {
+    if (action == "email_cancel" && CanonicalUuid(*target)) {
+      accounts_.CancelEmail(
+          auth::RequireAccessContext(request, authentication_), *target,
+          *proof);
+      return NoContent(request);
+    }
     if (action == "email_change") {
       const domain::value_objects::Email email{*target};
       userver::formats::json::ValueBuilder response;

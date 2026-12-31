@@ -50,6 +50,8 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Your email was removed from this account";
   else if (msg.event_type == "email_changed")
     description = "Email address confirmed";
+  else if (msg.event_type == "email_change_cancelled")
+    description = "Email change cancelled";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

@@ -105,4 +105,13 @@ void AccountService::ConfirmEmail(const contracts::AuthContext& ctx,
   CancelRecovery(*tx, ctx.user_id);
   tx->Commit();
 }
+
+void AccountService::CancelEmail(const contracts::AuthContext& ctx,
+                                 const std::string& id,
+                                 const std::string& proof) {
+  auto tx = deps_.transactions.Begin("auth.account.email.cancel");
+  deps_.authentication.ConsumeActionProof(*tx, ctx, "email_cancel", id, proof);
+  deps_.accounts.CancelEmail(*tx, ctx.user_id, id);
+  tx->Commit();
+}
 }  // namespace smirkly::auth::application::services

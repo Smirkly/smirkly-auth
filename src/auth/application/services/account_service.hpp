@@ -43,6 +43,9 @@ class AccountService final {
   void ConfirmEmail(const contracts::AuthContext&, const std::string& id,
                     const std::string& code, const contracts::RequestMeta&);
 
+  void CancelEmail(const contracts::AuthContext&, const std::string& id,
+                   const std::string& proof);
+
  private:
   void LimitEmail(ports::DbTransaction&, const contracts::AuthContext&,
                   const std::string& email, const contracts::RequestMeta&,

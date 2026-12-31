@@ -16,5 +16,6 @@ class PostgresAccountRepository final
   std::string AttemptEmail(Tx&, const Context&, const std::string& id,
                            std::int32_t limit) override;
   void ConfirmEmail(Tx&, const UserId&, const std::string& id) override;
+  void CancelEmail(Tx&, const UserId&, const std::string& id) override;
 };
 }  // namespace smirkly::auth::infrastructure::postgres

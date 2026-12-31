@@ -24,5 +24,6 @@ class AccountRepository {
   virtual std::string AttemptEmail(Tx&, const Context&, const std::string& id,
                                    std::int32_t limit) = 0;
   virtual void ConfirmEmail(Tx&, const UserId&, const std::string& id) = 0;
+  virtual void CancelEmail(Tx&, const UserId&, const std::string& id) = 0;
 };
 }  // namespace smirkly::auth::application::ports

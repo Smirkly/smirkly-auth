@@ -86,4 +86,13 @@ void PostgresAccountRepository::ConfirmEmail(Tx& tx, const UserId& owner,
   }
   sql_tx.Execute(sql::kAccountEmailChanged, owner.Value());
 }
+
+void PostgresAccountRepository::CancelEmail(Tx& tx, const UserId& owner,
+                                            const std::string& id) {
+  if (AsPgTx(tx, "cancel email")
+          .Native()
+          .Execute(sql::kAccountCancelEmail, owner.Value(), id)
+          .IsEmpty())
+    throw application::errors::CodeExpired("no pending request");
+}
 }  // namespace smirkly::auth::infrastructure::postgres

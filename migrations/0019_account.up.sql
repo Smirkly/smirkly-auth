@@ -1,7 +1,8 @@
 CREATE TRIGGER account_alert AFTER INSERT ON security_events
     FOR EACH ROW WHEN (NEW.event_type IN ('username_changed',
 'phone_changed', 'phone_removed',
-'email_change_requested', 'email_replaced', 'email_changed'))
+'email_change_requested', 'email_replaced', 'email_changed',
+'email_change_cancelled'))
     EXECUTE FUNCTION enqueue_security_alert();
 
 CREATE TABLE email_changes (
