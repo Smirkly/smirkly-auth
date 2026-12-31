@@ -33,6 +33,13 @@ QrService::Outcome QrService::Desktop(const ports::QrId& id,
       {.secret_verifier = deps.factor_security.Verifier("collect:" + secret)});
   if (!qr) throw errors::QrDenied("invalid QR request");
 
+  if (action == "cancel" && (qr->state == "waiting" || qr->state == "scanned" ||
+                             qr->state == "approved")) {
+    const auto cancelled =
+        requests_.Transition(*tx, id, "cancelled", std::nullopt);
+    tx->Commit();
+    return {cancelled ? "cancelled" : "expired"};
+  }
   if (action == "collect" && qr->state == "approved") {
     const auto& ctx = qr->approver.value();
     const auto runtime = deps.policies.Get();

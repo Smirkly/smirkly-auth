@@ -107,7 +107,7 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
     }
     return response.ExtractValue();
   }
-  if ((*action != "status" && *action != "collect") ||
+  if ((*action != "status" && *action != "collect" && *action != "cancel") ||
       request.HasHeader("Authorization") || body.GetSize() != 3 ||
       !ValidToken(secret))
     return invalid();
