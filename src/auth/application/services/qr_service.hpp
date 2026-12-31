@@ -17,6 +17,14 @@ class QrService final {
     std::string match;
   };
 
+  struct Review final {
+    std::string state;
+    std::string username{};
+    std::optional<ports::QrRequest> preview{};
+  };
+
+  Review Phone(const contracts::AuthContext&, const ports::QrId&,
+               const std::string& action, const std::string& scan);
   Created Create(const contracts::Installation&, const contracts::RequestMeta&);
   std::string Status(const ports::QrId&, const std::string& secret);
 

@@ -1,3 +1,4 @@
+#include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/dto/token_request.hpp>
 #include <auth/api/v0/handlers/qr_handler.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
@@ -8,6 +9,20 @@
 
 namespace smirkly::auth::api::v0::handlers {
 namespace {
+std::string ClientType(domain::entities::DeviceType type) {
+  using Type = domain::entities::DeviceType;
+  switch (type) {
+    case Type::kDesktop:
+      return "desktop";
+    case Type::kWeb:
+      return "web";
+    case Type::kIos:
+      return "ios";
+    case Type::kAndroid:
+      return "android";
+  }
+  throw std::logic_error("unknown device type");
+}
 bool ValidToken(const std::optional<std::string>& value) {
   return value && value->size() == 43 &&
          value->find_first_not_of(
@@ -59,6 +74,27 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
   const auto id = utils::GetString(body, "id");
   if (!ValidId(id)) return invalid();
   const auto secret = utils::GetString(body, "secret");
+  if (*action == "scan" || *action == "reject" ||
+      (*action == "status" && !secret)) {
+    const auto scan = utils::GetString(body, "scan");
+    if (*action == "scan" ? (!ValidToken(scan) || body.GetSize() != 3)
+                          : body.GetSize() != 2)
+      return invalid();
+    const auto review =
+        qr_.Phone(auth::RequireAccessContext(request, authentication_),
+                  application::ports::QrId{*id}, *action, scan.value_or(""));
+    response["state"] = review.state;
+    if (review.preview) {
+      response["username"] = review.username;
+      response["match"] = review.preview->match;
+      const auto& device = review.preview->device;
+      response["device"]["client_type"] = ClientType(device.type);
+      response["device"]["name"] = device.name;
+      response["device"]["os_version"] = device.os_version;
+      response["device"]["app_version"] = device.app_version;
+    }
+    return response.ExtractValue();
+  }
   if (*action != "status" || request.HasHeader("Authorization") ||
       body.GetSize() != 3 || !ValidToken(secret))
     return invalid();
