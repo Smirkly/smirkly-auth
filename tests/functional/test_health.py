@@ -4,7 +4,7 @@ import psycopg2
 import pytest
 
 
-EXPECTED_VERSION = 21
+EXPECTED_VERSION = 22
 
 
 async def test_liveness_on_monitor_listener(monitor_client):
@@ -39,6 +39,7 @@ async def test_health_is_not_exposed_on_public_listener(service_client):
 @pytest.mark.parametrize("table, column", [
     ("users", "account_state"), ("users", "cancel_before"), ("users", "suspension_id"),
     ("email_changes", "session_id"),
+    ("sign_in_attempts", "purpose"),
     ("qr_sign_ins", "expires_at"),
     ("passkeys", "public_key"), ("passkey_challenges", None),
     ("totp_factors", "last_step"), ("totp_enrollments", None), ("factor_failures", None),
