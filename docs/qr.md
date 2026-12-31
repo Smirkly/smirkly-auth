@@ -75,8 +75,8 @@ URLs, including query strings.
 
 ## Deployment and verification
 
-Deploy migration 0020 in order, together with the other migrations required
-by the binary. Drain older replicas before enabling clients. Existing password,
+Apply `0019_passkeys` before `0020_qr_sign_in`. Check readiness on the private
+monitor and drain older replicas before enabling clients. Existing password,
 refresh and reauthentication requests stay unchanged. For rollback, disable
 new requests, allow two minutes for pending flows to finish, stop QR-capable
 servers and follow reverse migration order. Dropping this table discards

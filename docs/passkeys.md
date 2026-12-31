@@ -13,7 +13,7 @@ separate. Biometric samples and private keys stay outside Auth.
    the build uses `libfido2-dev` and the runtime uses `libfido2-1`. Rebuild
    existing developer containers and production images. The shared Ubuntu
    package list also covers CI and both Dev Container configurations.
-2. Apply migrations through `0019_passkeys` before starting the new binary.
+2. Apply `0019_passkeys` and all later migrations required by the binary.
    Confirm readiness on the private monitor. Retain the MFA key, verified
    email delivery and [recovery path](mfa.md) on every replica.
 3. Set `passkey-origin` in Auth config variables, for example

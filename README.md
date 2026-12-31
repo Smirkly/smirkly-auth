@@ -296,6 +296,10 @@ Do not run a pre-MFA Auth binary against accounts with enrolled factors.
 migration 0019. Production enrollment and sign-in require a configured
 HTTPS origin. Existing password clients can continue using the token API.
 
+Apply migration 0020 after 0019 before starting a [QR sign-in](docs/qr.md)
+build. The readiness check requires the QR schema even if clients still
+use password sign-in.
+
 ## Local OpenBao integration
 
 Use the [platform stack](https://github.com/Smirkly/smirkly-platform) with
