@@ -342,7 +342,8 @@ async def test_mixed_history_identifies_login_and_action_failures(
     assert active.status == 200
     assert (await login(service_client, owner, password="wrong")).status == 400
     assert (await login(service_client, owner, totp=used)).status == 403
-    for extra, status in [({"password": "wrong"}, 400), ({"totp": used}, 403)]:
+    # The second wrong password exhausts the shared test budget.
+    for extra, status in [({"totp": used}, 403), ({"password": "wrong"}, 400)]:
         denied = await service_client.post(PROOFS, headers=headers, json={
             "action": "totp_disable", "password": owner["password"], **extra,
         })
