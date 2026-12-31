@@ -292,7 +292,7 @@ replacement and recovery codes, trust and sign-in compatibility.
 Do not run a pre-MFA Auth binary against accounts with enrolled factors.
 
 [Deploy passkeys and update browser clients](docs/passkeys.md) after applying
-migration 0021. Production enrollment and sign-in require a configured
+migration 0019. Production enrollment and sign-in require a configured
 HTTPS origin. Existing password clients can continue using the token API.
 
 ## Local OpenBao integration
