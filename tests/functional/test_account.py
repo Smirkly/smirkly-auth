@@ -1,6 +1,8 @@
 import asyncio
 import uuid
 
+import pytest
+
 from test_auth_context_sessions import _create_signed_in_user, _two_sessions
 from test_devices import EVENTS, TOKEN, _auth, _bearer
 from test_mfa import _proof
@@ -150,3 +152,73 @@ async def test_competing_legacy_accounts_cannot_bind_the_same_address(service_cl
         current = (await service_client.get(ME, headers=_auth(owner))).json()["user"]
         assert current.get("email") == (target if result.status == 204 else None)
         assert current["is_email_verified"] == (result.status == 204)
+
+
+RESTORE = "/api/v0/auth/account/restore"
+
+
+async def _restore(client, owner, action, **fields):
+    return await client.post(RESTORE, json={
+        "action": action, "username": owner["username"], "password": owner["password"], **fields,
+    })
+
+
+@pytest.mark.parametrize("suspend,restore,other,event", [
+    ("account_deactivate", "reactivate", "cancel_deletion", "account_reactivated"),
+    ("account_delete", "cancel_deletion", "reactivate", "deletion_cancelled"),
+])
+async def test_suspension_requires_explicit_return_and_fresh_login(
+    service_client, monitor_client, pgsql, suspend, restore, other, event,
+):
+    from test_auth_context_sessions import _assert_refresh_cookie, _refresh, _refresh_cookie_header
+    from test_chat_access import _check
+    from test_session_races import _request_reset
+
+    owner, second = await _two_sessions(service_client, pgsql)
+    foreign = await _create_signed_in_user(service_client, pgsql)
+    reset = await _request_reset(service_client, pgsql, owner["email"], "Bright autumn moon!")
+    stop = await _change(service_client, owner, suspend)
+    assert stop.status == (200 if suspend == "account_delete" else 204)
+    _assert_refresh_cookie(stop)
+    for token in (owner["access_token"], second.json()["tokens"]["access_token"]):
+        await _check(monitor_client, token, 401)
+        assert (await service_client.get(ME, headers=_auth({"access_token": token}))).status == 401
+    await _check(monitor_client, foreign["access_token"], 204)
+    assert (await _refresh(service_client, owner["refresh_cookie"])).status == 400
+    assert (await _login(service_client, owner, username=owner["username"])).status == 400
+    assert (await _login(service_client, owner, email=owner["email"])).status == 400
+    assert (await _change(service_client, foreign, "username_change", owner["username"])).status == 409
+    assert (await _change(service_client, foreign, "email_change", owner["email"])).status == 409
+    assert (await _restore(service_client, owner, other)).status == 400
+    assert (await _restore(service_client, owner, restore, password="wrong")).status == 400
+    returns = await asyncio.gather(*(_restore(service_client, owner, restore) for _ in range(2)))
+    assert sorted(result.status for result in returns) == [204, 400]
+    assert all("Set-Cookie" not in result.headers for result in returns)
+    assert (await _refresh(service_client, _refresh_cookie_header(second))).status == 400
+    await _check(monitor_client, owner["access_token"], 401)
+    assert (await service_client.post("/api/v0/auth/password/reset/confirm", json=reset)).status == 410
+    fresh = await _login(service_client, owner, username=owner["username"])
+    assert fresh.status == 200 and fresh.json()["user"]["id"] == second.json()["user"]["id"]
+    assert (await _events(service_client, _bearer(fresh))).count(event) == 1
+
+
+async def test_deletion_deadline_retains_owner_and_prevents_reuse(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    stop = await _change(service_client, owner, "account_delete")
+    assert stop.status == 200
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        SELECT extract(epoch FROM cancel_before)::bigint, cancel_before - clock_timestamp()
+        FROM users WHERE username = %s AND deleted_at IS NULL
+    """, (owner["username"],))
+    deadline, remaining = cursor.fetchone()
+    assert stop.json()["cancel_before"] == deadline
+    assert 30 * 86400 - 10 < remaining.total_seconds() <= 30 * 86400
+    cursor.execute("UPDATE users SET cancel_before = now() WHERE username = %s", (owner["username"],))
+    assert (await _restore(service_client, owner, "cancel_deletion")).status == 400
+    assert (await _restore(service_client, owner, "reactivate")).status == 400
+    assert (await _login(service_client, owner, username=owner["username"])).status == 400
+    result = await service_client.post("/api/v0/auth/sign-up", json={
+        "username": owner["username"], "email": _address(), "password": owner["password"],
+    })
+    assert result.status == 409
