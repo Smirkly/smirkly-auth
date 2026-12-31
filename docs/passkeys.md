@@ -65,7 +65,8 @@ const body = {
 3. To sign in, POST `{"purpose":"sign_in"}` to the same options endpoint
    without Authorization. The authenticator selects the account. To confirm
    a sensitive operation, use Bearer and send, for example,
-   `{"purpose":"confirm","action":"recovery_codes"}`. Include the exact
+   `{"purpose":"confirm","action":"totp_enroll"}`. Use a password and
+   any enrolled TOTP to confirm account suspension. Include the exact
    target for an object-specific operation. The server stores the action and
    target with the challenge. Submit the assertion to the finish endpoint
    with the same authorization mode.

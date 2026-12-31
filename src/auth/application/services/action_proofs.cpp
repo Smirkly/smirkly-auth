@@ -70,6 +70,8 @@ std::vector<std::string> AuthenticationService::ReplaceRecoveryCodes(
     const contracts::AuthContext& ctx, const std::string& proof) {
   auto tx = deps_.transactions.Begin("auth.recovery_codes.replace");
   ConsumeActionProof(*tx, ctx, "recovery_codes", "", proof);
+  if (!deps_.factors.Current(*tx, ctx.user_id))
+    throw errors::MfaRejected("no active authenticator");
   auto codes = IssueRecoveryCodes(*tx, ctx.user_id);
   tx->Commit();
   return codes;

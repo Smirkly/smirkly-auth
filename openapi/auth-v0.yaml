@@ -680,7 +680,7 @@ paths:
       operationId: replaceRecoveryCodes
       tags: [Auth]
       security: [{bearerAuth: []}]
-      summary: Replace recovery codes and display the new set once
+      summary: Replace recovery codes for an active TOTP factor and display the new set once
       requestBody:
         required: true
         content:
