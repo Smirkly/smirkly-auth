@@ -32,10 +32,9 @@ std::optional<PostgresQrRepository::Request> PostgresQrRepository::Lock(
                    access.scan_verifier, owner, session);
   if (rows.IsEmpty()) return std::nullopt;
   const auto row = rows.Front();
-  auto state = row["state"].As<std::string>();
-  if (row["expired"].As<bool>() &&
-      (state == "waiting" || state == "scanned" || state == "approved"))
-    state = "expired";
+  auto state = application::ports::ParseQrState(row["state"].As<std::string>());
+  if (row["expired"].As<bool>() && Pending(state))
+    state = application::ports::QrState::kExpired;
   std::optional<application::contracts::AuthContext> approver;
   if (auto owner = row["user_id"].As<std::optional<std::string>>())
     approver = application::contracts::AuthContext{
@@ -52,7 +51,7 @@ std::optional<PostgresQrRepository::Request> PostgresQrRepository::Lock(
 }
 
 bool PostgresQrRepository::Transition(
-    Tx& tx, const Id& id, const std::string& state,
+    Tx& tx, const Id& id, application::ports::QrState state,
     const std::optional<application::contracts::AuthContext>& ctx) {
   std::optional<std::string> owner, session;
   if (ctx) {
@@ -61,7 +60,8 @@ bool PostgresQrRepository::Transition(
   }
   return !AsPgTx(tx, "advance QR request")
               .Native()
-              .Execute(sql::kQrTransition, id.Value(), state, owner, session)
+              .Execute(sql::kQrTransition, id.Value(), QrStateName(state),
+                       owner, session)
               .IsEmpty();
 }
 }  // namespace smirkly::auth::infrastructure::postgres

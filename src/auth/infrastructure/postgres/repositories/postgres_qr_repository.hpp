@@ -14,7 +14,7 @@ class PostgresQrRepository final : public application::ports::QrRepository {
   std::optional<Request> Lock(Tx&, const Id&,
                               const application::ports::QrAccess&) override;
   bool Transition(
-      Tx&, const Id&, const std::string&,
+      Tx&, const Id&, application::ports::QrState,
       const std::optional<application::contracts::AuthContext>&) override;
 };
 }  // namespace smirkly::auth::infrastructure::postgres

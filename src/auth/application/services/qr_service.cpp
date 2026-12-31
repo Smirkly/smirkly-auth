@@ -4,6 +4,8 @@
 #include <auth/application/services/qr_service.hpp>
 
 namespace smirkly::auth::application::services {
+using ports::QrState;
+
 QrService::Created QrService::Create(const contracts::Installation& device,
                                      const contracts::RequestMeta& meta) {
   auto& deps = auth_.deps_;
@@ -35,14 +37,13 @@ QrService::Outcome QrService::Desktop(const ports::QrId& id,
       {.secret_verifier = deps.factor_security.Verifier("collect:" + secret)});
   if (!qr) throw errors::QrDenied("invalid QR request");
 
-  if (action == "cancel" && (qr->state == "waiting" || qr->state == "scanned" ||
-                             qr->state == "approved")) {
+  if (action == "cancel" && Pending(qr->state)) {
     const auto cancelled =
-        requests_.Transition(*tx, id, "cancelled", std::nullopt);
+        requests_.Transition(*tx, id, QrState::kCancelled, std::nullopt);
     tx->Commit();
-    return {cancelled ? "cancelled" : "expired"};
+    return {cancelled ? QrState::kCancelled : QrState::kExpired};
   }
-  if (action == "collect" && qr->state == "approved") {
+  if (action == "collect" && qr->state == QrState::kApproved) {
     const auto& ctx = qr->approver.value();
     const auto runtime = deps.policies.Get();
     const auto owner = deps.users.LockById(*tx, ctx.user_id.Value());
@@ -54,17 +55,17 @@ QrService::Outcome QrService::Desktop(const ports::QrId& id,
         !session || session->revoked_at ||
         policies::IsExpired(*session, std::chrono::system_clock::now())) {
       const auto cancelled =
-          requests_.Transition(*tx, id, "cancelled", std::nullopt);
+          requests_.Transition(*tx, id, QrState::kCancelled, std::nullopt);
       tx->Commit();
-      return {cancelled ? "cancelled" : "expired"};
+      return {cancelled ? QrState::kCancelled : QrState::kExpired};
     }
-    if (!requests_.Transition(*tx, id, "collected", std::nullopt))
-      return {"expired"};
+    if (!requests_.Transition(*tx, id, QrState::kCollected, std::nullopt))
+      return {QrState::kExpired};
     contracts::SignInCommand input;
     input.device = qr->device;
     // IssueSession commits the transition, device, family and notification
     // together.
-    return {"collected",
+    return {QrState::kCollected,
             auth_.IssueSession(*tx, *owner, input, meta, runtime.session)};
   }
   tx->Commit();
@@ -91,21 +92,25 @@ QrService::Review QrService::Phone(const contracts::AuthContext& ctx,
   const auto owner = deps.users.LockById(*tx, ctx.user_id.Value());
   if (!owner) throw errors::AuthUserNotFound("user not found");
 
-  auto advance = [&](const std::string& next) {
-    qr->state = requests_.Transition(*tx, id, next, ctx) ? next : "expired";
+  auto advance = [&](QrState next) {
+    qr->state =
+        requests_.Transition(*tx, id, next, ctx) ? next : QrState::kExpired;
   };
-  if (action == "scan" && qr->state == "waiting") advance("scanned");
-  if (action == "approve" && qr->state == "scanned") {
+  if (action == "scan" && qr->state == QrState::kWaiting)
+    advance(QrState::kScanned);
+  if (action == "approve" && qr->state == QrState::kScanned) {
     if (match != qr->match) throw errors::QrDenied("comparison failed");
     auth_.ConsumeActionProof(*tx, ctx, "qr_approve", id.Value(), proof);
-    advance("approved");
-    if (qr->state == "expired") return {"expired"};  // Roll back the proof.
+    advance(QrState::kApproved);
+    if (qr->state == QrState::kExpired)
+      return {QrState::kExpired};  // Roll back the proof.
   }
-  if (action == "reject" && (qr->state == "scanned" || qr->state == "approved"))
-    advance("rejected");
+  if (action == "reject" &&
+      (qr->state == QrState::kScanned || qr->state == QrState::kApproved))
+    advance(QrState::kRejected);
   tx->Commit();
-  if (qr->state == "scanned")
-    return {"scanned", owner->username, std::move(qr)};
+  if (qr->state == QrState::kScanned)
+    return {QrState::kScanned, owner->username, std::move(qr)};
   return {qr->state};
 }
 }  // namespace smirkly::auth::application::services

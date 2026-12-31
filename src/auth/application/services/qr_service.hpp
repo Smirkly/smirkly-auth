@@ -18,7 +18,7 @@ class QrService final {
   };
 
   struct Review final {
-    std::string state;
+    ports::QrState state;
     std::string username{};
     std::optional<ports::QrRequest> preview{};
   };
@@ -28,7 +28,7 @@ class QrService final {
                const std::string& match, const std::string& proof);
   Created Create(const contracts::Installation&, const contracts::RequestMeta&);
   struct Outcome final {
-    std::string state;
+    ports::QrState state;
     std::optional<contracts::SignInResult> login{};
   };
 

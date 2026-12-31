@@ -60,7 +60,8 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
     response["secret"] = created.secret;
     response["match"] = created.match;
     response["expires_in"] = 120;
-    response["state"] = "waiting";
+    response["state"] =
+        application::ports::QrStateName(application::ports::QrState::kWaiting);
     return response.ExtractValue();
   }
   const auto id = utils::GetString(body, "id");
@@ -85,7 +86,7 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
         qr_.Phone(auth::RequireAccessContext(request, authentication_),
                   application::ports::QrId{*id}, *action, scan.value_or(""),
                   match.value_or(""), proof.value_or(""));
-    response["state"] = review.state;
+    response["state"] = QrStateName(review.state);
     if (review.preview) {
       response["username"] = review.username;
       response["match"] = review.preview->match;
@@ -108,7 +109,7 @@ QrHandler::Value QrHandler::Handle(const HttpRequest& request,
                            result.login->refresh_token_max_age);
     return mapping::ToSessionJson(*result.login);
   }
-  response["state"] = result.state;
+  response["state"] = QrStateName(result.state);
   return response.ExtractValue();
 }
 }  // namespace smirkly::auth::api::v0::handlers
