@@ -225,12 +225,11 @@ async def test_passkeys_account_suspension_invalidates_pending_assertions(
         assert "Set-Cookie" not in result.headers
 
     before = await assertion(2)
-    options = await _options(service_client, "confirm", _auth(owner), action=suspend)
-    proof = await service_client.post(FINISH, headers=_auth(owner),
-                                      json=key.assertion(options, purpose="confirm"))
-    assert proof.status == 200
+    denied_proof = await service_client.post(OPTIONS, headers=_auth(owner),
+                                             json={"purpose": "confirm", "action": suspend})
+    assert denied_proof.status == 400
     stopped = await service_client.post(ACCOUNT, headers=_auth(owner), json={
-        "action": suspend, "proof": proof.json()["proof"],
+        "action": suspend, "proof": await _proof(service_client, owner, suspend),
     })
     assert stopped.status == expected
     during = await assertion(3)

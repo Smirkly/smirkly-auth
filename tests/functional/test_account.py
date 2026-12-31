@@ -357,3 +357,16 @@ async def test_return_requires_enrolled_factor_and_prevents_recovery_during_susp
     assert restored.status == 204 and "Set-Cookie" not in restored.headers
     assert (await _login(service_client, owner, email=owner["email"])).status == 403
     assert (await trusted_login()).status == 403
+
+
+async def test_username_restoration_preserves_sign_in_verification_requirement(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    assert (await _change(service_client, owner, "account_deactivate")).status == 204
+    # The sign-in policy now requires verification of this user's address.
+    pgsql["auth"].cursor().execute("UPDATE users SET is_email_verified = FALSE WHERE username = %s",
+                                   (owner["username"],))
+    assert (await _restore(service_client, owner, "reactivate", password="wrong")).status == 400
+    result = await _restore(service_client, owner, "reactivate")
+    assert result.status == 204 and "Set-Cookie" not in result.headers
+    login = await _login(service_client, owner, username=owner["username"])
+    assert login.status == 403 and login.json()["code"] == "auth.email_not_verified"
