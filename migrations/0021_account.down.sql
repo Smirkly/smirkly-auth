@@ -8,6 +8,7 @@ BEGIN
     END IF;
 END;
 $$;
+DROP TRIGGER restored_passkey_cutoff ON security_events;
 DROP TRIGGER account_alert ON security_events;
 DROP TRIGGER suspend_pending_factors ON users;
 ALTER TABLE users DROP COLUMN account_state, DROP COLUMN cancel_before, DROP COLUMN suspension_id;

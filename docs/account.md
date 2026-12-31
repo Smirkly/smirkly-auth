@@ -1,10 +1,12 @@
 # Account changes and suspension
 
-Deploy migration 0021 with **all** older Auth servers and mail workers drained.
+Apply migrations in order through 0018 (MFA), 0019 (passkeys) and 0020
+(QR). Deploy 0021 with **all** older Auth servers and mail workers drained.
 They cannot enforce account status. Existing active sessions and clients need
 no conversion. Before exposing the controls, support the new flows below,
 including a signed-out return screen. Roll forward if any account is suspended.
-The down migration requires an empty pending queue and all accounts active.
+The down migration requires all email changes expired or completed and all
+accounts active.
 Never reactivate users just to roll back.
 
 ## Client flow
@@ -76,7 +78,10 @@ totp when enrolled, and action `reactivate` for deactivation or
 Only the matching action succeeds. Cancellation is allowed strictly before
 the stored deadline (720 hours from request). A 204 restores eligibility.
 No session or cookie is issued and no previous session is revived. Sign in
-again. Neither endpoint supports a recovery-code bypass.
+again. Start a fresh passkey challenge after return. Challenges issued before
+or during suspension cannot sign in. Old QR approvals stay invalid because
+their sessions are revoked. Previous device trust tokens remain invalid.
+Neither endpoint supports a recovery-code bypass.
 
 Deletion remains pending after the deadline. Auth retains the account,
 identifiers and contacts without reuse. No physical deletion or cascade to

@@ -14,6 +14,12 @@ CREATE TRIGGER suspend_pending_factors AFTER UPDATE OF account_state ON users
     FOR EACH ROW WHEN (NEW.account_state <> 'active')
     EXECUTE FUNCTION cancel_pending_factors();
 
+-- Discoverable challenges can be issued without knowing the owner. Require
+-- one issued after return, even if the client signed it while suspended.
+CREATE TRIGGER restored_passkey_cutoff AFTER INSERT ON security_events
+    FOR EACH ROW WHEN (NEW.event_type IN ('account_reactivated', 'deletion_cancelled'))
+    EXECUTE FUNCTION invalidate_passkey_challenges();
+
 CREATE TRIGGER account_alert AFTER INSERT ON security_events
     FOR EACH ROW WHEN (NEW.event_type IN ('username_changed',
 'phone_changed', 'phone_removed',
