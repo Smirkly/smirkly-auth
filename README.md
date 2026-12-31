@@ -15,6 +15,7 @@ See [key rotation, incident recovery and operational checks](docs/rotation.md).
 | `POST` | `/api/v0/auth/email/verify` | Verify an email address |
 | `POST` | `/api/v0/auth/email/resend-code` | Send a new verification code |
 | `POST` | `/api/v0/auth/token` | Sign in, refresh or reauthenticate |
+| `POST` | `/api/v0/auth/qr` | [Sign in on a new installation with approval from a second device](docs/qr.md) |
 | `POST` | `/api/v0/auth/passkeys/options` | Start registration, sign-in or action confirmation |
 | `POST` | `/api/v0/auth/passkeys/finish` | Complete one WebAuthn ceremony |
 | `POST` | `/api/v0/auth/passkeys/cancel` | Cancel a pending ceremony |
