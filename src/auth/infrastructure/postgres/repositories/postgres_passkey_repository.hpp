@@ -14,7 +14,7 @@ class PostgresPasskeyRepository final
   bool Use(Tx&, const UserId&, const std::string&, const Key&) override;
   bool Remove(Tx&, const UserId&, const std::string&) override;
   bool Issue(Tx&, const Scope&, const std::string&,
-             const std::string&) override;
+             const application::ports::security::RequestBucket&) override;
   std::vector<application::ports::PasskeySummary> List(Tx&,
                                                        const UserId&) override;
 };

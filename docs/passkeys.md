@@ -28,9 +28,10 @@ separate. Biometric samples and private keys stay outside Auth.
    devices. Smoke-test enrollment, sign-in, a targeted action, removal and
    both notification emails with a test account.
 5. To pause the rollout, clear the origin on all replicas and restart.
-   Preserve the schema and registrations. A previous MFA-aware binary can
-   serve password clients while passkeys are unavailable. Drain passkey
-   notifications first. The down migration deletes registrations and
+   Preserve the schema and registrations. Keep an account-aware binary that enforces
+   [0021 suspension](account.md) and apply 0022 for credential events.
+   Never fall back to a binary that ignores account status. Drain passkey
+   notifications before any permitted downgrade. The down migration deletes registrations and
    outstanding challenges. Reserve it for disposable or empty deployments.
    Reconcile removals since any backup before enabling passkeys on a restore.
 
@@ -65,7 +66,8 @@ const body = {
 3. To sign in, POST `{"purpose":"sign_in"}` to the same options endpoint
    without Authorization. The authenticator selects the account. To confirm
    a sensitive operation, use Bearer and send, for example,
-   `{"purpose":"confirm","action":"recovery_codes"}`. Include the exact
+   `{"purpose":"confirm","action":"totp_enroll"}`. Use a password and
+   any enrolled TOTP to confirm account suspension. Include the exact
    target for an object-specific operation. The server stores the action and
    target with the challenge. Submit the assertion to the finish endpoint
    with the same authorization mode.
@@ -83,8 +85,10 @@ const body = {
 
 4. Sign-in returns a normal session and Secure HttpOnly refresh cookie.
    Continue to refresh through `/auth/token`. The existing password,
-   refresh and reauthentication request types are unchanged. Passkey sign-in
-   uses a new Web installation. A confirmation returns only `proof` and
+   refresh and reauthentication request types are unchanged. Only `sign_in` finish accepts the optional
+   [device object and binding](devices.md). Reuse the installation binding
+   for the selected account across password and passkey login. Without a
+   device the old client still gets a new Web installation. A confirmation returns only `proof` and
    `expires_in` (300 seconds). Spend the proof once with the same session
    and exact operation. It leaves authentication time and expiry unchanged.
 5. Feature-detect the browser APIs above. If converting binary values

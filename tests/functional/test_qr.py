@@ -226,3 +226,27 @@ async def test_reactivation_never_revives_pending_qr_consent(
         assert result.status == 200
         assert "Set-Cookie" not in result.headers
         assert result.json() == {"state": "cancelled"}
+
+
+async def test_qr_lost_approval_transition_rolls_back_proof(service_client, pgsql):
+    owner = await _create_signed_in_user(service_client, pgsql)
+    qr = await _start(service_client)
+    assert (await _phone(service_client, owner, qr, "scan")).status == 200
+    proof = await _proof(service_client, owner, "qr_approve", target=qr["id"])
+
+    async def approve():
+        return await _phone(service_client, owner, qr, "approve", match=qr["match"], proof=proof)
+
+    # Model expiry between lock and UPDATE without relying on wall-clock timing.
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("""
+        CREATE FUNCTION skip_approval() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER skip_approval BEFORE UPDATE ON qr_sign_ins FOR EACH ROW
+        WHEN (NEW.state = 'approved') EXECUTE FUNCTION skip_approval();
+    """)
+    try:
+        assert (await approve()).json() == {"state": "expired"}
+    finally:
+        cursor.execute("DROP TRIGGER skip_approval ON qr_sign_ins; DROP FUNCTION skip_approval()")
+    assert (await approve()).json() == {"state": "approved"}

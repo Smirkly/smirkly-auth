@@ -13,6 +13,12 @@
 namespace smirkly::auth::api::v0::handlers {
 namespace json = userver::formats::json;
 namespace {
+std::optional<std::string> ParseProof(const json::Value& body) {
+  auto proof = utils::GetString(body, "proof");
+  if (!proof || proof->size() != 43 || body.GetSize() != 1) return std::nullopt;
+  return proof;
+}
+
 bool ValidTotp(const std::optional<std::string>& code) {
   return code && code->size() == 6 &&
          code->find_first_not_of("0123456789") == std::string::npos;
@@ -88,8 +94,8 @@ ActionProofHandler::Value ActionProofHandler::Handle(const HttpRequest& request,
 
 RecoveryCodesHandler::Value RecoveryCodesHandler::Handle(
     const HttpRequest& request, const Value& body) const {
-  const auto proof = utils::GetString(body, "proof");
-  if (!proof || proof->size() != 43 || body.GetSize() != 1)
+  const auto proof = ParseProof(body);
+  if (!proof)
     return utils::BadRequestResponse(request, "auth.action.validation_failed",
                                      "invalid proof");
   const auto ctx = auth::RequireAccessContext(request, authentication_);
@@ -100,8 +106,8 @@ RecoveryCodesHandler::Value RecoveryCodesHandler::Handle(
 namespace smirkly::auth::api::v0::handlers {
 DeviceTrustHandler::Value DeviceTrustHandler::Handle(const HttpRequest& request,
                                                      const Value& body) const {
-  const auto proof = utils::GetString(body, "proof");
-  if (!proof || proof->size() != 43 || body.GetSize() != 1)
+  const auto proof = ParseProof(body);
+  if (!proof)
     return utils::BadRequestResponse(request, "auth.action.validation_failed",
                                      "invalid proof");
   std::string id;
@@ -120,8 +126,8 @@ DeviceTrustHandler::Value DeviceTrustHandler::Handle(const HttpRequest& request,
 
 TotpEnrollHandler::Value TotpEnrollHandler::Handle(const HttpRequest& request,
                                                    const Value& body) const {
-  const auto proof = utils::GetString(body, "proof");
-  if (!proof || proof->size() != 43 || body.GetSize() != 1)
+  const auto proof = ParseProof(body);
+  if (!proof)
     return utils::BadRequestResponse(request, "auth.action.validation_failed",
                                      "invalid proof");
   return EnrollmentJson(authentication_.BeginEnrollment(
@@ -130,8 +136,8 @@ TotpEnrollHandler::Value TotpEnrollHandler::Handle(const HttpRequest& request,
 
 TotpDisableHandler::Value TotpDisableHandler::Handle(const HttpRequest& request,
                                                      const Value& body) const {
-  const auto proof = utils::GetString(body, "proof");
-  if (!proof || proof->size() != 43 || body.GetSize() != 1)
+  const auto proof = ParseProof(body);
+  if (!proof)
     return utils::BadRequestResponse(request, "auth.action.validation_failed",
                                      "invalid proof");
   authentication_.DisableTotp(

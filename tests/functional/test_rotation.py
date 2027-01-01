@@ -167,3 +167,30 @@ async def test_verification_and_reset_use_independent_overlap(
             "email": owner["email"], "token": token, "new_password": "Orange light in June",
         })
         assert confirmed.status == 204
+
+
+async def test_pending_budget_serializes_old_and_new_writers(
+    pgsql, replica, service_secdist_path, service_source_dir,
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from test_devices import CLIENT
+
+    private = (service_source_dir / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key").read_bytes()
+    document = json.loads(service_secdist_path.read_text())
+    auth = document["auth"]
+    with replica(document, private) as old:
+        auth["rotation"] = {
+            "previous_binding_pepper": auth["refresh_token_pepper"],
+            "binding_pepper": secrets.token_urlsafe(),
+            "previous_refresh_token_pepper": auth["refresh_token_pepper"],
+        }
+        auth["refresh_token_pepper"] = secrets.token_urlsafe()
+        with replica(document, private) as new, ThreadPoolExecutor(2) as pool:
+            for path, body in (("/api/v0/auth/qr", {"action": "create", "device": CLIENT}),
+                               ("/api/v0/auth/passkeys/options", {"purpose": "sign_in"})):
+                for _ in range(63):
+                    assert old(path, body=body)[0].status == 200
+                jobs = [pool.submit(call, path, body=body) for call in (old, new)]
+                assert sorted(job.result()[0].status for job in jobs) == [200, 429]
+                for call in (old, new):
+                    assert call(path, body=body)[0].status == 429

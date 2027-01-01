@@ -381,6 +381,7 @@ paths:
       operationId: changeAccount
       tags: [Auth]
       summary: Change a sign-in identifier or suspend the current account
+      description: Suspension requires a password proof with TOTP when enrolled. Passkey proofs are ineligible.
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -503,7 +504,10 @@ paths:
                   required: [purpose, action]
                   properties:
                     purpose: {type: string, enum: [confirm]}
-                    action: {$ref: '#/components/schemas/ActionName'}
+                    action:
+                      allOf:
+                        - {$ref: '#/components/schemas/ActionName'}
+                        - not: {enum: [account_deactivate, account_delete]}
                     target: {type: string, maxLength: 2048, description: Exact target in at most 2048 UTF-8 bytes}
       responses:
         '200':
@@ -676,7 +680,7 @@ paths:
       operationId: replaceRecoveryCodes
       tags: [Auth]
       security: [{bearerAuth: []}]
-      summary: Replace recovery codes and display the new set once
+      summary: Replace recovery codes for an active TOTP factor and display the new set once
       requestBody:
         required: true
         content:
@@ -884,7 +888,11 @@ paths:
                       additionalProperties: false
                       properties:
                         id: {type: string}
-                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered, device_trusted, device_untrusted]}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed, recovery_codes_replaced, totp_enabled, totp_disabled, totp_recovered, device_trusted, device_untrusted,
+                          action_confirmation, passkey_added, passkey_removed, username_changed,
+                          phone_changed, phone_removed, email_change_requested, email_replaced,
+                          email_changed, email_change_cancelled, account_deactivated, deletion_requested,
+                          deletion_cancelled, account_reactivated]}
                         occurred_at: {type: string, format: date-time}
                         outcome: {type: string, enum: [success, rejected]}
                         device_id: {type: string, format: uuid, nullable: true}
@@ -1291,10 +1299,15 @@ components:
         proof: {$ref: '#/components/schemas/ActionProof'}
     PasskeyAssertion:
       type: object
+      not:
+        required: [device]
+        properties:
+          purpose: {enum: [confirm]}
       additionalProperties: false
       required: [purpose, challenge, id, clientDataJSON, authenticatorData, userHandle, signature]
       properties:
         purpose: {type: string, enum: [sign_in, confirm]}
+        device: {$ref: '#/components/schemas/Installation'}
         challenge: {$ref: '#/components/schemas/PasskeyChallenge'}
         id: {$ref: '#/components/schemas/PasskeyId'}
         clientDataJSON: {$ref: '#/components/schemas/PasskeyData'}

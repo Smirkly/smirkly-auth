@@ -2,6 +2,7 @@
 
 #include <auth/infrastructure/security/factor_security.hpp>
 #include <memory>
+#include <userver/logging/log.hpp>
 
 #include <userver/components/component_config.hpp>
 #include <userver/components/component_context.hpp>
@@ -57,7 +58,10 @@ struct AuthSecurityComponent::Impl {
         code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
         uuid_generator(),
-        factor_security(secrets.TotpKey()) {}
+        factor_security(secrets.TotpKey()) {
+    if (const auto version = secrets.OpenBaoRevision())
+      LOG_INFO() << "loaded OpenBao revision " << *version;
+  }
 };
 
 AuthSecurityComponent::AuthSecurityComponent(

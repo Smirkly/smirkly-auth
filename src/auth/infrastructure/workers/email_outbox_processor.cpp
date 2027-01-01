@@ -207,6 +207,12 @@ void EmailOutboxProcessor::Tick() {
       }
       tx->Commit();
       metrics_.RecordDeliveryOutcome(persisted ? outcome : Outcome::kLeaseLost);
+      if (persisted) {
+        const auto* event = outcome == Outcome::kSent   ? "accepted"
+                            : outcome == Outcome::kDead ? "dead"
+                                                        : "retry";
+        LOG_INFO() << "mail " << event << " job_id=" << job.id;
+      }
     } catch (const std::exception&) {
       metrics_.RecordError(
           application::ports::observability::EmailOutboxErrorStage::kPersist);

@@ -22,14 +22,14 @@ INSERT INTO sign_in_attempts (
     user_id,
     ip,
     user_agent,
-    attempted_at
+    attempted_at, purpose
 )
 SELECT
     $1,
     NULLIF($2, '')::uuid,
     NULLIF($3, '')::inet,
     $4,
-    $5
+    $5, $10
 FROM counters
 WHERE ($7::bigint = 0 OR identifier_attempts < $7)
   AND ($8::bigint = 0 OR NULLIF($2, '') IS NULL OR user_attempts < $8)

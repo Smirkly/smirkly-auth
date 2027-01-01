@@ -34,8 +34,8 @@ class PostgresSignInAttemptRepository final
       std::chrono::system_clock::time_point now,
       std::chrono::system_clock::time_point since,
       std::size_t max_attempts_per_identifier,
-      std::size_t max_attempts_per_user,
-      std::size_t max_attempts_per_ip) override;
+      std::size_t max_attempts_per_user, std::size_t max_attempts_per_ip,
+      application::contracts::CredentialUse use) override;
 
  private:
   USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;

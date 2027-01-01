@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -31,6 +32,10 @@ class AuthSecrets final {
 
   [[nodiscard]] const SecretString& RefreshTokenPepper() const noexcept;
 
+  [[nodiscard]] std::optional<std::uint64_t> OpenBaoRevision() const noexcept {
+    return openbao_revision_;
+  }
+
   [[nodiscard]] const SecretString& TotpKey() const noexcept {
     return totp_key_;
   }
@@ -49,6 +54,7 @@ class AuthSecrets final {
   Pepper refresh_, verification_, reset_, binding_;
   SecretString smtp_password_;
   SecretString totp_key_;
+  std::optional<std::uint64_t> openbao_revision_;
 };
 
 }  // namespace smirkly::auth::config

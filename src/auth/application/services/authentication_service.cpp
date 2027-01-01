@@ -23,7 +23,8 @@ void AuthenticationService::VerifyCredentials(
     const std::optional<domain::entities::User>& user_opt,
     std::string_view password, std::string_view login_identifier,
     const contracts::RequestMeta& meta,
-    const policies::SignInPolicy& sign_in_policy) {
+    const policies::SignInPolicy& sign_in_policy,
+    contracts::CredentialUse use) {
   const auto now = std::chrono::system_clock::now();
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -49,7 +50,7 @@ void AuthenticationService::VerifyCredentials(
             *tx, login_identifier, user_id, meta.ip, meta.user_agent, now,
             since, sign_in_policy.max_attempts_per_identifier,
             sign_in_policy.max_attempts_per_user,
-            sign_in_policy.max_attempts_per_ip)) {
+            sign_in_policy.max_attempts_per_ip, use)) {
       throw errors::TooManySignInAttempts("too many sign-in attempts");
     }
     tx->Commit();
@@ -95,7 +96,7 @@ contracts::SignInResult AuthenticationService::SignIn(
   }
 
   VerifyCredentials(user_opt, cmd.password, login_identifier, meta,
-                    sign_in_policy);
+                    sign_in_policy, contracts::CredentialUse::kSignIn);
   const auto& user = *user_opt;
   auto tx = deps_.transactions.Begin("auth.sign_in");
   const auto current = deps_.users.LockById(*tx, user.id);
@@ -113,7 +114,8 @@ contracts::SignInResult AuthenticationService::SignIn(
     if (!cmd.device || !cmd.device->binding || !cmd.totp.empty())
       throw errors::MfaRejected("invalid device trust");
   } else {
-    VerifyFactor(*tx, domain::UserId{user.id}, cmd.totp);
+    VerifyFactor(*tx, domain::UserId{user.id}, cmd.totp,
+                 contracts::CredentialUse::kSignIn);
   }
   return IssueSession(*tx, *current, cmd, meta, session_policy);
 }

@@ -61,10 +61,11 @@ bool PostgresFactorRepository::Allowed(Tx& tx, const UserId& id) {
       .AsSingleRow<bool>();
 }
 
-void PostgresFactorRepository::Reject(Tx& tx, const UserId& id) {
+void PostgresFactorRepository::Reject(
+    Tx& tx, const UserId& id, application::contracts::CredentialUse use) {
   AsPgTx(tx, "record factor attempt")
       .Native()
-      .Execute(sql::kFactorsReject, id.Value());
+      .Execute(sql::kFactorsReject, id.Value(), EventType(use));
 }
 
 bool PostgresFactorRepository::Enroll(

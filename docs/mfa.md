@@ -14,6 +14,7 @@ in JSON bodies only. Never log, cache or persist proofs or TOTP codes.
    or revoked session cancels its proofs. Serialize refresh and confirmation.
 3. For example, POST `/api/v0/users/me/recovery-codes` with the same Bearer
    and `{"proof":"<proof>"}`. Store the returned eight `codes` offline.
+   Activate TOTP first. Without an active authenticator this returns 403.
    Only verifiers are kept. Reissuing replaces the entire previous set.
    If a response is lost, obtain fresh confirmation and replace the set.
 

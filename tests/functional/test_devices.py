@@ -316,3 +316,44 @@ async def test_history_cursor_matches_positive_int64_contract(
         assert schema.is_valid(cursor) is valid
         result = await service_client.get(f"{EVENTS}?before={cursor}", headers=_auth(owner))
         assert result.status == (200 if valid else 400)
+
+
+async def test_mixed_history_identifies_login_and_action_failures(
+    service_client, pgsql, service_source_dir, tmp_path,
+):
+    import time
+    import yaml
+    from openapi_schema_validator import OAS30ReadValidator
+    from test_account import _change
+    from test_mfa import CONFIRM, ENROLL, PROOFS, _login as login, _proof, _totp
+    from test_passkeys import Credential, _register
+
+    owner = await _create_signed_in_user(service_client, pgsql)
+    headers = _auth(owner)
+    await _register(service_client, owner, Credential(tmp_path / "key"), "Phone")
+    assert (await _change(service_client, owner, "phone_change", "+12125550108")).status == 204
+    start = await service_client.post(ENROLL, headers=headers, json={
+        "proof": await _proof(service_client, owner, "totp_enroll"),
+    })
+    used = _totp(start.json()["secret"], int(time.time()) // 30)
+    active = await service_client.post(CONFIRM, headers=headers, json={
+        "enrollment": start.json()["enrollment"], "totp": used,
+    })
+    assert active.status == 200
+    assert (await login(service_client, owner, password="wrong")).status == 400
+    assert (await login(service_client, owner, totp=used)).status == 403
+    # The second wrong password exhausts the shared test budget.
+    for extra, status in [({"totp": used}, 403), ({"password": "wrong"}, 400)]:
+        denied = await service_client.post(PROOFS, headers=headers, json={
+            "action": "totp_disable", "password": owner["password"], **extra,
+        })
+        assert denied.status == status
+    result = await service_client.get(EVENTS, headers=headers)
+    events = result.json()["events"]
+    assert [e["type"] for e in events if e["outcome"] == "rejected"] == [
+        "action_confirmation", "action_confirmation", "sign_in", "sign_in",
+    ]
+    assert {"passkey_added", "phone_changed", "totp_enabled"} <= {e["type"] for e in events}
+    spec = yaml.safe_load((service_source_dir / "openapi/auth-v0.yaml").read_text())
+    schema = spec["paths"][EVENTS]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert OAS30ReadValidator(spec).evolve(schema=schema).is_valid(result.json())

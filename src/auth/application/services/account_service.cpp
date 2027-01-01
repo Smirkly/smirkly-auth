@@ -148,8 +148,10 @@ void AuthenticationService::RestoreAccount(ports::AccountRepository& accounts,
   }();
   // Argon2 and sign-in budgets run outside the owner lock. Do not grant
   // trust, start a session, or permit the normal recovery paths here.
+  auto policy = deps_.policies.Get().sign_in;
+  policy.require_verified_email = false;  // Return grants no session.
   VerifyCredentials(snapshot.owner, cmd.password, input.rate_limit_identifier,
-                    meta, deps_.policies.Get().sign_in);
+                    meta, policy);
   auto tx = deps_.transactions.Begin("auth.account.restore");
   if (!accounts.LockSuspended(*tx, snapshot))
     throw errors::InvalidCredentials("invalid credentials");

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/auth/refresh_cookie.hpp>
+#include <auth/api/v0/dto/token_request.hpp>
 #include <auth/api/v0/handlers/passkeys_handler.hpp>
 #include <auth/api/v0/mapping/dto_mappers.hpp>
 #include <auth/api/v0/utils/json_error.hpp>
@@ -44,7 +45,8 @@ PasskeyOptionsHandler::Value PasskeyOptionsHandler::Handle(
   } else if (*purpose == "confirm") {
     const auto action = utils::GetString(body, "action");
     const auto target = utils::GetString(body, "target");
-    if (!ValidScope(action, target) || body.GetSize() != (target ? 3u : 2u))
+    if (!ValidScope(action, target) || !keys_.CanConfirm(*action) ||
+        body.GetSize() != (target ? 3u : 2u))
       return invalid();
     scope.action = *action;
     scope.target = target.value_or("");
@@ -132,7 +134,13 @@ PasskeyFinishHandler::Value PasskeyFinishHandler::Handle(
   if (*purpose == "sign_in" || *purpose == "confirm") {
     const auto handle = utils::GetString(body, "userHandle");
     const auto signature = utils::GetString(body, "signature");
-    if (!Encoded(handle, 86) || !Encoded(signature, 256) || body.GetSize() != 7)
+    std::optional<application::contracts::Installation> device;
+    if (*purpose == "sign_in" && body.HasMember("device")) {
+      device = dto::ParseInstallation(body["device"]);
+      if (!device) return invalid();
+    }
+    if (!Encoded(handle, 86) || !Encoded(signature, 256) ||
+        body.GetSize() != (device ? 8u : 7u))
       return invalid();
     if (*purpose == "confirm") {
       const auto ctx = auth::RequireAccessContext(request, authentication_);
@@ -145,8 +153,8 @@ PasskeyFinishHandler::Value PasskeyFinishHandler::Handle(
         (request.HasHeader("Sec-Fetch-Site") &&
          request.GetHeader("Sec-Fetch-Site") != "same-origin"))
       return invalid();
-    const auto result =
-        keys_.SignIn({response, *handle, *signature}, meta_.Extract(request));
+    const auto result = keys_.SignIn({response, *handle, *signature},
+                                     meta_.Extract(request), std::move(device));
     auth::SetRefreshCookie(request, result.tokens.refresh_token,
                            result.refresh_token_max_age);
     return mapping::ToSessionJson(result);

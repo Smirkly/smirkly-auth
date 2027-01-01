@@ -8,7 +8,11 @@ namespace {
 // fixed-length random string. A verifier never reveals the destination.
 std::string Scope(const std::string& action, const std::string& target,
                   const std::string& proof) {
-  return "action:" + action + ":" + proof + ":" + target;
+  // Invalidate pre-upgrade proofs that could have come from a passkey.
+  const auto prefix =
+      action == "account_deactivate" || action == "account_delete" ? "return:"
+                                                                   : "action:";
+  return prefix + action + ":" + proof + ":" + target;
 }
 }  // namespace
 
@@ -66,6 +70,8 @@ std::vector<std::string> AuthenticationService::ReplaceRecoveryCodes(
     const contracts::AuthContext& ctx, const std::string& proof) {
   auto tx = deps_.transactions.Begin("auth.recovery_codes.replace");
   ConsumeActionProof(*tx, ctx, "recovery_codes", "", proof);
+  if (!deps_.factors.Current(*tx, ctx.user_id))
+    throw errors::MfaRejected("no active authenticator");
   auto codes = IssueRecoveryCodes(*tx, ctx.user_id);
   tx->Commit();
   return codes;

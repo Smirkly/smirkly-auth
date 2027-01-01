@@ -2,9 +2,10 @@
 #include <auth/application/contracts/request_meta.hpp>
 #include <auth/application/contracts/sign_in.hpp>
 #include <auth/application/ports/repositories/passkey_repository.hpp>
+#include <auth/application/services/authentication_service.hpp>
 
 namespace smirkly::auth::application::services {
-class AuthenticationService;
+
 class PasskeyService final {
  public:
   struct Options final {
@@ -13,8 +14,19 @@ class PasskeyService final {
     std::string username;
     std::vector<ports::PasskeySummary> keys;
   };
-  PasskeyService(AuthenticationService&, ports::PasskeyRepository&,
-                 const ports::security::WebAuthn&, std::string origin);
+  struct Dependencies {
+    AuthenticationService& authentication;
+    ports::TransactionManager& transactions;
+    ports::UserRepository& users;
+    const ports::config::AuthRuntimePolicyProvider& policies;
+    ports::security::TokenGenerator& tokens;
+    const ports::security::FactorSecurity& factor_security;
+    const ports::security::TokenHasher& budget_hasher;
+    ports::PasskeyRepository& keys;
+    const ports::security::WebAuthn& webauthn;
+  };
+  PasskeyService(Dependencies, std::string origin);
+  static bool CanConfirm(const std::string& action);
   Options Begin(const ports::PasskeyScope&, const contracts::RequestMeta&);
 
   void Register(const contracts::AuthContext&,
@@ -23,7 +35,8 @@ class PasskeyService final {
   std::vector<ports::PasskeySummary> List(const contracts::AuthContext&);
 
   contracts::SignInResult SignIn(const ports::security::PasskeyAssertion&,
-                                 const contracts::RequestMeta&);
+                                 const contracts::RequestMeta&,
+                                 std::optional<contracts::Installation>);
   void Cancel(const std::optional<contracts::AuthContext>&,
               const std::string& purpose, const std::string& challenge);
 
@@ -38,9 +51,7 @@ class PasskeyService final {
                              const ports::security::PasskeyAssertion&,
                              const ports::PasskeyRepository::Credential&);
   std::string Verifier(const std::string& challenge) const;
-  AuthenticationService& auth_;
-  ports::PasskeyRepository& keys_;
-  const ports::security::WebAuthn& webauthn_;
+  Dependencies deps_;
   std::string origin_;
   std::string rp_id_;
 };

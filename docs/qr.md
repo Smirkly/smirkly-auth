@@ -75,8 +75,8 @@ URLs, including query strings.
 
 ## Deployment and verification
 
-Apply `0019_passkeys`, `0020_qr_sign_in` and [`0021_account`](account.md)
-in order. Check readiness on the private
+Apply `0019_passkeys`, `0020_qr_sign_in`, [`0021_account`](account.md) and
+`0022_credential_events`, then `0023_pending_budget` in order. Check readiness on the private
 monitor and drain older replicas before enabling clients. Existing password,
 refresh and reauthentication requests stay unchanged. For rollback, disable
 new requests, allow two minutes for pending flows to finish, stop QR-capable

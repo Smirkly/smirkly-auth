@@ -6,19 +6,6 @@
 #include <auth/api/v0/utils/json_request.hpp>
 #include <auth/components/auth_application_component.hpp>
 #include <userver/components/component_context.hpp>
-#include <userver/utils/boost_uuid4.hpp>
-
-namespace {
-bool CanonicalUuid(const std::string& id) {
-  try {
-    return id.size() == 36 &&
-           userver::utils::ToString(userver::utils::BoostUuidFromString(id)) ==
-               id;
-  } catch (const std::runtime_error&) {
-    return false;
-  }
-}
-}  // namespace
 
 namespace smirkly::auth::api::v0::handlers {
 AccountHandler::AccountHandler(
@@ -40,7 +27,7 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
   if (action == "email_confirm") {
     const auto id = utils::GetString(body, "request_id");
     const auto code = utils::GetString(body, "code");
-    if (body.GetSize() != 3 || !id || !CanonicalUuid(*id) || !code ||
+    if (body.GetSize() != 3 || !id || !utils::CanonicalUuid(*id) || !code ||
         code->size() != 6 ||
         code->find_first_not_of("0123456789") != std::string::npos)
       return invalid();
@@ -62,7 +49,7 @@ AccountHandler::Value AccountHandler::Handle(const HttpRequest& request,
   }
   if (!target || body.GetSize() != 3) return invalid();
   try {
-    if (action == "email_cancel" && CanonicalUuid(*target)) {
+    if (action == "email_cancel" && utils::CanonicalUuid(*target)) {
       accounts_.CancelEmail(
           auth::RequireAccessContext(request, authentication_), *target,
           *proof);

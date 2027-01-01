@@ -1,4 +1,5 @@
 #pragma once
+#include <auth/application/ports/security/request_bucket.hpp>
 
 #include <auth/application/contracts/auth_context.hpp>
 #include <auth/application/ports/security/webauthn.hpp>
@@ -45,7 +46,7 @@ class PasskeyRepository {
   virtual bool Remove(Tx&, const UserId&, const std::string& id) = 0;
   virtual ~PasskeyRepository() = default;
   virtual bool Issue(Tx&, const Scope&, const std::string& verifier,
-                     const std::string& bucket) = 0;
+                     const ports::security::RequestBucket& bucket) = 0;
   virtual std::vector<PasskeySummary> List(Tx&, const UserId&) = 0;
 };
 }  // namespace smirkly::auth::application::ports

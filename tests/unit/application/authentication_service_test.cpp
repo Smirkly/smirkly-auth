@@ -49,7 +49,8 @@ struct Unenrolled final : ports::FactorRepository,
   bool Allowed(Tx&, const UserId&) override {
     throw std::logic_error("unexpected factor access");
   }
-  void Reject(Tx&, const UserId&) override {
+  void Reject(Tx&, const UserId&,
+              smirkly::auth::application::contracts::CredentialUse) override {
     throw std::logic_error("unexpected factor access");
   }
   bool Enroll(Tx&, const UserId&, const std::string&, const std::string&,

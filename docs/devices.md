@@ -89,3 +89,15 @@ isolation, metadata validation, retained family identity, paging and retries.
 Platform HTTPS with independent cookie jars and Mailpit verifies actual cookie
 rejection and delivery. A separate Auth test starts a private worker against
 a local SMTP receiver and checks the alert body and final queue state.
+
+
+## Credential failure history
+
+Apply migration 0022 before deploying this binary. Drain current writers
+before downgrading to a compatible 0021 release. History entries remain.
+A rejected password sign-in or its rejected TOTP produces `sign_in`.
+A rejected proof, reauthentication, recovery or account return credential
+produces `action_confirmation`. Only known owners see these failures.
+A prompt for a missing second factor is not a failed code. Events carry
+neither credential values nor the target. Older entries keep their original
+classification. Clients should render unknown event types generically.

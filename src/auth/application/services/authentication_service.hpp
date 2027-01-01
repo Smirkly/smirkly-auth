@@ -107,17 +107,18 @@ class AuthenticationService final {
   std::string IssueActionProof(ports::DbTransaction&,
                                const contracts::AuthContext&,
                                const std::string&, const std::string&);
-  void VerifyFactor(ports::DbTransaction&, const domain::UserId&,
-                    const std::string& code);
+  void VerifyFactor(
+      ports::DbTransaction&, const domain::UserId&, const std::string& code,
+      contracts::CredentialUse use = contracts::CredentialUse::kAction);
   std::vector<std::string> IssueRecoveryCodes(ports::DbTransaction&,
                                               const domain::UserId&);
   domain::entities::Session LockCurrent(ports::DbTransaction&,
                                         const contracts::AuthContext&);
-  void VerifyCredentials(const std::optional<domain::entities::User>& user,
-                         std::string_view password,
-                         std::string_view login_identifier,
-                         const contracts::RequestMeta& meta,
-                         const policies::SignInPolicy& policy);
+  void VerifyCredentials(
+      const std::optional<domain::entities::User>& user,
+      std::string_view password, std::string_view login_identifier,
+      const contracts::RequestMeta& meta, const policies::SignInPolicy& policy,
+      contracts::CredentialUse use = contracts::CredentialUse::kAction);
 
   contracts::RefreshResult Rotate(ports::DbTransaction& tx,
                                   const domain::entities::Session& session,

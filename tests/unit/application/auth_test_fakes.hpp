@@ -619,16 +619,16 @@ class FakeSignInAttemptRepository final
     return counters;
   }
 
-  bool TryRecordAttempt(ports::DbTransaction&,
-                        std::string_view login_identifier,
-                        const std::optional<std::string>& user_id,
-                        const std::optional<std::string>& ip,
-                        const std::optional<std::string>& user_agent,
-                        std::chrono::system_clock::time_point,
-                        std::chrono::system_clock::time_point,
-                        std::size_t max_attempts_per_identifier,
-                        std::size_t max_attempts_per_user,
-                        std::size_t max_attempts_per_ip) override {
+  bool TryRecordAttempt(
+      ports::DbTransaction&, std::string_view login_identifier,
+      const std::optional<std::string>& user_id,
+      const std::optional<std::string>& ip,
+      const std::optional<std::string>& user_agent,
+      std::chrono::system_clock::time_point,
+      std::chrono::system_clock::time_point,
+      std::size_t max_attempts_per_identifier,
+      std::size_t max_attempts_per_user, std::size_t max_attempts_per_ip,
+      smirkly::auth::application::contracts::CredentialUse) override {
     const auto exceeded = [](std::size_t count, std::size_t limit) {
       return limit > 0 && count >= limit;
     };

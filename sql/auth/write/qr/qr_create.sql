@@ -4,9 +4,10 @@ WITH cleanup AS (
         ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED
     )
 )
-INSERT INTO qr_sign_ins(id, scan_verifier, secret_verifier, match_code, bucket,
+INSERT INTO qr_sign_ins(id, scan_verifier, secret_verifier, match_code, bucket, next_bucket,
                         client_type, device_name, os_version, app_version)
-SELECT $1::uuid, $2, $3, $4, $5, $6::device_type_enum, $7, $8, $9
+SELECT $1::uuid, $2, $3, $4, $5, $10, $6::device_type_enum, $7, $8, $9
  WHERE (SELECT count(*) FROM qr_sign_ins
-        WHERE bucket = $5 AND expires_at > statement_timestamp()) < 64
+        WHERE (bucket IN ($5, $10) OR next_bucket IN ($5, $10))
+          AND expires_at > statement_timestamp()) < 64
 RETURNING 1;

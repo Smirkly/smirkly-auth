@@ -4,9 +4,9 @@
 
 namespace smirkly::auth::infrastructure::postgres {
 using application::ports::PasskeySummary;
-bool PostgresPasskeyRepository::Issue(Tx& tx, const Scope& scope,
-                                      const std::string& verifier,
-                                      const std::string& bucket) {
+bool PostgresPasskeyRepository::Issue(
+    Tx& tx, const Scope& scope, const std::string& verifier,
+    const application::ports::security::RequestBucket& bucket) {
   std::optional<std::string> owner, session;
   if (scope.context) {
     owner = scope.context->user_id.Value();
@@ -14,10 +14,12 @@ bool PostgresPasskeyRepository::Issue(Tx& tx, const Scope& scope,
   }
   auto& native = AsPgTx(tx, "issue passkey challenge").Native();
   // Authenticated requests already serialize under the owner lock.
-  if (!scope.context) native.Execute(sql::kPasskeysLockBucket, bucket);
+  if (!scope.context)
+    native.Execute(sql::kPasskeysLockBucket, bucket.current, bucket.next);
   return !native
               .Execute(sql::kPasskeysIssue, verifier, scope.purpose, owner,
-                       session, scope.action, scope.target, bucket)
+                       session, scope.action, scope.target, bucket.current,
+                       bucket.next)
               .IsEmpty();
 }
 std::vector<PasskeySummary> PostgresPasskeyRepository::List(

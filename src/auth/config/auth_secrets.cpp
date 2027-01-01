@@ -72,6 +72,8 @@ AuthSecrets::AuthSecrets(const userver::formats::json::Value& document) {
                         : refresh_.active,
                     "previous_binding_pepper");
   smtp_password_ = ReadSecret(auth, "smtp_password");
+  if (auth.HasMember("openbao_revision"))
+    openbao_revision_ = auth["openbao_revision"].As<std::uint64_t>();
   if (auth.HasMember("totp_key")) {
     totp_key_ = ReadSecret(auth, "totp_key");
     const auto& key = totp_key_.GetUnderlying();

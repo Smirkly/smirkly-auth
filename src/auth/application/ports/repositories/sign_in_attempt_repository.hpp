@@ -1,4 +1,5 @@
 #pragma once
+#include <auth/application/contracts/credential_use.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -33,6 +34,7 @@ class SignInAttemptRepository {
       std::chrono::system_clock::time_point now,
       std::chrono::system_clock::time_point since,
       std::size_t max_attempts_per_identifier,
-      std::size_t max_attempts_per_user, std::size_t max_attempts_per_ip) = 0;
+      std::size_t max_attempts_per_user, std::size_t max_attempts_per_ip,
+      contracts::CredentialUse use) = 0;
 };
 }  // namespace smirkly::auth::application::ports
