@@ -45,13 +45,21 @@ FactorHandler::FactorHandler(
       meta_(context.FindComponent<components::AuthHttpComponent>()
                 .GetRequestMetaExtractor()) {}
 
-ActionProofHandler::Value ActionProofHandler::Handle(const HttpRequest& request,
-                                                     const Value& body) const {
+bool FactorHandler::ValidScope(const std::optional<std::string>& action,
+                               const std::optional<std::string>& target) {
   static constexpr std::string_view actions[] = {
       "username_change", "email_change",       "email_cancel",   "phone_change",
       "phone_remove",    "account_deactivate", "account_delete", "qr_approve",
       "totp_enroll",     "totp_disable",       "recovery_codes", "device_trust",
       "passkey_add",     "passkey_remove"};
+  return action &&
+         std::find(std::begin(actions), std::end(actions), *action) !=
+             std::end(actions) &&
+         (!target ||
+          (target->size() <= 2048 && target->find('\0') == std::string::npos));
+}
+ActionProofHandler::Value ActionProofHandler::Handle(const HttpRequest& request,
+                                                     const Value& body) const {
   const auto invalid = [&] {
     return utils::BadRequestResponse(request, "auth.action.validation_failed",
                                      "invalid action confirmation");
@@ -60,13 +68,9 @@ ActionProofHandler::Value ActionProofHandler::Handle(const HttpRequest& request,
   const auto action = utils::GetString(body, "action");
   const auto target = utils::GetString(body, "target");
   const auto password = utils::GetString(body, "password");
-  if (!action ||
-      std::find(std::begin(actions), std::end(actions), *action) ==
-          std::end(actions) ||
-      !password || password->empty() || (totp && !ValidTotp(totp)) ||
-      body.GetSize() != (target ? 3u : 2u) + (totp ? 1u : 0u) ||
-      (target &&
-       (target->size() > 2048 || target->find('\0') != std::string::npos)))
+  if (!ValidScope(action, target) || !password || password->empty() ||
+      (totp && !ValidTotp(totp)) ||
+      body.GetSize() != (target ? 3u : 2u) + (totp ? 1u : 0u))
     return invalid();
   try {
     application::validation::PasswordValidator::ValidateExisting(*password);

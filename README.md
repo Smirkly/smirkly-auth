@@ -15,6 +15,11 @@ See [key rotation, incident recovery and operational checks](docs/rotation.md).
 | `POST` | `/api/v0/auth/email/verify` | Verify an email address |
 | `POST` | `/api/v0/auth/email/resend-code` | Send a new verification code |
 | `POST` | `/api/v0/auth/token` | Sign in, refresh or reauthenticate |
+| `POST` | `/api/v0/auth/passkeys/options` | Start registration, sign-in or action confirmation |
+| `POST` | `/api/v0/auth/passkeys/finish` | Complete one WebAuthn ceremony |
+| `POST` | `/api/v0/auth/passkeys/cancel` | Cancel a pending ceremony |
+| `GET` | `/api/v0/users/me/passkeys` | List named credentials and last use |
+| `POST` | `/api/v0/users/me/passkeys/remove` | Remove a credential using another method |
 | `POST` | `/api/v0/auth/logout` | Revoke the current session |
 | `POST` | `/api/v0/auth/password/change` | Change the password and revoke existing sessions |
 | `POST` | `/api/v0/auth/password/reset/request` | Request a password reset |
@@ -285,6 +290,10 @@ Set `auth.smtp_password` in the local secdist file when testing delivery.
 enabling app enrollment. The client guide covers action confirmation,
 replacement and recovery codes, trust and sign-in compatibility.
 Do not run a pre-MFA Auth binary against accounts with enrolled factors.
+
+[Deploy passkeys and update browser clients](docs/passkeys.md) after applying
+migration 0019. Production enrollment and sign-in require a configured
+HTTPS origin. Existing password clients can continue using the token API.
 
 ## Local OpenBao integration
 

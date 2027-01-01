@@ -14,6 +14,7 @@ class SignInAttemptRepository;
 class SignUpAttemptRepository;
 class UserRepository;
 class TransactionManager;
+class PasskeyRepository;
 class FactorRepository;
 class DeviceRepository;
 class SessionRepository;
@@ -66,6 +67,7 @@ class AuthInfraComponent final
   const application::ports::PasswordResetRepository&
   GetPasswordResetRepository() const noexcept;
 
+  application::ports::PasskeyRepository& GetPasskeyRepository() noexcept;
   application::ports::FactorRepository& GetFactorRepository() noexcept;
 
   application::ports::DeviceRepository& GetDeviceRepository() noexcept;

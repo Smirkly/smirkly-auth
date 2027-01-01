@@ -97,19 +97,6 @@ contracts::SignInResult AuthenticationService::SignIn(
   VerifyCredentials(user_opt, cmd.password, login_identifier, meta,
                     sign_in_policy);
   const auto& user = *user_opt;
-  const auto window = policies::SessionWindow::AfterAuthentication(
-      std::chrono::system_clock::now(), session_policy.refresh_token_ttl);
-  const domain::UserId subject{user.id};
-  const domain::SessionId session_id{deps_.ids.Generate()};
-  const domain::TokenFamilyId token_family_id{deps_.ids.Generate()};
-  auto access = deps_.access_tokens.GenerateAccessToken(
-      subject, session_id, window.issued_at, window.MaxAge());
-  contracts::AuthTokens tokens{
-      .access_token = std::move(access.token),
-      .refresh_token = deps_.refresh_tokens.Generate()};
-  auto refresh_token_hash =
-      deps_.refresh_token_hasher.Hash(tokens.refresh_token);
-
   auto tx = deps_.transactions.Begin("auth.sign_in");
   const auto current = deps_.users.LockById(*tx, user.id);
   if (!current || current->password != user.password ||
@@ -124,8 +111,27 @@ contracts::SignInResult AuthenticationService::SignIn(
     if (!cmd.device || !cmd.device->binding || !cmd.totp.empty())
       throw errors::MfaRejected("invalid device trust");
   } else {
-    VerifyFactor(*tx, subject, cmd.totp);
+    VerifyFactor(*tx, domain::UserId{user.id}, cmd.totp);
   }
+  return IssueSession(*tx, *current, cmd, meta, session_policy);
+}
+contracts::SignInResult AuthenticationService::IssueSession(
+    ports::DbTransaction& tx, const domain::entities::User& user,
+    const contracts::SignInCommand& cmd, const contracts::RequestMeta& meta,
+    const policies::SessionPolicy& session_policy) {
+  const auto window = policies::SessionWindow::AfterAuthentication(
+      std::chrono::system_clock::now(), session_policy.refresh_token_ttl);
+  const domain::UserId subject{user.id};
+  const domain::SessionId session_id{deps_.ids.Generate()};
+  const domain::TokenFamilyId token_family_id{deps_.ids.Generate()};
+  auto access = deps_.access_tokens.GenerateAccessToken(
+      subject, session_id, window.issued_at, window.MaxAge());
+  contracts::AuthTokens tokens{
+      .access_token = std::move(access.token),
+      .refresh_token = deps_.refresh_tokens.Generate()};
+  auto refresh_token_hash =
+      deps_.refresh_token_hasher.Hash(tokens.refresh_token);
+
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   std::optional<std::string> device_id;
   std::optional<std::string> binding;
@@ -141,11 +147,11 @@ contracts::SignInResult AuthenticationService::SignIn(
       new_device_data.binding_hash = deps_.binding_hasher.Hash(input);
       new_device_data.previous_binding_hash =
           deps_.binding_hasher.PreviousHash(input);
-      device_id = deps_.devices.Recognize(*tx, new_device_data);
+      device_id = deps_.devices.Recognize(tx, new_device_data);
     }
     if (cmd.trust_token &&
         (!device_id ||
-         !deps_.factors.Trusted(*tx, subject, *device_id,
+         !deps_.factors.Trusted(tx, subject, *device_id,
                                 deps_.factor_security.Verifier(
                                     "trust:" + user.id + ":" + *device_id +
                                     ":" + *cmd.trust_token))))
@@ -156,16 +162,16 @@ contracts::SignInResult AuthenticationService::SignIn(
           deps_.binding_hasher.Hash(scope + *binding);
     }
   }
-  if (!device_id) device_id = deps_.devices.Insert(*tx, new_device_data).id;
+  if (!device_id) device_id = deps_.devices.Insert(tx, new_device_data).id;
   auto new_session_data = factories::SessionFactory::CreateForSignIn(
       session_id, subject, *device_id, std::move(refresh_token_hash),
       token_family_id, meta, window);
   domain::entities::Session session =
-      deps_.sessions.Insert(*tx, new_session_data);
-  tx->Commit();
+      deps_.sessions.Insert(tx, new_session_data);
+  tx.Commit();
 
   return {
-      .user = *current,
+      .user = user,
       .tokens = std::move(tokens),
       .session_id = session.id,
       .refresh_token_max_age = window.MaxAge(),

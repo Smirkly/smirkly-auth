@@ -6,6 +6,7 @@ cmake-format
 gdb
 git
 libabsl-dev
+libfido2-dev
 libargon2-dev
 libicu-dev
 libbenchmark-dev

@@ -10,11 +10,13 @@
 #include <auth/application/services/authentication_service.hpp>
 #include <auth/application/services/device_service.hpp>
 #include <auth/application/services/identity_service.hpp>
+#include <auth/application/services/passkey_service.hpp>
 #include <auth/application/services/password_service.hpp>
 #include <auth/application/services/session_service.hpp>
 #include <auth/components/auth_infra_component.hpp>
 #include <auth/components/auth_security_component.hpp>
 #include <auth/config/runtime_config_providers.hpp>
+#include <auth/infrastructure/security/webauthn.hpp>
 
 namespace smirkly::auth::components {
 
@@ -25,6 +27,8 @@ struct AuthApplicationComponent::Impl final {
   application::services::IdentityService identity_service;
   application::services::AuthenticationService authentication_service;
   application::services::SessionService session_service;
+  infrastructure::security::FidoWebAuthn webauthn;
+  application::services::PasskeyService passkey_service;
   application::services::DeviceService device_service;
   application::services::PasswordService password_service;
 
@@ -70,6 +74,8 @@ struct AuthApplicationComponent::Impl final {
             }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
+        passkey_service(authentication_service, infra.GetPasskeyRepository(),
+                        webauthn, config["passkey-origin"].As<std::string>("")),
         device_service(infra.GetTransactionManager(),
                        infra.GetSessionRepository(),
                        infra.GetDeviceRepository()),
@@ -103,6 +109,9 @@ type: object
 description: Auth application component config
 additionalProperties: false
 properties:
+  passkey-origin:
+    type: string
+    description: Exact HTTPS origin for passkeys, empty disables ceremonies
   infra-component:
     type: string
     description: Auth infrastructure component name
@@ -132,6 +141,11 @@ AuthApplicationComponent::GetPasswordService() noexcept {
 application::services::SessionService&
 AuthApplicationComponent::GetSessionService() noexcept {
   return impl_->session_service;
+}
+
+application::services::PasskeyService&
+AuthApplicationComponent::GetPasskeyService() noexcept {
+  return impl_->passkey_service;
 }
 
 application::services::DeviceService&
