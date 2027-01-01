@@ -5,6 +5,10 @@
 namespace smirkly::auth::application::errors {
 
 using SignInValidation = TypedAuthError<AuthErrorCode::kSignInValidation>;
+using MfaRequired = TypedAuthError<AuthErrorCode::kMfaRequired>;
+using MfaUnavailable = TypedAuthError<AuthErrorCode::kMfaUnavailable>;
+using MfaRejected = TypedAuthError<AuthErrorCode::kMfaRejected>;
+using InvalidActionProof = TypedAuthError<AuthErrorCode::kInvalidActionProof>;
 using InvalidCredentials = TypedAuthError<AuthErrorCode::kInvalidCredentials>;
 using EmailNotVerified = TypedAuthError<AuthErrorCode::kEmailNotVerified>;
 using TooManySignInAttempts =

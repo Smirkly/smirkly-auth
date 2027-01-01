@@ -1,5 +1,6 @@
 #include <auth/components/auth_security_component.hpp>
 
+#include <auth/infrastructure/security/factor_security.hpp>
 #include <memory>
 
 #include <userver/components/component_config.hpp>
@@ -32,6 +33,7 @@ struct AuthSecurityComponent::Impl {
   infrastructure::security::RandomTokenGenerator refresh_token_generator{32};
   infrastructure::security::RandomTokenGenerator password_reset_token_generator;
   infrastructure::ids::UuidGenerator uuid_generator;
+  infrastructure::security::FactorSecurity factor_security;
 
   Impl(const userver::components::ComponentConfig& cfg,
        const userver::components::ComponentContext& ctx,
@@ -47,7 +49,8 @@ struct AuthSecurityComponent::Impl {
             secrets.VerificationCodePepper().GetUnderlying()),
         code_generator(application::policies::kVerificationCodeLength),
         password_reset_token_generator(settings.password_reset_token_bytes),
-        uuid_generator() {}
+        uuid_generator(),
+        factor_security(secrets.TotpKey()) {}
 };
 
 AuthSecurityComponent::AuthSecurityComponent(
@@ -59,6 +62,11 @@ AuthSecurityComponent::AuthSecurityComponent(
           ctx.FindComponent<userver::components::Secdist>()
               .Get()
               .Get<config::AuthSecrets>())) {}
+
+const application::ports::security::FactorSecurity&
+AuthSecurityComponent::GetFactorSecurity() const noexcept {
+  return impl_->factor_security;
+}
 
 AuthSecurityComponent::~AuthSecurityComponent() = default;
 

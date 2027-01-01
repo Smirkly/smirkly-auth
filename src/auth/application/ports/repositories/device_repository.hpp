@@ -20,7 +20,7 @@ struct NewDeviceData final {
   std::optional<std::string> binding_hash{};
 };
 
-enum class DeviceAction { kRename, kForgetBinding, kRevoke };
+enum class DeviceAction { kRename, kForgetBinding, kRevoke, kUntrust };
 struct SecurityEvent final {
   std::string id;
   std::string type;
@@ -39,6 +39,7 @@ struct AccountDevice final {
   std::optional<std::string> os, app;
   std::chrono::system_clock::time_point activity;
   bool bound;
+  std::optional<std::chrono::system_clock::time_point> trusted_until{};
   std::vector<Session> sessions{};
 };
 

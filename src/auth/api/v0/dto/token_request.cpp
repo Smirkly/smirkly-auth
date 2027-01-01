@@ -66,13 +66,23 @@ std::optional<TokenRequest> ParseTokenRequest(
   if (*type == "refresh_token" && body.GetSize() == 1) {
     return RefreshTokenRequest{};
   }
-  if (*type == "reauthentication" && body.GetSize() == 2) {
+  const auto totp = utils::GetString(body, "totp");
+  if (body.HasMember("totp") &&
+      (!totp || totp->size() != 6 ||
+       totp->find_first_not_of("0123456789") != std::string::npos))
+    return std::nullopt;
+  const auto fields = body.GetSize() - (totp ? 1u : 0u);
+  if (*type == "reauthentication" && fields == 2) {
     if (auto password = utils::GetString(body, "password")) {
-      return ReauthenticateRequest{std::move(*password)};
+      return ReauthenticateRequest{std::move(*password), totp.value_or("")};
     }
   }
+  const auto trust = utils::GetString(body, "trust_token");
+  if (body.HasMember("trust_token") &&
+      (!trust || trust->size() != 43 || totp || !body.HasMember("device")))
+    return std::nullopt;
   if (*type == "password" &&
-      body.GetSize() == (body.HasMember("device") ? 4u : 3u)) {
+      fields == (body.HasMember("device") ? 4u : 3u) + (trust ? 1u : 0u)) {
     const auto identifiers = static_cast<int>(body.HasMember("username")) +
                              static_cast<int>(body.HasMember("email")) +
                              static_cast<int>(body.HasMember("phone"));
@@ -83,6 +93,10 @@ std::optional<TokenRequest> ParseTokenRequest(
           input->device = ParseInstallation(body["device"]);
           if (!input->device) return std::nullopt;
         }
+        if (trust && (!input->device || !input->device->binding))
+          return std::nullopt;
+        input->trust_token = trust;
+        input->totp = totp.value_or("");
         return std::move(*input);
       }
     }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <auth/application/ports/repositories/factor_repository.hpp>
+#include <auth/application/ports/security/factor_security.hpp>
 #include <optional>
 #include <string_view>
 
@@ -34,6 +36,8 @@ class AuthenticationService final {
     ports::security::TokenHasher& refresh_token_hasher;
     ports::security::JwtTokenProvider& access_tokens;
     ports::security::TokenGenerator& refresh_tokens;
+    const ports::security::FactorSecurity& factor_security;
+    ports::FactorRepository& factors;
     ports::DeviceRepository& devices;
     ports::SessionRepository& sessions;
     ports::support::IdGenerator& ids;
@@ -50,14 +54,49 @@ class AuthenticationService final {
 
   contracts::RefreshResult Reauthenticate(
       std::string_view access_token, std::string_view password,
-      const contracts::RequestMeta& meta = {});
+      const contracts::RequestMeta& meta = {}, const std::string& totp = {});
 
   [[nodiscard]] bool HasChatAccess(std::string_view access_token) const;
 
   contracts::MeResult AuthenticateCurrentUser(std::string_view access_token);
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
 
+  std::string ConfirmAction(const contracts::AuthContext&,
+                            const std::string& action,
+                            const std::string& target,
+                            const std::string& password,
+                            const contracts::RequestMeta&,
+                            const std::string& totp);
+  void ConsumeActionProof(ports::DbTransaction&, const contracts::AuthContext&,
+                          const std::string& action, const std::string& target,
+                          const std::string& proof);
+  std::vector<std::string> ReplaceRecoveryCodes(const contracts::AuthContext&,
+                                                const std::string& proof);
+
+  struct Enrollment final {
+    std::string token;
+    std::string secret;
+  };
+  Enrollment BeginEnrollment(const contracts::AuthContext&,
+                             const std::string& proof);
+  Enrollment BeginRecovery(const contracts::SignInCommand&,
+                           const std::string& code,
+                           const contracts::RequestMeta&);
+  std::vector<std::string> ConfirmEnrollment(
+      const std::optional<contracts::AuthContext>&, const std::string& token,
+      const std::string& code);
+  std::string TrustDevice(const contracts::AuthContext&,
+                          const std::string& device_id,
+                          const std::string& proof);
+  void DisableTotp(const contracts::AuthContext&, const std::string& proof);
+
  private:
+  void VerifyFactor(ports::DbTransaction&, const domain::UserId&,
+                    const std::string& code);
+  std::vector<std::string> IssueRecoveryCodes(ports::DbTransaction&,
+                                              const domain::UserId&);
+  domain::entities::Session LockCurrent(ports::DbTransaction&,
+                                        const contracts::AuthContext&);
   void VerifyCredentials(const std::optional<domain::entities::User>& user,
                          std::string_view password,
                          std::string_view login_identifier,

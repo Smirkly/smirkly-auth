@@ -120,6 +120,12 @@ contracts::SignInResult AuthenticationService::SignIn(
       !current->is_email_verified) {
     throw errors::EmailNotVerified("email is not verified");
   }
+  if (cmd.trust_token) {
+    if (!cmd.device || !cmd.device->binding || !cmd.totp.empty())
+      throw errors::MfaRejected("invalid device trust");
+  } else {
+    VerifyFactor(*tx, subject, cmd.totp);
+  }
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
   std::optional<std::string> device_id;
   std::optional<std::string> binding;
@@ -137,6 +143,13 @@ contracts::SignInResult AuthenticationService::SignIn(
       new_device_data.binding_hash = verifier(*input_device.binding);
       device_id = deps_.devices.Recognize(*tx, new_device_data);
     }
+    if (cmd.trust_token &&
+        (!device_id ||
+         !deps_.factors.Trusted(*tx, subject, *device_id,
+                                deps_.factor_security.Verifier(
+                                    "trust:" + user.id + ":" + *device_id +
+                                    ":" + *cmd.trust_token))))
+      throw errors::MfaRejected("invalid device trust");
     if (!device_id) {
       binding = deps_.refresh_tokens.Generate();
       new_device_data.binding_hash = verifier(*binding);
@@ -199,7 +212,7 @@ contracts::RefreshResult AuthenticationService::Refresh(
 
 contracts::RefreshResult AuthenticationService::Reauthenticate(
     std::string_view access_token, std::string_view password,
-    const contracts::RequestMeta& meta) {
+    const contracts::RequestMeta& meta, const std::string& totp) {
   try {
     validation::PasswordValidator::ValidateExisting(password);
   } catch (const std::invalid_argument& error) {
@@ -231,6 +244,7 @@ contracts::RefreshResult AuthenticationService::Reauthenticate(
   if (policies::IsExpired(*current, now)) {
     throw errors::AuthSessionExpired("session expired");
   }
+  VerifyFactor(*tx, context.user_id, totp);
   try {
     return Rotate(*tx, *current, meta,
                   policies::SessionWindow::AfterAuthentication(

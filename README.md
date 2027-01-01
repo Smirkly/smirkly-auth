@@ -277,6 +277,13 @@ request another code. Existing reset jobs already identify the reset request.
 Set the SMTP host, port, TLS mode, username and sender in the runtime YAML.
 Set `auth.smtp_password` in the local secdist file when testing delivery.
 
+## MFA and action confirmation
+
+[Roll out migration 0018 and provision the TOTP key](docs/mfa.md) before
+enabling app enrollment. The client guide covers action confirmation,
+replacement and recovery codes, trust and sign-in compatibility.
+Do not run a pre-MFA Auth binary against accounts with enrolled factors.
+
 ## Local OpenBao integration
 
 Use the [platform stack](https://github.com/Smirkly/smirkly-platform) with

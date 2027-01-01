@@ -29,7 +29,74 @@ using auth::tests::FakeUserRepository;
 using auth::tests::MakeSession;
 using auth::tests::MakeUser;
 
+struct Unenrolled final : ports::FactorRepository,
+                          ports::security::FactorSecurity {
+  ports::security::TotpSeed Generate(
+      const auth::domain::UserId&) const override {
+    return {};
+  }
+  std::optional<std::int64_t> Match(const auth::domain::UserId&,
+                                    const std::string&,
+                                    const std::string&) const override {
+    return std::nullopt;
+  }
+  std::optional<ActiveTotp> Current(Tx&, const UserId&) override {
+    return std::nullopt;
+  }
+  bool Accept(Tx&, const UserId&, std::int64_t) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Allowed(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  void Reject(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Enroll(Tx&, const UserId&, const std::string&, const std::string&,
+              const std::optional<std::string>&,
+              const std::optional<std::string>&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  std::optional<UserId> RecoveryOwner(Tx&, const std::string&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  std::optional<std::string> Pending(
+      Tx&, const UserId&, const std::string&,
+      const std::optional<std::string>&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool Activate(Tx&, const UserId&, const std::string&, std::int64_t,
+                bool) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  bool GrantTrust(Tx&, const contracts::AuthContext&, const std::string&,
+                  const std::string&) override {
+    return false;
+  }
+  bool Trusted(Tx&, const UserId&, const std::string&,
+               const std::string&) override {
+    return false;
+  }
+  bool Disable(Tx&, const UserId&) override {
+    throw std::logic_error("unexpected factor access");
+  }
+  std::string Verifier(std::string_view) const override { return {}; }
+  void Issue(ports::DbTransaction&, const contracts::AuthContext&,
+             const std::string&) override {
+    FAIL();
+  }
+  bool Consume(ports::DbTransaction&, const contracts::AuthContext&,
+               const std::string&) override {
+    return false;
+  }
+  void ReplaceCodes(ports::DbTransaction&, const auth::domain::UserId&,
+                    const std::vector<std::string>&) override {
+    FAIL();
+  }
+};
+
 struct AuthenticationServiceFixture final {
+  Unenrolled factors;
   FakeTransactionManager tx_manager;
   FakeUserRepository user_repo;
   FakeSignInAttemptRepository sign_in_attempt_repo;
@@ -50,6 +117,8 @@ struct AuthenticationServiceFixture final {
           .refresh_token_hasher = refresh_token_hasher,
           .access_tokens = token_provider,
           .refresh_tokens = refresh_tokens,
+          .factor_security = factors,
+          .factors = factors,
           .devices = device_repo,
           .sessions = session_repo,
           .ids = id_generator,

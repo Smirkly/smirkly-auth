@@ -54,8 +54,8 @@ subsequent logins. Never log any part of token requests or responses.
   the saved cookie and API use with an old Bearer will fail. [Updated Chat](chat-access.md)
   checks access within 30 seconds. Older instances can accept the JWT until expiry.
 * To revoke one family use DELETE /sessions/{session_id} with the displayed sid.
-  A rotated sid still identifies that family. Trust is always false until the
-  separately confirmed trust workflow in stage E.
+  A rotated sid still identifies that family. [Separate trust grants](mfa.md)
+  add a trusted_until timestamp and can be revoked independently.
 * GET /security-events returns the latest 90 days in descending event ID order.
   Send limit (1–100, default 20) and pass next_before as before for the next
   page. IDs are decimal strings from 1 through 9223372036854775807 without
@@ -63,7 +63,7 @@ subsequent logins. Never log any part of token requests or responses.
   Each entry contains id, type, occurred_at (UTC), outcome and nullable device_id.
   History covers successful and rejected password sign-ins for identifiable
   owners, explicit session revocations, binding removal and password changes.
-  Contact and factor changes will add event types when those operations ship.
+  Factor enrollment, recovery-code replacement and trust changes also appear.
 
 Mutations return 204. Repeating deletion with an active caller is safe. Unknown
 or foreign devices return 404 (auth.device_not_found). Invalid device or

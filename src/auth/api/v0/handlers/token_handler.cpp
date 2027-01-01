@@ -73,7 +73,8 @@ TokenHandler::Value TokenHandler::Handle(const HttpRequest& request,
   const auto rotated = [&] {
     if (reauth) {
       return authentication_service_.Reauthenticate(
-          auth::ExtractBearerToken(request), reauth->password, meta);
+          auth::ExtractBearerToken(request), reauth->password, meta,
+          reauth->totp);
     }
     return authentication_service_.Refresh(
         {.refresh_token = auth::GetRefreshCookie(request)}, meta);

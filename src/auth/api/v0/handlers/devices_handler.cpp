@@ -43,9 +43,13 @@ DevicesHandler::Value DevicesHandler::Handle(const HttpRequest& request,
     out["last_seen_at"] =
         userver::utils::datetime::UtcTimestring(item.activity, kUtcFormat);
     out["bound"] = item.bound;
-    out["trusted"] = false;
+    out["trusted"] = item.trusted_until.has_value();
+    if (item.trusted_until)
+      out["trusted_until"] = userver::utils::datetime::UtcTimestring(
+          *item.trusted_until, kUtcFormat);
     json::ValueBuilder actions(json::Type::kArray);
     actions.PushBack("rename");
+    if (item.trusted_until) actions.PushBack("untrust");
     if (item.bound) actions.PushBack("forget_binding");
     if (item.bound || !item.sessions.empty()) actions.PushBack("revoke");
     out["actions"] = actions.ExtractValue();
@@ -96,6 +100,10 @@ DeviceRenameHandler::Value DeviceRenameHandler::Handle(
     return utils::BadRequestResponse(request, "auth.device.validation_failed",
                                      "invalid device name");
   return Mutate(request, Action::kRename, name);
+}
+DeviceUntrustHandler::Value DeviceUntrustHandler::Handle(
+    const HttpRequest& request, const Value&) const {
+  return Mutate(request, Action::kUntrust);
 }
 DeviceForgetHandler::Value DeviceForgetHandler::Handle(
     const HttpRequest& request, const Value&) const {

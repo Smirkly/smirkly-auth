@@ -41,11 +41,13 @@ def check_startup_failure(
                 cwd=tmp_path,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                timeout=10,
+                # Instrumented builds can spend over 10 s shutting down
+                # all components after rejecting an invalid configuration.
+                timeout=30,
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            pytest.fail("Service did not reject invalid secdist in time", pytrace=False)
+            pytest.fail("Service did not reject invalid startup configuration in time", pytrace=False)
         finally:
             secdist.unlink(missing_ok=True)
 
@@ -81,6 +83,8 @@ def test_requires_auth_section(check_startup_failure, service_secdist_path):
         ("verification_code_pepper", 42),
         ("refresh_token_pepper", ""),
         ("verification_code_pepper", ""),
+        ("totp_key", "too-short"),
+        ("totp_key", "z" * 64),
         ("smtp_password", ""),
         ("smtp_password", "<no value>"),
     ],

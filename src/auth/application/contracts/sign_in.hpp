@@ -24,6 +24,8 @@ struct SignInCommand final {
   std::optional<std::string> phone;
   std::string password;
   std::optional<Installation> device{};
+  std::string totp{};
+  std::optional<std::string> trust_token{};
 };
 
 struct SignInResult final {

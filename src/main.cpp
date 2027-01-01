@@ -28,6 +28,7 @@
 #include <auth/api/internal/chat_access_handler.hpp>
 #include <auth/api/v0/handlers/change_password_handler.hpp>
 #include <auth/api/v0/handlers/devices_handler.hpp>
+#include <auth/api/v0/handlers/factors_handler.hpp>
 #include <auth/api/v0/handlers/jwks_handler.hpp>
 #include <auth/api/v0/handlers/logout_handler.hpp>
 #include <auth/api/v0/handlers/me_handler.hpp>
@@ -92,6 +93,15 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::LogoutHandler>()
           .Append<smirkly::auth::api::v0::handlers::ChangePasswordHandler>()
           .Append<smirkly::auth::api::v0::handlers::MeHandler>()
+          .Append<smirkly::auth::api::v0::handlers::ActionProofHandler>()
+          .Append<smirkly::auth::api::v0::handlers::RecoveryCodesHandler>()
+          .Append<smirkly::auth::api::v0::handlers::TotpEnrollHandler>()
+          .Append<smirkly::auth::api::v0::handlers::TotpConfirmHandler>()
+          .Append<smirkly::auth::api::v0::handlers::TotpDisableHandler>()
+          .Append<smirkly::auth::api::v0::handlers::TotpRecoverHandler>()
+          .Append<smirkly::auth::api::v0::handlers::RecoveryConfirmHandler>()
+          .Append<smirkly::auth::api::v0::handlers::DeviceTrustHandler>()
+          .Append<smirkly::auth::api::v0::handlers::DeviceUntrustHandler>()
           .Append<smirkly::auth::api::v0::handlers::DevicesHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceRenameHandler>()
           .Append<smirkly::auth::api::v0::handlers::DeviceRevokeHandler>()

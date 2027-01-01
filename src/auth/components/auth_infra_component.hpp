@@ -14,6 +14,7 @@ class SignInAttemptRepository;
 class SignUpAttemptRepository;
 class UserRepository;
 class TransactionManager;
+class FactorRepository;
 class DeviceRepository;
 class SessionRepository;
 }  // namespace smirkly::auth::application::ports
@@ -64,6 +65,8 @@ class AuthInfraComponent final
 
   const application::ports::PasswordResetRepository&
   GetPasswordResetRepository() const noexcept;
+
+  application::ports::FactorRepository& GetFactorRepository() noexcept;
 
   application::ports::DeviceRepository& GetDeviceRepository() noexcept;
 
