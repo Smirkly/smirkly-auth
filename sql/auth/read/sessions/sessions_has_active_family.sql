@@ -20,7 +20,7 @@ SELECT EXISTS (
     SELECT 1
     FROM chain
     JOIN users AS owner ON owner.id = $1::uuid
-    WHERE owner.deleted_at IS NULL
+    WHERE owner.deleted_at IS NULL AND owner.account_state = 'active'
       AND revoked_at IS NULL
       AND expires_at > clock_timestamp()
       AND absolute_expires_at > clock_timestamp()

@@ -38,6 +38,28 @@ void SmtpEmailVerificationSender::SendSecurityAlert(
     description = "Authenticator app replaced using a recovery code";
   else if (msg.event_type == "recovery_codes_replaced")
     description = "Recovery codes replaced";
+  else if (msg.event_type == "username_changed")
+    description = "Sign-in username changed";
+  else if (msg.event_type == "phone_changed")
+    description = "Sign-in phone changed";
+  else if (msg.event_type == "phone_removed")
+    description = "Sign-in phone removed";
+  else if (msg.event_type == "email_change_requested")
+    description = "Email change requested";
+  else if (msg.event_type == "email_replaced")
+    description = "Your email was removed from this account";
+  else if (msg.event_type == "email_changed")
+    description = "Email address confirmed";
+  else if (msg.event_type == "email_change_cancelled")
+    description = "Email change cancelled";
+  else if (msg.event_type == "account_deactivated")
+    description = "Account deactivated";
+  else if (msg.event_type == "deletion_requested")
+    description = "Account deletion requested";
+  else if (msg.event_type == "deletion_cancelled")
+    description = "Account deletion cancelled";
+  else if (msg.event_type == "account_reactivated")
+    description = "Account reactivated";
   else if (msg.event_type == "password_changed")
     description = "Password changed";
   else

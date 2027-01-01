@@ -6,6 +6,7 @@
 #include <userver/components/loggable_component_base.hpp>
 
 namespace smirkly::auth::application::services {
+class AccountService;
 class AuthenticationService;
 class IdentityService;
 class PasswordService;
@@ -42,6 +43,8 @@ class AuthApplicationComponent final
   application::services::QrService& GetQrService() noexcept;
   application::services::PasskeyService& GetPasskeyService() noexcept;
   application::services::DeviceService& GetDeviceService() noexcept;
+
+  application::services::AccountService& GetAccountService() noexcept;
 
  private:
   struct Impl;

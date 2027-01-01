@@ -5,6 +5,8 @@ import json
 import secrets
 import subprocess
 
+import pytest
+
 from test_mfa import _proof
 from test_auth_context_sessions import _two_sessions, _assert_token_response
 from test_devices import _auth, _bearer
@@ -201,20 +203,44 @@ async def test_passkeys_confirm_removal_only_with_surviving_method(service_clien
     assert (await _login(service_client, owner)).status == 200
 
 
-async def test_passkeys_account_suspension_invalidates_pending_assertions(service_client, pgsql, tmp_path):
+@pytest.mark.parametrize("suspend,restore,expected", [
+    ("account_deactivate", "reactivate", 204),
+    ("account_delete", "cancel_deletion", 200),
+])
+async def test_passkeys_account_suspension_invalidates_pending_assertions(
+    service_client, pgsql, tmp_path, suspend, restore, expected,
+):
+    from test_account import ACCOUNT, _restore
+
     owner, _ = await _two_sessions(service_client, pgsql)
     key = Credential(tmp_path / "key")
     await _register(service_client, owner, key, "Phone")
-    pending = key.assertion(await _options(service_client, "sign_in"))
-    # Simulate the account lifecycle event without depending on account routes.
-    pgsql["auth"].cursor().execute(
-        "INSERT INTO security_events(user_id, event_type) "
-        "SELECT id, 'account_deactivated' FROM users WHERE username = %s",
-        (owner["username"],),
-    )
-    assert (await service_client.post(FINISH, json=pending)).status == 403
-    fresh = key.assertion(await _options(service_client, "sign_in"), count=2)
-    assert (await service_client.post(FINISH, json=fresh)).status == 200
+
+    async def assertion(count):
+        return key.assertion(await _options(service_client, "sign_in"), count=count)
+
+    async def denied(request):
+        result = await service_client.post(FINISH, json=request)
+        assert result.status == 403
+        assert "Set-Cookie" not in result.headers
+
+    before = await assertion(2)
+    options = await _options(service_client, "confirm", _auth(owner), action=suspend)
+    proof = await service_client.post(FINISH, headers=_auth(owner),
+                                      json=key.assertion(options, purpose="confirm"))
+    assert proof.status == 200
+    stopped = await service_client.post(ACCOUNT, headers=_auth(owner), json={
+        "action": suspend, "proof": proof.json()["proof"],
+    })
+    assert stopped.status == expected
+    during = await assertion(3)
+    await denied(during)
+    assert (await _restore(service_client, owner, restore)).status == 204
+    await denied(before)
+    await denied(during)
+    fresh = await service_client.post(FINISH, json=await assertion(4))
+    _assert_token_response(fresh)
+    assert fresh.json()["user"]["username"] == owner["username"]
 
 
 async def test_passkeys_verified_uv_remains_available_with_totp_and_matches_contract(

@@ -24,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 20;
+constexpr int kExpectedSchemaVersion = 21;
 
 struct CheckResult final {
   bool ok{false};
@@ -84,6 +84,10 @@ SELECT
   AND to_regclass('public.password_reset_attempts') IS NOT NULL
   AND NOT EXISTS (
     SELECT * FROM (VALUES
+      ('users', 'account_state'),
+      ('users', 'cancel_before'),
+      ('users', 'suspension_id'),
+      ('email_changes', 'session_id'),
       ('email_outbox', 'lease_id'),
       ('email_outbox', 'security_event_id'),
       ('qr_sign_ins', 'expires_at'),

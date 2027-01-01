@@ -376,6 +376,104 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/users/me/account:
+    post:
+      operationId: changeAccount
+      tags: [Auth]
+      summary: Change a sign-in identifier or suspend the current account
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, target, proof]
+                  properties:
+                    action: {type: string, enum: [username_change, phone_change, phone_remove, email_change]}
+                    target: {type: string, minLength: 1, description: New value or current phone for removal. Bind proof to canonical value.}
+                    proof: {$ref: '#/components/schemas/ActionProof'}
+                - type: object
+                  additionalProperties: false
+                  required: [action, target, proof]
+                  properties:
+                    action: {type: string, enum: [email_cancel]}
+                    target: {type: string, format: uuid}
+                    proof: {$ref: '#/components/schemas/ActionProof'}
+                - type: object
+                  additionalProperties: false
+                  required: [action, request_id, code]
+                  properties:
+                    action: {type: string, enum: [email_confirm]}
+                    request_id: {type: string, format: uuid}
+                    code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true}
+                - type: object
+                  additionalProperties: false
+                  required: [action, proof]
+                  properties:
+                    action: {type: string, enum: [account_deactivate, account_delete]}
+                    proof: {$ref: '#/components/schemas/ActionProof'}
+      responses:
+        '200':
+          description: Pending email change or pending deletion. Only deletion clears the refresh cookie.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearRefreshTokenCookie'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [request_id]
+                    properties:
+                      request_id: {type: string, format: uuid}
+                  - type: object
+                    additionalProperties: false
+                    required: [cancel_before]
+                    properties:
+                      cancel_before: {type: integer, format: int64, description: Exclusive UTC Unix deadline in seconds}
+        '204':
+          description: Change committed. Only deactivation clears the refresh cookie.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearRefreshTokenCookie'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {description: Identifier already in use or stale phone}
+        '410': {description: Email request unavailable or expired}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+
+  /api/v0/auth/account/restore:
+    post:
+      operationId: restoreAccount
+      tags: [Auth]
+      summary: Confirm reactivation or cancel deletion before the deadline without issuing a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, username, password]
+              properties:
+                action: {type: string, enum: [reactivate, cancel_deletion]}
+                username: {type: string, minLength: 1}
+                password: {type: string, minLength: 1, writeOnly: true}
+                totp: {$ref: '#/components/schemas/Totp'}
+      responses:
+        '204': {description: Account active. Sign in separately.}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {description: Authenticator unavailable}
+
   /api/v0/auth/passkeys/options:
     post:
       operationId: beginPasskey

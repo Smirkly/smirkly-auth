@@ -11,4 +11,4 @@ SELECT
     deleted_at          AS deleted_at
 FROM users
 WHERE lower(email) = lower($1)
-  AND deleted_at IS NULL;
+  AND deleted_at IS NULL AND account_state = 'active';

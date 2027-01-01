@@ -1,5 +1,6 @@
 #include <auth/components/auth_infra_component.hpp>
 
+#include <auth/infrastructure/postgres/repositories/postgres_account_repository.hpp>
 #include <auth/infrastructure/postgres/repositories/postgres_qr_repository.hpp>
 #include <string>
 #include <utility>
@@ -34,6 +35,7 @@ userver::storages::postgres::ClusterPtr GetPostgresCluster(
 }  // namespace
 
 struct AuthInfraComponent::Impl {
+  infrastructure::postgres::PostgresAccountRepository account_repo;
   infrastructure::postgres::PostgresQrRepository qr_repo;
   infrastructure::postgres::PostgresPasskeyRepository passkey_repo;
   infrastructure::postgres::PostgresFactorRepository factor_repo;
@@ -191,5 +193,9 @@ AuthInfraComponent::GetTransactionManager() noexcept {
 const application::ports::TransactionManager&
 AuthInfraComponent::GetTransactionManager() const noexcept {
   return impl_->transaction_manager;
+}
+application::ports::AccountRepository&
+AuthInfraComponent::GetAccountRepository() noexcept {
+  return impl_->account_repo;
 }
 }  // namespace smirkly::auth::components

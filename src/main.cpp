@@ -26,6 +26,7 @@
 #include <auth/api/health/liveness_handler.hpp>
 #include <auth/api/health/readiness_handler.hpp>
 #include <auth/api/internal/chat_access_handler.hpp>
+#include <auth/api/v0/handlers/account_handler.hpp>
 #include <auth/api/v0/handlers/change_password_handler.hpp>
 #include <auth/api/v0/handlers/devices_handler.hpp>
 #include <auth/api/v0/handlers/factors_handler.hpp>
@@ -96,6 +97,8 @@ int main(int argc, char* argv[]) {
           .Append<smirkly::auth::api::v0::handlers::LogoutHandler>()
           .Append<smirkly::auth::api::v0::handlers::ChangePasswordHandler>()
           .Append<smirkly::auth::api::v0::handlers::MeHandler>()
+          .Append<smirkly::auth::api::v0::handlers::AccountHandler>()
+          .Append<smirkly::auth::api::v0::handlers::RestoreAccountHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyListHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyFinishHandler>()
           .Append<smirkly::auth::api::v0::handlers::PasskeyCancelHandler>()
