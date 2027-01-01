@@ -21,7 +21,6 @@ bool ValidDeviceLabel(std::string_view value) {
   return visible;
 }
 
-namespace {
 std::optional<application::contracts::Installation> ParseInstallation(
     const userver::formats::json::Value& device) {
   if (!device.IsObject() ||
@@ -56,7 +55,6 @@ std::optional<application::contracts::Installation> ParseInstallation(
                                               std::move(*os), std::move(*app),
                                               std::move(secret)};
 }
-}  // namespace
 
 std::optional<TokenRequest> ParseTokenRequest(
     const userver::formats::json::Value& body) {

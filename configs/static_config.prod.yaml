@@ -294,6 +294,11 @@ components_manager:
             method: POST
             task_processor: main-task-processor
 
+        handler-auth-qr:
+            path: /api/v0/auth/qr
+            method: POST
+            task_processor: main-task-processor
+
         handler-auth-action-proof:
             path: /api/v0/users/me/action-proofs
             method: POST

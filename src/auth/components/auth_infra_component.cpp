@@ -1,6 +1,8 @@
 #include <auth/components/auth_infra_component.hpp>
 
+#include <auth/infrastructure/postgres/repositories/postgres_qr_repository.hpp>
 #include <string>
+#include <utility>
 
 #include <userver/components/component_config.hpp>
 #include <userver/components/component_context.hpp>
@@ -32,6 +34,7 @@ userver::storages::postgres::ClusterPtr GetPostgresCluster(
 }  // namespace
 
 struct AuthInfraComponent::Impl {
+  infrastructure::postgres::PostgresQrRepository qr_repo;
   infrastructure::postgres::PostgresPasskeyRepository passkey_repo;
   infrastructure::postgres::PostgresFactorRepository factor_repo;
   infrastructure::postgres::PostgresDeviceRepository device_repo;
@@ -143,6 +146,11 @@ AuthInfraComponent::GetPasswordResetRepository() noexcept {
 const application::ports::PasswordResetRepository&
 AuthInfraComponent::GetPasswordResetRepository() const noexcept {
   return impl_->password_reset_repo;
+}
+
+application::ports::QrRepository&
+AuthInfraComponent::GetQrRepository() noexcept {
+  return impl_->qr_repo;
 }
 
 application::ports::PasskeyRepository&

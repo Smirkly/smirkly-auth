@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Smirkly Auth API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Authentication API for Smirkly clients and backend services.
 
@@ -153,6 +153,86 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+
+  /api/v0/auth/qr:
+    post:
+      tags: [Auth]
+      operationId: qrSignIn
+      summary: Pair a new installation with a signed-in client
+      description: |
+        Create, cancel, collect and status with secret require no Authorization header.
+        Only the initiating client holds secret. The single-use link contains id and
+        scan in the fragment. Scan, approve, reject and status without secret require
+        the same Bearer session on the phone. Approve only after matching both displays
+        with an action proof for qr_approve targeting this canonical request id.
+        A winning collection returns SignInResponse and Set-Cookie exactly once.
+        All later attempts return collected without credentials. A request expires
+        120 seconds after creation. See docs/qr.md for lost responses and rotation.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action, device]
+                  additionalProperties: false
+                  properties:
+                    action: {type: string, enum: [create]}
+                    device: {$ref: '#/components/schemas/QrDevice'}
+                - type: object
+                  required: [action, id, secret]
+                  additionalProperties: false
+                  properties:
+                    action: {type: string, enum: [status, cancel, collect]}
+                    id: {$ref: '#/components/schemas/QrId'}
+                    secret: {$ref: '#/components/schemas/QrCredential'}
+                - type: object
+                  required: [action, id, scan]
+                  additionalProperties: false
+                  properties:
+                    action: {type: string, enum: [scan]}
+                    id: {$ref: '#/components/schemas/QrId'}
+                    scan: {$ref: '#/components/schemas/QrCredential'}
+                - type: object
+                  required: [action, id]
+                  additionalProperties: false
+                  properties:
+                    action: {type: string, enum: [status, reject]}
+                    id: {$ref: '#/components/schemas/QrId'}
+                - type: object
+                  required: [action, id, match, proof]
+                  additionalProperties: false
+                  properties:
+                    action: {type: string, enum: [approve]}
+                    id: {$ref: '#/components/schemas/QrId'}
+                    match: {$ref: '#/components/schemas/QrMatch'}
+                    proof: {$ref: '#/components/schemas/QrCredential'}
+      responses:
+        '200':
+          description: Request created, preview, current state or first successful collection
+          headers:
+            Set-Cookie:
+              description: Secure HttpOnly refresh_token for /api/v0/auth/token only on first successful collection
+              schema: {type: string}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Pragma: {$ref: '#/components/headers/NoCache'}
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/QrCreated'
+                  - $ref: '#/components/schemas/QrPreview'
+                  - $ref: '#/components/schemas/QrStatus'
+                  - $ref: '#/components/schemas/SignInResponse'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v0/auth/token:
     post:
@@ -1279,6 +1359,47 @@ components:
         os_version: {$ref: '#/components/schemas/DeviceLabel'}
         app_version: {$ref: '#/components/schemas/DeviceLabel'}
         binding: {$ref: '#/components/schemas/DeviceBinding'}
+
+    QrDevice:
+      allOf:
+        - $ref: '#/components/schemas/Installation'
+        - not: {required: [binding]}
+    QrId:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    QrCredential:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    QrMatch:
+      type: string
+      pattern: '^[0-9A-Fa-f]{8}$'
+    QrCreated:
+      type: object
+      required: [id, state, link, secret, match, expires_in]
+      additionalProperties: false
+      properties:
+        id: {$ref: '#/components/schemas/QrId'}
+        state: {type: string, enum: [waiting]}
+        link: {type: string, pattern: '^smirkly://login#[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$'}
+        secret: {$ref: '#/components/schemas/QrCredential'}
+        match: {$ref: '#/components/schemas/QrMatch'}
+        expires_in: {type: integer, enum: [120]}
+    QrPreview:
+      type: object
+      required: [state, username, device, match]
+      additionalProperties: false
+      properties:
+        state: {type: string, enum: [scanned]}
+        username: {type: string}
+        device: {$ref: '#/components/schemas/QrDevice'}
+        match: {$ref: '#/components/schemas/QrMatch'}
+    QrStatus:
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state: {type: string, enum: [waiting, scanned, approved, rejected, cancelled, expired, collected]}
 
     SignInRequest:
       type: object

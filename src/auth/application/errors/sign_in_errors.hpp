@@ -5,6 +5,7 @@
 namespace smirkly::auth::application::errors {
 
 using SignInValidation = TypedAuthError<AuthErrorCode::kSignInValidation>;
+using QrDenied = TypedAuthError<AuthErrorCode::kQrDenied>;
 using MfaRequired = TypedAuthError<AuthErrorCode::kMfaRequired>;
 using MfaUnavailable = TypedAuthError<AuthErrorCode::kMfaUnavailable>;
 using MfaRejected = TypedAuthError<AuthErrorCode::kMfaRejected>;

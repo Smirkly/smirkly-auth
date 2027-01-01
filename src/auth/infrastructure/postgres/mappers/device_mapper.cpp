@@ -16,6 +16,8 @@ std::optional<std::chrono::system_clock::time_point> ToSysOpt(
   return tp->GetUnderlying();
 }
 
+}  // namespace
+
 domain::entities::DeviceType DeviceTypeFromPg(std::string_view value) {
   if (value == "ios") return domain::entities::DeviceType::kIos;
   if (value == "android") return domain::entities::DeviceType::kAndroid;
@@ -23,7 +25,6 @@ domain::entities::DeviceType DeviceTypeFromPg(std::string_view value) {
   if (value == "desktop") return domain::entities::DeviceType::kDesktop;
   throw std::runtime_error("unknown device_type_enum value");
 }
-}  // namespace
 
 domain::entities::Device ToDomain(const types::DevicePg& r) {
   domain::entities::Device d;

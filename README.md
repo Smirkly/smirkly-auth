@@ -15,6 +15,7 @@ See [key rotation, incident recovery and operational checks](docs/rotation.md).
 | `POST` | `/api/v0/auth/email/verify` | Verify an email address |
 | `POST` | `/api/v0/auth/email/resend-code` | Send a new verification code |
 | `POST` | `/api/v0/auth/token` | Sign in, refresh or reauthenticate |
+| `POST` | `/api/v0/auth/qr` | [Sign in on a new installation with approval from a second device](docs/qr.md) |
 | `POST` | `/api/v0/auth/passkeys/options` | Start registration, sign-in or action confirmation |
 | `POST` | `/api/v0/auth/passkeys/finish` | Complete one WebAuthn ceremony |
 | `POST` | `/api/v0/auth/passkeys/cancel` | Cancel a pending ceremony |
@@ -294,6 +295,10 @@ Do not run a pre-MFA Auth binary against accounts with enrolled factors.
 [Deploy passkeys and update browser clients](docs/passkeys.md) after applying
 migration 0019. Production enrollment and sign-in require a configured
 HTTPS origin. Existing password clients can continue using the token API.
+
+Apply migration 0020 after 0019 before starting a [QR sign-in](docs/qr.md)
+build. The readiness check requires the QR schema even if clients still
+use password sign-in.
 
 ## Local OpenBao integration
 
