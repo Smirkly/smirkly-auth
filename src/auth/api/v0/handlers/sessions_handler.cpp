@@ -16,7 +16,7 @@ std::string ToIsoUtc(std::chrono::system_clock::time_point value) {
 }
 
 userver::formats::json::Value ToSessionJson(
-    const smirkly::auth::domain::entities::Session& session,
+    const smirkly::auth::domain::entities::SessionSummary& session,
     const smirkly::auth::domain::SessionId& current_session_id) {
   userver::formats::json::ValueBuilder builder;
   builder["id"] = session.id.Value();
@@ -67,7 +67,10 @@ SessionsHandler::Value SessionsHandler::Handle(const HttpRequest& request,
 
   userver::formats::json::ValueBuilder sessions(
       userver::formats::json::Type::kArray);
+  const auto now = std::chrono::system_clock::now();
   for (const auto& session : result.sessions) {
+    if (now >= session.expires_at || now >= session.absolute_expires_at)
+      continue;
     sessions.PushBack(ToSessionJson(session, context.session_id));
   }
 

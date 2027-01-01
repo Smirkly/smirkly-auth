@@ -122,7 +122,9 @@ async def test_chat_checks_jwt_expiry_even_if_session_is_live(
         signature = subprocess.check_output(
             ["openssl", "dgst", "-sha256", "-sign", str(key)], input=data.encode(), timeout=5,
         )
-        await _check(monitor_client, data + "." + encode(signature), 401)
+        token = data + "." + encode(signature)
+        await _check(monitor_client, token, 401)
+        assert (await service_client.get("/api/v0/users/me", headers=_bearer(token))).status == 401
     await _check(monitor_client, account["access_token"], 204)
 
 

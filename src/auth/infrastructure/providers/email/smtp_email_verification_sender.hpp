@@ -15,6 +15,7 @@ class SmtpEmailVerificationSender final
   explicit SmtpEmailVerificationSender(
       std::unique_ptr<messaging::SmtpEmailSender> smtp_sender);
 
+  void SendSecurityAlert(const application::ports::SecurityAlert& msg) override;
   void SendVerificationEmail(
       const application::ports::VerificationEmail& msg) override;
 

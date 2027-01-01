@@ -97,7 +97,7 @@ class MockSessionRepository : public ports::SessionRepository {
               (override));
   MOCK_METHOD((std::optional<domain::Session>), LockByRefreshTokenHash,
               (ports::DbTransaction&, const std::string&), (override));
-  MOCK_METHOD((std::vector<domain::Session>), ListActiveByUserId,
+  MOCK_METHOD((std::vector<domain::SessionSummary>), ListActiveByUserId,
               (const auth::domain::UserId&, ports::ReadConsistency),
               (override));
   MOCK_METHOD(void, RevokeOtherFamilies,
@@ -114,7 +114,7 @@ class MockSessionRepository : public ports::SessionRepository {
               (ports::DbTransaction&, const auth::domain::UserId&,
                const auth::domain::TokenFamilyId&),
               (override));
-  MOCK_METHOD(void, UpdateLastUsed,
+  MOCK_METHOD(bool, UpdateLastUsed,
               (ports::DbTransaction&, const auth::domain::SessionId&,
                std::chrono::system_clock::time_point),
               (override));

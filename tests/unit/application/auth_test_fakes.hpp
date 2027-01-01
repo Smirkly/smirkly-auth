@@ -281,14 +281,17 @@ class FakeSessionRepository final : public ports::SessionRepository {
     return std::nullopt;
   }
 
-  std::vector<domain::Session> ListActiveByUserId(
+  std::vector<domain::SessionSummary> ListActiveByUserId(
       const UserId& user_id, ports::ReadConsistency consistency) override {
     last_list_consistency = consistency;
     const auto& source = SessionsFor(consistency);
-    std::vector<domain::Session> result;
+    std::vector<domain::SessionSummary> result;
     for (const auto& [_, session] : source) {
       if (session.user_id == user_id && !session.revoked_at) {
-        result.push_back(session);
+        result.push_back({session.id, session.device_id, session.ip,
+                          session.user_agent, session.created_at,
+                          session.last_used_at, session.expires_at,
+                          session.absolute_expires_at});
       }
     }
     return result;
@@ -339,11 +342,12 @@ class FakeSessionRepository final : public ports::SessionRepository {
     }
   }
 
-  void UpdateLastUsed(
+  bool UpdateLastUsed(
       ports::DbTransaction&, const SessionId& session_id,
       std::chrono::system_clock::time_point last_used_at) override {
     ++update_last_used_count;
     sessions.at(session_id.Value()).last_used_at = last_used_at;
+    return true;
   }
 
   std::map<std::string, domain::Session> sessions;
@@ -681,6 +685,22 @@ class FakeSignUpAttemptRepository final
 
 class FakeDeviceRepository final : public ports::DeviceRepository {
  public:
+  std::vector<ports::SecurityEvent> Events(const std::string&,
+                                           std::optional<std::int64_t>,
+                                           std::int32_t) override {
+    throw std::logic_error("unexpected DeviceRepository::Events");
+  }
+  bool Update(ports::DbTransaction&, const std::string&, const std::string&,
+              ports::DeviceAction, const std::optional<std::string>&) override {
+    throw std::logic_error("unexpected DeviceRepository::Update");
+  }
+  std::vector<ports::AccountDevice> List(const std::string&) override {
+    throw std::logic_error("unexpected DeviceRepository::List");
+  }
+  std::optional<std::string> Recognize(ports::DbTransaction&,
+                                       const ports::NewDeviceData&) override {
+    throw std::logic_error("unexpected DeviceRepository::Recognize");
+  }
   domain::Device Insert(ports::DbTransaction&,
                         const ports::NewDeviceData& data) override {
     domain::Device device;
@@ -697,7 +717,7 @@ class FakeDeviceRepository final : public ports::DeviceRepository {
   }
 
   std::optional<domain::Device> FindById(std::string_view) override {
-    return std::nullopt;
+    throw std::logic_error("unexpected DeviceRepository::FindById");
   }
 };
 

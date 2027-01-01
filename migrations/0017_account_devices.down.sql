@@ -1,0 +1,17 @@
+DROP VIEW deliverable_security_alerts;
+DROP TRIGGER security_alert ON security_events;
+DROP FUNCTION enqueue_security_alert();
+DELETE FROM email_outbox WHERE template = 'security_alert';
+ALTER TABLE email_outbox DROP COLUMN security_event_id;
+DROP TRIGGER session_revoked_event ON sessions;
+DROP TRIGGER device_added_event ON devices;
+DROP TRIGGER binding_removed_event ON devices;
+DROP TRIGGER password_changed_event ON users;
+DROP TRIGGER credentials_rejected_event ON sign_in_attempts;
+DROP FUNCTION record_security_event();
+DROP TABLE security_events;
+DROP TRIGGER session_device_activity ON sessions;
+DROP FUNCTION record_device_activity();
+DROP INDEX sessions_device_active;
+DROP INDEX devices_owner;
+ALTER TABLE devices DROP COLUMN binding_hash;

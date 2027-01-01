@@ -111,19 +111,33 @@ PostgresSessionRepository::LockByRefreshTokenHash(
   return mappers::ToDomain(res.AsSingleRow<types::SessionPg>(pgsql::kRowTag));
 }
 
-std::vector<domain::entities::Session>
+std::vector<domain::entities::SessionSummary>
 PostgresSessionRepository::ListActiveByUserId(
     const domain::UserId& user_id, ports::ReadConsistency consistency) {
   const auto res =
       pg_cluster_->Execute(ToPgHost(consistency),
                            sql::kSessionsSelectActiveByUserId, user_id.Value());
 
-  std::vector<domain::entities::Session> sessions;
+  std::vector<domain::entities::SessionSummary> sessions;
   sessions.reserve(res.Size());
 
   for (const auto& row : res) {
-    sessions.emplace_back(mappers::ToDomain(
-        row.As<types::SessionPg>(userver::storages::postgres::kRowTag)));
+    const auto last =
+        row["last_used_at"].As<std::optional<pgsql::TimePointTz>>();
+    sessions.push_back(
+        {.id = domain::SessionId{row["id"].As<std::string>()},
+         .device_id = row["device_id"].As<std::optional<std::string>>(),
+         .ip = row["ip"].As<std::optional<std::string>>(),
+         .user_agent = row["user_agent"].As<std::optional<std::string>>(),
+         .created_at =
+             row["created_at"].As<pgsql::TimePointTz>().GetUnderlying(),
+         .last_used_at =
+             last ? std::optional{last->GetUnderlying()} : std::nullopt,
+         .expires_at =
+             row["expires_at"].As<pgsql::TimePointTz>().GetUnderlying(),
+         .absolute_expires_at = row["absolute_expires_at"]
+                                    .As<pgsql::TimePointTz>()
+                                    .GetUnderlying()});
   }
 
   return sessions;
@@ -168,13 +182,15 @@ void PostgresSessionRepository::RevokeByTokenFamily(
                          token_family_id.Value());
 }
 
-void PostgresSessionRepository::UpdateLastUsed(
+bool PostgresSessionRepository::UpdateLastUsed(
     ports::DbTransaction& tx, const domain::SessionId& session_id,
     std::chrono::system_clock::time_point last_used_at) {
   auto& pg_tx = AsPgTx(tx, "PostgresSessionRepository::UpdateLastUsed");
 
-  pg_tx.Native().Execute(
-      sql::kSessionsUpdateLastUsed, session_id.Value(),
-      USERVER_NAMESPACE::storages::postgres::TimePointTz{last_used_at});
+  return !pg_tx.Native()
+              .Execute(sql::kSessionsUpdateLastUsed, session_id.Value(),
+                       USERVER_NAMESPACE::storages::postgres::TimePointTz{
+                           last_used_at})
+              .IsEmpty();
 }
 }  // namespace smirkly::auth::infrastructure::postgres

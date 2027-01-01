@@ -7,6 +7,11 @@
 #include <auth/domain/entities/user.hpp>
 
 namespace smirkly::auth::application::ports {
+struct SecurityAlert {
+  std::string to_email;
+  std::string event_type;
+  std::string occurred_utc;
+};
 struct VerificationEmail {
   std::string to_email;
   std::string code;
@@ -38,6 +43,7 @@ class EmailVerificationSender {
  public:
   virtual ~EmailVerificationSender() = default;
 
+  virtual void SendSecurityAlert(const SecurityAlert& msg) = 0;
   virtual void SendVerificationEmail(const VerificationEmail& msg) = 0;
 
   virtual void SendPasswordResetEmail(const PasswordResetEmail& msg) = 0;

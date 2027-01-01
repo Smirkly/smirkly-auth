@@ -24,7 +24,7 @@ namespace {
 
 namespace pgsql = USERVER_NAMESPACE::storages::postgres;
 
-constexpr int kExpectedSchemaVersion = 16;
+constexpr int kExpectedSchemaVersion = 17;
 
 struct CheckResult final {
   bool ok{false};
@@ -72,6 +72,8 @@ CheckResult CheckMigrations(const pgsql::ClusterPtr& cluster) {
 SELECT
   to_regclass('public.users') IS NOT NULL
   AND to_regclass('public.devices') IS NOT NULL
+  AND to_regclass('public.security_events') IS NOT NULL
+  AND to_regclass('public.deliverable_security_alerts') IS NOT NULL
   AND to_regclass('public.sessions') IS NOT NULL
   AND to_regclass('public.email_outbox') IS NOT NULL
   AND to_regclass('public.email_verifications') IS NOT NULL
@@ -83,6 +85,8 @@ SELECT
   AND NOT EXISTS (
     SELECT * FROM (VALUES
       ('email_outbox', 'lease_id'),
+      ('email_outbox', 'security_event_id'),
+      ('devices', 'binding_hash'),
       ('sessions', 'authenticated_at'),
       ('sessions', 'absolute_expires_at'),
       ('email_verification_attempts', 'purpose'),

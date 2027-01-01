@@ -95,6 +95,9 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kSessionForbidden:
       return {HttpStatus::kForbidden, "auth.session_forbidden",
               "session belongs to another user"};
+    case Code::kDeviceNotFound:
+      return {HttpStatus::kNotFound, "auth.device_not_found",
+              "device not found"};
     case Code::kSessionNotFound:
       return {HttpStatus::kNotFound, "auth.session_not_found",
               "session not found"};

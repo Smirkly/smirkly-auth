@@ -295,6 +295,136 @@ paths:
         '401':
           $ref: '#/components/responses/BearerUnauthorized'
 
+  /api/v0/users/me/security-events:
+    get:
+      operationId: listSecurityEvents
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Account security history for the last 90 days, newest IDs first
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: before
+          in: query
+          description: Exclusive event ID from next_before, between 1 and 9223372036854775807
+          schema:
+            # Keep decimal text lossless for JavaScript clients. For 19 digits,
+            # each alternative bounds the first differing digit against INT64_MAX.
+            type: string
+            maxLength: 19
+            pattern: '^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])(?![\s\S])'
+      responses:
+        '200':
+          description: History with a null cursor on the last page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, next_before]
+                additionalProperties: false
+                properties:
+                  next_before: {type: string, nullable: true}
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, type, occurred_at, outcome, device_id]
+                      additionalProperties: false
+                      properties:
+                        id: {type: string}
+                        type: {type: string, enum: [new_device, sign_in, session_revoked, binding_removed, password_changed]}
+                        occurred_at: {type: string, format: date-time}
+                        outcome: {type: string, enum: [success, rejected]}
+                        device_id: {type: string, format: uuid, nullable: true}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
+  /api/v0/users/me/devices:
+    get:
+      operationId: listDevices
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: List account installations and active sessions
+      responses:
+        '200':
+          description: Recent installations including any with a live session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                additionalProperties: false
+                properties:
+                  devices:
+                    type: array
+                    items: {$ref: '#/components/schemas/Device'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
+  /api/v0/users/me/devices/{device_id}:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: renameDevice
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Rename an installation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {$ref: '#/components/schemas/DeviceLabel'}
+      responses:
+        '204':
+          description: Completed
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+    delete:
+      operationId: revokeDevice
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Remove binding and revoke all sessions on an installation
+      responses:
+        '204':
+          description: Completed
+          headers:
+            Set-Cookie: {$ref: '#/components/headers/ClearRefreshTokenCookie'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+  /api/v0/users/me/devices/{device_id}/binding:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: forgetDeviceBinding
+      tags: [Sessions]
+      security: [{bearerAuth: []}]
+      summary: Remove the installation binding without revoking sessions
+      responses:
+        '204':
+          description: Completed
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/BearerUnauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+
   /api/v0/users/me/sessions:
     get:
       tags: [Sessions]
@@ -572,6 +702,54 @@ components:
           minLength: 1
           maxLength: 256
 
+    Device:
+      type: object
+      additionalProperties: false
+      required: [id, name, client_type, os_version, app_version, last_seen_at, bound, trusted, current, actions, sessions]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        client_type: {type: string, enum: [desktop, web, android, ios, unknown]}
+        os_version: {type: string}
+        app_version: {type: string}
+        last_seen_at: {type: string, format: date-time}
+        bound: {type: boolean}
+        trusted: {type: boolean, enum: [false]}
+        current: {type: boolean}
+        actions:
+          type: array
+          items: {type: string, enum: [rename, forget_binding, revoke]}
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [id, family_id, current]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              family_id: {type: string, format: uuid}
+              current: {type: boolean}
+    DeviceLabel:
+      type: string
+      minLength: 1
+      maxLength: 80
+      pattern: '^(?=[\s\S]*\S)[^\x00-\x1f\x7f-\x9f]+(?![\s\S])'
+    DeviceBinding:
+      type: string
+      format: password
+      pattern: '^[a-zA-Z0-9_-]{43}$'
+      description: Store per account on this installation. Never log or send on refresh.
+    Installation:
+      type: object
+      required: [client_type, name, os_version, app_version]
+      additionalProperties: false
+      properties:
+        client_type: {type: string, enum: [desktop, web, android, ios]}
+        name: {$ref: '#/components/schemas/DeviceLabel'}
+        os_version: {$ref: '#/components/schemas/DeviceLabel'}
+        app_version: {$ref: '#/components/schemas/DeviceLabel'}
+        binding: {$ref: '#/components/schemas/DeviceBinding'}
+
     SignInRequest:
       type: object
       required: [type, password]
@@ -584,6 +762,7 @@ components:
         type:
           type: string
           enum: [password]
+        device: {$ref: '#/components/schemas/Installation'}
         username:
           $ref: '#/components/schemas/UsernameInput'
         email:
@@ -702,6 +881,7 @@ components:
       required: [user, session_id, tokens, authenticated_at, absolute_expires_at]
       additionalProperties: false
       properties:
+        device_binding: {$ref: '#/components/schemas/DeviceBinding'}
         user:
           $ref: '#/components/schemas/User'
         authenticated_at:

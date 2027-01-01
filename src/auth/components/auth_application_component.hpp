@@ -10,6 +10,7 @@ class AuthenticationService;
 class IdentityService;
 class PasswordService;
 class SessionService;
+class DeviceService;
 }  // namespace smirkly::auth::application::services
 
 namespace smirkly::auth::components {
@@ -35,6 +36,8 @@ class AuthApplicationComponent final
   application::services::PasswordService& GetPasswordService() noexcept;
 
   application::services::SessionService& GetSessionService() noexcept;
+
+  application::services::DeviceService& GetDeviceService() noexcept;
 
  private:
   struct Impl;

@@ -55,11 +55,11 @@
               <tbody>
                 <tr>
                   <td><code>IdentityService</code></td>
-                  <td>Owns registration, email verification and resend, and current-user lookup.</td>
+                  <td>Owns registration, email verification and code resend.</td>
                 </tr>
                 <tr>
                   <td><code>AuthenticationService</code></td>
-                  <td>Owns credential authentication, token issuance and rotation, and access-token validation.</td>
+                  <td>Owns credential authentication, token issuance and rotation, access-token validation and current-user lookup.</td>
                 </tr>
                 <tr>
                   <td><code>SessionService</code></td>
@@ -70,8 +70,12 @@
                   <td>Owns authenticated password changes and the complete password-reset lifecycle.</td>
                 </tr>
                 <tr>
+                  <td><code>DeviceService</code></td>
+                  <td>Lists account installations and security events, renames devices, removes bindings and revokes device sessions.</td>
+                </tr>
+                <tr>
                   <td><code>AuthApplicationComponent</code></td>
-                  <td>Constructs the four application services and exposes them to userver HTTP handlers.</td>
+                  <td>Constructs the five application services and exposes them to userver HTTP handlers.</td>
                 </tr>
                 <tr>
                   <td><code>JwtTokenProvider</code></td>

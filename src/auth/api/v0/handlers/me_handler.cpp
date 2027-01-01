@@ -6,7 +6,7 @@
 
 #include <auth/api/v0/auth/bearer_token.hpp>
 #include <auth/api/v0/mapping/dto_mappers.hpp>
-#include <auth/application/services/identity_service.hpp>
+#include <auth/application/services/authentication_service.hpp>
 #include <auth/components/auth_application_component.hpp>
 
 namespace smirkly::auth::api::v0::handlers {
@@ -15,16 +15,12 @@ MeHandler::MeHandler(const userver::components::ComponentConfig& config,
     : AuthJsonHandler(config, context),
       authentication_service_(
           context.FindComponent<components::AuthApplicationComponent>()
-              .GetAuthenticationService()),
-      identity_service_(
-          context.FindComponent<components::AuthApplicationComponent>()
-              .GetIdentityService()) {}
+              .GetAuthenticationService()) {}
 
 MeHandler::Value MeHandler::Handle(const HttpRequest& request,
                                    const Value&) const {
-  const auto context =
-      auth::RequireAccessContext(request, authentication_service_);
-  const auto result = identity_service_.GetCurrentUser(context);
+  const auto result = authentication_service_.AuthenticateCurrentUser(
+      auth::RequireBearerToken(request));
   const auto user_dto = mapping::ToUserDto(result.user);
 
   userver::formats::json::ValueBuilder response;

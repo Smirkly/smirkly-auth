@@ -4,7 +4,6 @@
 
 namespace smirkly::auth::application::services {
 class AuthenticationService;
-class IdentityService;
 }  // namespace smirkly::auth::application::services
 
 namespace smirkly::auth::api::v0::handlers {
@@ -19,6 +18,5 @@ class MeHandler final : public AuthJsonHandler {
   Value Handle(const HttpRequest& request, const Value& body) const override;
 
   application::services::AuthenticationService& authentication_service_;
-  application::services::IdentityService& identity_service_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

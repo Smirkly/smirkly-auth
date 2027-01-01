@@ -121,9 +121,30 @@ contracts::SignInResult AuthenticationService::SignIn(
     throw errors::EmailNotVerified("email is not verified");
   }
   auto new_device_data = factories::DeviceFactory::WebDevice(user.id, meta);
-  auto device = deps_.devices.Insert(*tx, new_device_data);
+  std::optional<std::string> device_id;
+  std::optional<std::string> binding;
+  if (cmd.device) {
+    const auto& input_device = *cmd.device;
+    new_device_data.device_type = input_device.type;
+    new_device_data.device_name = input_device.name;
+    new_device_data.os_version = input_device.os_version;
+    new_device_data.app_version = input_device.app_version;
+    const auto verifier = [&](const std::string& value) {
+      return deps_.refresh_token_hasher.Hash("installation:" + user.id + ":" +
+                                             value);
+    };
+    if (input_device.binding) {
+      new_device_data.binding_hash = verifier(*input_device.binding);
+      device_id = deps_.devices.Recognize(*tx, new_device_data);
+    }
+    if (!device_id) {
+      binding = deps_.refresh_tokens.Generate();
+      new_device_data.binding_hash = verifier(*binding);
+    }
+  }
+  if (!device_id) device_id = deps_.devices.Insert(*tx, new_device_data).id;
   auto new_session_data = factories::SessionFactory::CreateForSignIn(
-      session_id, subject, device.id, std::move(refresh_token_hash),
+      session_id, subject, *device_id, std::move(refresh_token_hash),
       token_family_id, meta, window);
   domain::entities::Session session =
       deps_.sessions.Insert(*tx, new_session_data);
@@ -137,6 +158,7 @@ contracts::SignInResult AuthenticationService::SignIn(
       .access_token_ttl = access.ttl,
       .authenticated_at = session.authenticated_at,
       .absolute_expires_at = session.absolute_expires_at,
+      .device_binding = std::move(binding),
   };
 }
 
@@ -265,6 +287,13 @@ bool AuthenticationService::HasChatAccess(std::string_view access_token) const {
 
 contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
     std::string_view access_token) {
+  const auto result = AuthenticateCurrentUser(access_token);
+  return {.user_id = domain::UserId{result.user.id},
+          .session_id = result.session_id};
+}
+
+contracts::MeResult AuthenticationService::AuthenticateCurrentUser(
+    std::string_view access_token) {
   const auto session_policy = deps_.policies.Get().session;
   if (access_token.empty()) {
     throw errors::MissingAccessToken("access token is required");
@@ -286,12 +315,13 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
   }
 
   const auto now = std::chrono::system_clock::now();
-  if (policies::IsExpired(session, now)) {
+  if (policies::IsExpired(session, now) ||
+      std::chrono::floor<std::chrono::seconds>(now) >= claims.expires_at) {
     throw errors::AuthSessionExpired("session expired");
   }
 
-  const auto user_opt = deps_.users.FindById(claims.user_id.Value(),
-                                             ports::ReadConsistency::kStrong);
+  auto user_opt = deps_.users.FindById(claims.user_id.Value(),
+                                       ports::ReadConsistency::kStrong);
   if (!user_opt) {
     throw errors::AuthUserNotFound("user not found");
   }
@@ -299,14 +329,19 @@ contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
   if (policies::ShouldUpdateLastUsed(
           session, now, session_policy.activity_update_threshold)) {
     auto tx = deps_.transactions.Begin("auth.session_activity");
-    deps_.sessions.UpdateLastUsed(*tx, session.id, now);
+    if (!deps_.sessions.UpdateLastUsed(*tx, session.id, now)) {
+      throw errors::AuthSessionRevoked("current session is no longer active");
+    }
     tx->Commit();
   }
 
-  return {
-      .user_id = claims.user_id,
-      .session_id = claims.session_id,
-  };
+  const auto checked_at = std::chrono::system_clock::now();
+  if (policies::IsExpired(session, checked_at) ||
+      std::chrono::floor<std::chrono::seconds>(checked_at) >=
+          claims.expires_at) {
+    throw errors::AuthSessionExpired("session expired");
+  }
+  return {.user = std::move(*user_opt), .session_id = claims.session_id};
 }
 
 }  // namespace smirkly::auth::application::services

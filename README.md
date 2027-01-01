@@ -18,6 +18,11 @@ sessions, password changes, and password recovery.
 | `POST` | `/api/v0/auth/password/reset/request` | Request a password reset |
 | `POST` | `/api/v0/auth/password/reset/confirm` | Confirm a password reset |
 | `GET` | `/api/v0/users/me` | Return the authenticated user |
+| `GET` | `/api/v0/users/me/devices` | List recent devices and live session families |
+| `PATCH` | `/api/v0/users/me/devices/{device_id}` | Rename a device |
+| `DELETE` | `/api/v0/users/me/devices/{device_id}/binding` | Forget an installation while preserving sessions |
+| `DELETE` | `/api/v0/users/me/devices/{device_id}` | Forget the installation and revoke its sessions |
+| `GET` | `/api/v0/users/me/security-events` | Page through the last 90 days of account security history |
 | `GET` | `/api/v0/users/me/sessions` | List active sessions |
 | `DELETE` | `/api/v0/users/me/sessions` | Revoke all sessions |
 | `DELETE` | `/api/v0/users/me/sessions/others` | Revoke all other sessions |
@@ -31,9 +36,14 @@ Send a UTF-8 JSON object with `Content-Type: application/json` to
 
 | Type | Additional JSON fields | Credentials |
 | --- | --- | --- |
-| `password` | `password` and exactly one of `username`, `email`, `phone` | The credentials in the JSON body |
+| `password` | `password`, exactly one of `username`, `email`, `phone`, and optional `device` | The credentials in the JSON body |
 | `refresh_token` | None | The `refresh_token` cookie |
 | `reauthentication` | `password` | Current Bearer token and password |
+
+Clients opting into [account devices](docs/devices.md) store `device_binding`
+separately for each account and return it only on a later password sign-in.
+Existing clients continue to receive the original JSON and register a new
+unknown device at each sign-in.
 
 To refresh, send only `{"type":"refresh_token"}` in the JSON body and include
 the current refresh cookie. If present, `Sec-Fetch-Site` must be `same-origin`.
@@ -80,9 +90,9 @@ not the account exists. Rate-limited requests return 429.
 
 For verification and recovery, each configured email, account and IP limit
 applies separately to delivery and confirmation within the same window.
-Apply migration `0016` before deploying this version. Old rows lack a purpose
-and count against both limits until the window expires. To roll back, first
-deploy the previous binary, then revert only `0016`. This preserves attempts
+Migration `0016` separates these limits. Old rows lack a purpose
+and count against both limits until the window expires. To return to combined limits after rolling back `0017`,
+deploy the pre-`0016` binary and revert `0016`. This preserves attempts
 and returns to combined limits. Existing v0 deployments must skip `0015`
 when upgrading from that version.
 
@@ -188,7 +198,7 @@ opaque cookies on first use while the session is active. Coordinate the
 binaries cannot redeem the new cookies.
 
 Keep the two peppers independent. Changing `auth.refresh_token_pepper`
-invalidates existing refresh tokens and outstanding password reset tokens.
+invalidates existing refresh tokens, installation bindings and outstanding password reset tokens.
 Changing `auth.verification_code_pepper` invalidates active email verification
 codes.
 
@@ -299,6 +309,10 @@ Before applying [migration 0014](docs/deployment.html#authentication-window),
 stop all old auth processes. The new session columns are mandatory and have
 no defaults. Existing sessions inherit a deadline 30 days after the earliest
 recorded sign-in in their family. Older sessions require a fresh sign-in.
+
+Stop older outbox workers before applying migration `0017`. Start the new
+workers and HTTP servers together. Review [client rollout and rollback](docs/devices.md)
+before enabling installation recognition.
 
 ### Migrating legacy secrets to secdist
 

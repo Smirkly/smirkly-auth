@@ -275,6 +275,31 @@ components_manager:
             method: GET
             task_processor: main-task-processor
 
+        handler-auth-devices:
+            path: /api/v0/users/me/devices
+            method: GET
+            task_processor: main-task-processor
+
+        handler-auth-device-rename:
+            path: /api/v0/users/me/devices/{device_id}
+            method: PATCH
+            task_processor: main-task-processor
+
+        handler-auth-device-revoke:
+            path: /api/v0/users/me/devices/{device_id}
+            method: DELETE
+            task_processor: main-task-processor
+
+        handler-auth-device-forget:
+            path: /api/v0/users/me/devices/{device_id}/binding
+            method: DELETE
+            task_processor: main-task-processor
+
+        handler-auth-security-events:
+            path: /api/v0/users/me/security-events
+            method: GET
+            task_processor: main-task-processor
+
         handler-auth-sessions:
             path: /api/v0/users/me/sessions
             method: GET

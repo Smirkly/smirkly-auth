@@ -4,11 +4,12 @@ WITH decision AS (
     SELECT e.id,
            CASE
                WHEN e.attempts > $5 THEN 'attempts_exhausted'
-               WHEN v.id IS NULL AND r.id IS NULL THEN 'challenge_inactive'
+               WHEN v.id IS NULL AND r.id IS NULL AND alert.id IS NULL THEN 'challenge_inactive'
                WHEN NOT $3::boolean THEN 'paused'
            END AS failure
     FROM email_outbox e
     LEFT JOIN users u ON lower(u.email) = lower(e.to_email) AND u.deleted_at IS NULL
+    LEFT JOIN deliverable_security_alerts alert ON alert.id = e.id
     LEFT JOIN email_verifications v ON e.template = 'verification_code'
         AND NOT u.is_email_verified AND v.user_id = u.id
         AND v.id::text = e.correlation_id AND v.used_at IS NULL

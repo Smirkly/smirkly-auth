@@ -15,6 +15,29 @@ SmtpEmailVerificationSender::SmtpEmailVerificationSender(
         "SmtpEmailVerificationSender: smtp_sender is null");
 }
 
+void SmtpEmailVerificationSender::SendSecurityAlert(
+    const application::ports::SecurityAlert& msg) {
+  std::string description;
+  if (msg.event_type == "new_device")
+    description = "New device signed in";
+  else if (msg.event_type == "binding_removed")
+    description = "Device binding removed";
+  else if (msg.event_type == "password_changed")
+    description = "Password changed";
+  else
+    throw application::ports::EmailDeliveryError("unknown security alert",
+                                                 false);
+  const auto result = smtp_sender_->SendPlaintext(
+      msg.to_email, "Smirkly security alert",
+      description + " at " + msg.occurred_utc +
+          " UTC.\r\n\r\nOpen Smirkly and go to Settings > Devices to review "
+          "your sessions. If you did not make this change, revoke unfamiliar "
+          "sessions and change your password.\r\n");
+  if (!result.ok)
+    throw application::ports::EmailDeliveryError(
+        "security alert delivery failed", result.retryable);
+}
+
 void SmtpEmailVerificationSender::SendVerificationEmail(
     const application::ports::VerificationEmail& msg) {
   const auto result = smtp_sender_->SendVerificationCode(

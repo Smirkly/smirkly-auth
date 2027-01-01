@@ -8,6 +8,7 @@
 #include <userver/yaml_config/merge_schemas.hpp>
 
 #include <auth/application/services/authentication_service.hpp>
+#include <auth/application/services/device_service.hpp>
 #include <auth/application/services/identity_service.hpp>
 #include <auth/application/services/password_service.hpp>
 #include <auth/application/services/session_service.hpp>
@@ -24,6 +25,7 @@ struct AuthApplicationComponent::Impl final {
   application::services::IdentityService identity_service;
   application::services::AuthenticationService authentication_service;
   application::services::SessionService session_service;
+  application::services::DeviceService device_service;
   application::services::PasswordService password_service;
 
   Impl(const userver::components::ComponentConfig& config,
@@ -65,6 +67,9 @@ struct AuthApplicationComponent::Impl final {
             }),
         session_service(infra.GetTransactionManager(),
                         infra.GetSessionRepository()),
+        device_service(infra.GetTransactionManager(),
+                       infra.GetSessionRepository(),
+                       infra.GetDeviceRepository()),
         password_service(application::services::PasswordService::Dependencies{
             .transactions = infra.GetTransactionManager(),
             .users = infra.GetUserRepository(),
@@ -126,4 +131,8 @@ AuthApplicationComponent::GetSessionService() noexcept {
   return impl_->session_service;
 }
 
+application::services::DeviceService&
+AuthApplicationComponent::GetDeviceService() noexcept {
+  return impl_->device_service;
+}
 }  // namespace smirkly::auth::components
