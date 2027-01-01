@@ -17,8 +17,8 @@ SmtpEmailVerificationSender::SmtpEmailVerificationSender(
 
 void SmtpEmailVerificationSender::SendVerificationEmail(
     const application::ports::VerificationEmail& msg) {
-  const auto result =
-      smtp_sender_->SendVerificationCode(msg.to_email, msg.code);
+  const auto result = smtp_sender_->SendVerificationCode(
+      msg.to_email, msg.code, msg.locale, msg.expires_utc);
 
   if (!result.ok) {
     std::ostringstream oss;
@@ -32,8 +32,8 @@ void SmtpEmailVerificationSender::SendVerificationEmail(
 
 void SmtpEmailVerificationSender::SendPasswordResetEmail(
     const application::ports::PasswordResetEmail& msg) {
-  const auto result =
-      smtp_sender_->SendPasswordResetToken(msg.to_email, msg.token);
+  const auto result = smtp_sender_->SendPasswordResetToken(
+      msg.to_email, msg.token, msg.locale, msg.expires_utc);
 
   if (!result.ok) {
     std::ostringstream oss;

@@ -75,7 +75,7 @@
             testsuite as a non-root user, and validate the OpenAPI YAML before deployment.
           </p>
           <pre><code>cmake --preset debug
-cmake --build build-debug --parallel 2 --target smirkly-auth smirkly-auth_unittest
+cmake --build build-debug --parallel 2
 # Run from a non-root user; testsuite PostgreSQL initdb refuses root.
 ctest --test-dir build-debug --output-on-failure
 python3 -c "import yaml; yaml.safe_load(open('openapi/auth-v0.yaml'))"</code></pre>

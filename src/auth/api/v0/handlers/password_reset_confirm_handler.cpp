@@ -29,17 +29,12 @@ PasswordResetConfirmHandler::Value PasswordResetConfirmHandler::Handle(
   const auto token = utils::GetString(body, "token");
   const auto new_password = utils::GetString(body, "new_password");
 
-  if (!email || !token || !new_password) {
+  if (!email || !token || !new_password || body.GetSize() != 3) {
     return utils::BadRequestResponse(
         request, "auth.password_reset.validation_failed",
         "email, token and new_password are required");
   }
 
-  if (!utils::IsValidEmailShape(*email)) {
-    return utils::BadRequestResponse(request,
-                                     "auth.password_reset.validation_failed",
-                                     "invalid email format");
-  }
   if (token->empty() || token->size() > 512) {
     return utils::BadRequestResponse(request,
                                      "auth.password_reset.validation_failed",

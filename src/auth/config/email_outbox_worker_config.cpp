@@ -44,6 +44,12 @@ EmailOutboxWorkerConfig ParseEmailOutboxWorkerConfig(
       std::chrono::milliseconds{smtp["connect_timeout_ms"].As<int>(20000)};
   out.smtp.timeout_ms =
       std::chrono::milliseconds{smtp["timeout_ms"].As<int>(30000)};
+  if (out.smtp.timeout_ms.count() <= 0) {
+    throw std::runtime_error("SMTP timeout must be positive");
+  }
+  out.worker.minimum_lease =
+      std::chrono::ceil<std::chrono::seconds>(out.smtp.timeout_ms) +
+      std::chrono::seconds{1};
   out.from_email = smtp["from_email"].As<std::string>();
   out.from_name = smtp["from_name"].As<std::string>("");
 

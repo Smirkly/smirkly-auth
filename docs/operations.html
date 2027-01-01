@@ -126,6 +126,72 @@ LIMIT 10;</code></pre>
             dead-letter state. Treat a growing backlog as user-facing because new users cannot complete verification.
           </p>
 
+          <h2 id="retention">Retention dry run</h2>
+          <p>
+            Run from the repository root on a migrated database copy with a SELECT-only role.
+            This single snapshot reports counts only. There is no cleanup job or deletion mode.
+            Full scans may be expensive. Use a fresh connection with the usual libpq connection
+            settings and replace all four example values with effective positive seconds from
+            <code>SMIRKLY_AUTH_RUNTIME_CONFIG</code>.
+          </p>
+          <pre><code>PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60s \
+-c auth.sign_up_seconds=900 -c auth.sign_in_seconds=900 \
+-c auth.verification_seconds=900 -c auth.reset_seconds=900" \
+psql -X -v ON_ERROR_STOP=1 -x -f scripts/retention.sql</code></pre>
+          <p>
+            Use <code>sign_up.rate_limit.window_seconds</code> and
+            <code>sign_in.rate_limit.window_seconds</code>, then
+            <code>email_verification.rate_limit_window_seconds</code> and
+            <code>password_reset.rate_limit_window_seconds</code>. For shared tables use the
+            longest applicable window across operations and instances. Skip the report if
+            settings are unknown. Missing or malformed values raise an error. Nonpositive
+            values return no row, which is an invalid report. Expect one row on success.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Count</th><th>Retention and exclusions</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>sign_up_attempts</code>, <code>sign_in_attempts</code>,
+                    <code>email_verification_attempts</code>, <code>password_reset_attempts</code></td>
+                  <td>From attempted_at through the effective limit window plus 24 hours.</td>
+                </tr>
+                <tr>
+                  <td><code>email_verifications</code>, <code>password_resets</code></td>
+                  <td>7 days from used_at (including invalidation), or from expiry if unused.
+                    Live codes and reset links stay protected.</td>
+                </tr>
+                <tr>
+                  <td><code>email_outbox</code></td>
+                  <td>7 days from updated_at for sent and dead rows only. Pending and processing
+                    jobs stay protected. Sensitive payloads must be cleared on finalization.</td>
+                </tr>
+                <tr>
+                  <td><code>session_families</code>, <code>sessions</code></td>
+                  <td>30 days after the latest expiry, absolute expiry or revocation across every
+                    member of a user's token family. Count the whole family and its rows together
+                    to preserve ancestor revocation and refresh reuse detection.</td>
+                </tr>
+                <tr>
+                  <td><code>devices</code></td>
+                  <td>90 days after creation or last sighting, whichever is later. Exclude every
+                    device still linked to a session, including other candidates.</td>
+                </tr>
+                <tr>
+                  <td>Sign-in history (planned)</td>
+                  <td>90 days from the event, excluding active dependencies. v0 has no separate
+                    history table or counter. Rate-limit attempts follow their own policy.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Days mean 24 hours. Exact cutoffs stay protected. Compare counts on a stable copy
+            and review before any separate cleanup proposal. A timed-out report has no result.
+          </p>
+
           <h2>Metrics and Alerts</h2>
           <p>
             Prometheus-compatible metrics are available from <code>/service/monitor</code> on the private monitor
@@ -199,9 +265,10 @@ LIMIT 10;</code></pre>
           </ol>
 
           <h2>Release Gate</h2>
-          <pre><code>cmake --build cmake-build-debug -j$(nproc) --target smirkly-auth smirkly-auth_unittest
+          <pre><code>cmake --preset debug
+cmake --build build-debug --parallel 2
 # Run from a non-root user; testsuite PostgreSQL initdb refuses root.
-ctest --test-dir cmake-build-debug --output-on-failure
+ctest --test-dir build-debug --output-on-failure
 ruby -e "require 'yaml'; YAML.load_file('openapi/auth-v0.yaml')"</code></pre>
         </div>
       </main>

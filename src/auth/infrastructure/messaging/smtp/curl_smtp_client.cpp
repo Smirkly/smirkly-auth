@@ -63,13 +63,19 @@ size_t ReadCallback(char* ptr, size_t size, size_t nmemb, void* userp) {
   return n;
 }
 
-SmtpSendResult MapCurlError(CURLcode code, const char* errbuf) {
+SmtpSendResult MapCurlError(CURLcode code, long response) {
   SmtpSendResult r{};
   r.ok = false;
 
-  auto msg =
-      std::string(errbuf && errbuf[0] ? errbuf : curl_easy_strerror(code));
-  r.error = std::move(msg);
+  // libcurl can report the same transfer error for temporary and
+  // permanent SMTP rejections. Never retain the server's free-form text.
+  if (response >= 400 && response < 600) {
+    r.kind = SmtpErrorKind::kProtocol;
+    r.retryable = response < 500;
+    r.error = "SMTP " + std::to_string(response);
+    return r;
+  }
+  r.error = curl_easy_strerror(code);
 
   switch (code) {
     case CURLE_OK:
@@ -170,10 +176,6 @@ SmtpSendResult CurlSmtpClient::Send(const std::string& mail_from,
     return {false, true, SmtpErrorKind::kUnknown, "curl_easy_init failed"};
   }
 
-  char errbuf[CURL_ERROR_SIZE];
-  errbuf[0] = '\0';
-  curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
-
   const auto url = MakeUrl(impl_->cfg_);
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
 
@@ -215,9 +217,11 @@ SmtpSendResult CurlSmtpClient::Send(const std::string& mail_from,
 
   const CURLcode res = curl_easy_perform(curl);
 
+  long response = 0;
+  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response);
   curl_slist_free_all(rcpt_list);
   curl_easy_cleanup(curl);
 
-  return MapCurlError(res, errbuf);
+  return MapCurlError(res, response);
 }
 }  // namespace smirkly::auth::infrastructure::messaging::smtp

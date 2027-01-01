@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <cstddef>
 #include <exception>
+#include <optional>
 #include <string>
-#include <vector>
+#include <string_view>
+#include <variant>
 
 #include <userver/formats/json.hpp>
 #include <userver/logging/log.hpp>
@@ -10,13 +13,49 @@
 #include <auth/application/ports/notifications/email_verification_sender.hpp>
 #include <auth/application/ports/observability/email_outbox_metrics.hpp>
 #include <auth/application/ports/repositories/email_outbox_repository.hpp>
-#include <auth/application/ports/repositories/user_repository.hpp>
 #include <auth/application/ports/uow/db_transaction.hpp>
 #include <auth/application/ports/uow/transaction_manager.hpp>
 #include <auth/infrastructure/workers/email_outbox_processor.hpp>
 #include <auth/infrastructure/workers/email_outbox_retry_policy.hpp>
 
 namespace smirkly::auth::infrastructure::workers {
+namespace {
+namespace ports = application::ports;
+
+ports::EmailOutboxClaim ClaimOptions(const EmailOutboxRuntimeConfig& cfg,
+                                     std::chrono::seconds minimum_lease) {
+  return {.delivery_enabled = cfg.processing_enabled,
+          .lease = std::max(cfg.stuck_timeout, minimum_lease),
+          .max_attempts = cfg.max_attempts,
+          .max_code_attempts = cfg.max_code_attempts,
+          .max_token_attempts = cfg.max_token_attempts};
+}
+
+using Message =
+    std::variant<ports::VerificationEmail, ports::PasswordResetEmail>;
+
+Message ParseMessage(const ports::EmailOutboxEntry& job) {
+  try {
+    const auto payload = userver::formats::json::FromString(job.payload_json);
+    const auto locale =
+        payload["locale"].As<std::string>("en") == "ru" ? "ru" : "en";
+    if (job.template_name == "verification_code") {
+      return ports::VerificationEmail{
+          job.to_email, payload["code"].As<std::string>(), job.correlation_id,
+          locale, job.expires_utc};
+    }
+    if (job.template_name == "password_reset") {
+      return ports::PasswordResetEmail{
+          job.to_email, payload["token"].As<std::string>(), job.correlation_id,
+          locale, job.expires_utc};
+    }
+  } catch (const std::exception&) {
+    throw ports::EmailDeliveryError("invalid email outbox payload", false);
+  }
+  throw ports::EmailDeliveryError("unknown email outbox template", false);
+}
+}  // namespace
+
 EmailOutboxProcessor::EmailOutboxProcessor(
     application::ports::TransactionManager& tx_manager,
     application::ports::EmailOutboxRepository& outbox_repo,
@@ -58,31 +97,29 @@ void EmailOutboxProcessor::Stop() noexcept {
 }
 
 void EmailOutboxProcessor::Tick() {
-  const auto cfg = runtime_config_provider_.Get();
-  if (!cfg.processing_enabled) {
-    return;
-  }
-
-  const auto now = std::chrono::system_clock::now();
-
-  std::vector<application::ports::EmailOutboxEntry> batch;
-  try {
-    auto tx = tx_manager_.Begin("email_outbox.claim");
-    batch = outbox_repo_.ClaimBatch(*tx, cfg.batch_size, now, cfg.stuck_timeout,
-                                    cfg.max_attempts);
-    tx->Commit();
-  } catch (const std::exception& e) {
-    metrics_.RecordError(
-        application::ports::observability::EmailOutboxErrorStage::kClaim);
-    LOG_ERROR() << "EmailOutboxProcessor: claim failed: " << e.what();
-    return;
-  }
-
-  if (batch.empty()) {
-    return;
-  }
-
-  for (const auto& job : batch) {
+  const auto batch_size = runtime_config_provider_.Get().batch_size;
+  for (std::size_t i = 0; i < batch_size; ++i) {
+    auto cfg = runtime_config_provider_.Get();
+    if (i >= cfg.batch_size) return;
+    std::optional<ports::EmailOutboxEntry> claimed;
+    try {
+      auto tx = tx_manager_.Begin("email_outbox.claim");
+      claimed = outbox_repo_.ClaimNext(
+          *tx, ClaimOptions(cfg, static_config_.minimum_lease));
+      tx->Commit();
+    } catch (const std::exception&) {
+      metrics_.RecordError(
+          application::ports::observability::EmailOutboxErrorStage::kClaim);
+      LOG_ERROR() << "EmailOutboxProcessor: claim failed";
+      return;
+    }
+    if (!claimed) return;
+    const auto& job = *claimed;
+    if (job.discarded) {
+      metrics_.RecordDeliveryOutcome(
+          application::ports::observability::EmailOutboxDeliveryOutcome::kDead);
+      continue;
+    }
     const auto processing_started_at = std::chrono::steady_clock::now();
     const userver::utils::FastScopeGuard processing_timer{
         [this, processing_started_at]() noexcept {
@@ -90,112 +127,78 @@ void EmailOutboxProcessor::Tick() {
                                              processing_started_at);
         }};
 
+    using Outcome =
+        application::ports::observability::EmailOutboxDeliveryOutcome;
+    auto outcome = Outcome::kSent;
+    std::string_view diagnostic;
+    const auto attempt = static_cast<std::size_t>(job.attempts);
     try {
-      if (job.template_name == "verification_code") {
-        application::ports::VerificationEmail msg;
-        try {
-          const auto payload =
-              USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
-          msg.to_email = job.to_email;
-          msg.code = payload["code"].As<std::string>();
-          msg.locale = payload["locale"].As<std::string>("ru");
-          msg.correlation_id = job.correlation_id;
-        } catch (const std::exception&) {
-          throw application::ports::EmailDeliveryError(
-              "invalid verification email outbox payload", false);
+      const auto message = ParseMessage(job);
+      // A claim is only a reservation. Recheck after its commit and release
+      // all database locks before handing the message to SMTP.
+      try {
+        cfg = runtime_config_provider_.Get();
+        auto tx = tx_manager_.Begin("email_outbox.begin_delivery");
+        const auto decision = outbox_repo_.BeginDelivery(
+            *tx, job, ClaimOptions(cfg, static_config_.minimum_lease));
+        tx->Commit();
+        if (decision == ports::DeliveryDecision::kPaused) return;
+        if (decision != ports::DeliveryDecision::kReady) {
+          metrics_.RecordDeliveryOutcome(
+              decision == ports::DeliveryDecision::kDiscarded
+                  ? Outcome::kDead
+                  : Outcome::kLeaseLost);
+          continue;
         }
-        sender_.SendVerificationEmail(msg);
-      } else if (job.template_name == "password_reset") {
-        application::ports::PasswordResetEmail msg;
-        try {
-          const auto payload =
-              USERVER_NAMESPACE::formats::json::FromString(job.payload_json);
-          msg.to_email = job.to_email;
-          msg.token = payload["token"].As<std::string>();
-          msg.locale = payload["locale"].As<std::string>("ru");
-          msg.correlation_id = job.correlation_id;
-        } catch (const std::exception&) {
-          throw application::ports::EmailDeliveryError(
-              "invalid password reset email outbox payload", false);
-        }
-        sender_.SendPasswordResetEmail(msg);
-      } else {
-        throw application::ports::EmailDeliveryError(
-            "unknown email outbox template: " + job.template_name, false);
+      } catch (const std::exception&) {
+        metrics_.RecordError(
+            ports::observability::EmailOutboxErrorStage::kClaim);
+        LOG_ERROR()
+            << "EmailOutboxProcessor: delivery eligibility check failed";
+        return;
       }
-
-      auto tx = tx_manager_.Begin("email_outbox.mark_sent");
-      const bool persisted = outbox_repo_.MarkSent(
-          *tx, job.id, job.lease_id, std::chrono::system_clock::now());
-      tx->Commit();
-
-      if (persisted) {
-        metrics_.RecordDeliveryOutcome(application::ports::observability::
-                                           EmailOutboxDeliveryOutcome::kSent);
-        LOG_INFO() << "EmailOutboxProcessor: marked sent job_id=" << job.id;
+      if (const auto* verification =
+              std::get_if<ports::VerificationEmail>(&message)) {
+        sender_.SendVerificationEmail(*verification);
       } else {
-        metrics_.RecordDeliveryOutcome(
-            application::ports::observability::EmailOutboxDeliveryOutcome::
-                kLeaseLost);
-        LOG_WARNING() << "EmailOutboxProcessor: send result ignored after "
-                         "lease loss job_id="
-                      << job.id;
+        sender_.SendPasswordResetEmail(
+            std::get<ports::PasswordResetEmail>(message));
       }
     } catch (const std::exception& e) {
-      const std::size_t attempt = static_cast<std::size_t>(job.attempts);
+      const auto* error =
+          dynamic_cast<const application::ports::EmailDeliveryError*>(&e);
+      const bool retryable = !error || error->IsRetryable();
+      outcome = ShouldMarkEmailOutboxDead(attempt, cfg.max_attempts, retryable)
+                    ? Outcome::kDead
+                    : Outcome::kRetryScheduled;
+      diagnostic = !retryable                  ? "delivery_permanent"
+                   : outcome == Outcome::kDead ? "attempts_exhausted"
+                                               : "delivery_temporary";
+    }
 
-      try {
-        auto tx = tx_manager_.Begin("email_outbox.reschedule");
-        const auto failure_now = std::chrono::system_clock::now();
-
-        bool retryable = true;
-        if (const auto* delivery_error =
-                dynamic_cast<const application::ports::EmailDeliveryError*>(
-                    &e)) {
-          retryable = delivery_error->IsRetryable();
-        }
-
-        const bool mark_dead =
-            ShouldMarkEmailOutboxDead(attempt, cfg.max_attempts, retryable);
-        bool persisted = false;
-        if (mark_dead) {
-          persisted = outbox_repo_.MarkDead(*tx, job.id, job.lease_id,
-                                            failure_now, std::string{e.what()});
-        } else {
-          const auto delay = ComputeEmailOutboxRetryDelay(attempt, cfg);
-          const auto next_at = failure_now + delay;
-          persisted = outbox_repo_.Reschedule(*tx, job.id, job.lease_id,
-                                              next_at, std::string{e.what()});
-        }
-
-        tx->Commit();
-
-        if (!persisted) {
-          metrics_.RecordDeliveryOutcome(
-              application::ports::observability::EmailOutboxDeliveryOutcome::
-                  kLeaseLost);
-          LOG_WARNING() << "EmailOutboxProcessor: failure result ignored after "
-                           "lease loss job_id="
-                        << job.id;
-        } else if (mark_dead) {
-          metrics_.RecordDeliveryOutcome(application::ports::observability::
-                                             EmailOutboxDeliveryOutcome::kDead);
-        } else {
-          metrics_.RecordDeliveryOutcome(
-              application::ports::observability::EmailOutboxDeliveryOutcome::
-                  kRetryScheduled);
-        }
-      } catch (const std::exception& db_e) {
-        metrics_.RecordError(
-            application::ports::observability::EmailOutboxErrorStage::kPersist);
-        LOG_ERROR()
-            << "EmailOutboxProcessor: failed to persist send result for job_id="
-            << job.id << ": " << db_e.what()
-            << " (original send error: " << e.what() << ")";
+    // SMTP may already have accepted the message. A failed commit leaves
+    // ownership with this lease until recovery, never a second write.
+    try {
+      auto tx = tx_manager_.Begin("email_outbox.persist");
+      const auto now = std::chrono::system_clock::now();
+      bool persisted;
+      if (outcome == Outcome::kSent) {
+        persisted = outbox_repo_.MarkSent(*tx, job.id, job.lease_id, now);
+      } else if (outcome == Outcome::kDead) {
+        persisted =
+            outbox_repo_.MarkDead(*tx, job.id, job.lease_id, now, diagnostic);
+      } else {
+        const auto next = now + ComputeEmailOutboxRetryDelay(attempt, cfg);
+        persisted = outbox_repo_.Reschedule(*tx, job.id, job.lease_id, next,
+                                            diagnostic);
       }
-
-      LOG_WARNING() << "EmailOutboxProcessor: send failed job_id=" << job.id
-                    << " attempt=" << job.attempts << " error=" << e.what();
+      tx->Commit();
+      metrics_.RecordDeliveryOutcome(persisted ? outcome : Outcome::kLeaseLost);
+    } catch (const std::exception&) {
+      metrics_.RecordError(
+          application::ports::observability::EmailOutboxErrorStage::kPersist);
+      LOG_ERROR() << "EmailOutboxProcessor: result persistence failed job_id="
+                  << job.id;
     }
   }
 }

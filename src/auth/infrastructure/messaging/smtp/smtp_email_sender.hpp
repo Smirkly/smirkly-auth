@@ -17,10 +17,14 @@ class SmtpEmailSender final {
                                      const std::string& body);
 
   smtp::SmtpSendResult SendVerificationCode(const std::string& to_email,
-                                            const std::string& code);
+                                            const std::string& code,
+                                            const std::string& locale,
+                                            const std::string& expires_utc);
 
   smtp::SmtpSendResult SendPasswordResetToken(const std::string& to_email,
-                                              const std::string& token);
+                                              const std::string& token,
+                                              const std::string& locale,
+                                              const std::string& expires_utc);
 
  private:
   smtp::CurlSmtpClient client_;

@@ -68,6 +68,23 @@ Failed password confirmation and sign-in share rate limits.
 
 New accounts require an email address. Existing accounts without an email can
 still sign in by username or phone, with password recovery unavailable.
+A phone number is an optional login identifier. A user can sign in with an
+unverified number and the password under the same email policy as other
+identifiers. The phone remains unverified. v0 offers recovery by email only.
+
+Registration, sign-in, email verification and password recovery trim outer
+ASCII whitespace and lowercase the entire email address before lookup or
+rate limiting. The normalized address must fit in 254 printable ASCII
+characters with no spaces. A valid reset request returns 204 whether or
+not the account exists. Rate-limited requests return 429.
+
+For verification and recovery, each configured email, account and IP limit
+applies separately to delivery and confirmation within the same window.
+Apply migration `0016` before deploying this version. Old rows lack a purpose
+and count against both limits until the window expires. To roll back, first
+deploy the previous binary, then revert only `0016`. This preserves attempts
+and returns to combined limits. Existing v0 deployments must skip `0015`
+when upgrading from that version.
 
 For the API cutover, stop old auth instances before applying migration
 `0015`, which revokes existing sessions and retains their records. Update
@@ -184,15 +201,24 @@ There are no required character classes or scheduled password changes. ASCII
 control characters and invalid UTF-8 are rejected. Install ICU development
 headers (`libicu-dev` on Ubuntu) for local builds.
 
-Existing accounts keep working. Sign-in and current password checks skip the
-new enrollment rules. If NFC changes the input and the normalized credentials
-fail, verification also tries the original bytes for pre-upgrade hashes.
+Existing Argon2id accounts can sign in by username or phone even without
+email. v0 sends reset tokens to the address on the account even when it
+is unverified. A password reset leaves the verification flag unchanged.
+If sign-in requires verification, the user must still verify the address.
+Before upgrading older
+databases, [check for unsupported password formats](docs/auth-v0-review.md#reproducing-the-remaining-local-checks).
+Sign-in and current password checks skip the new enrollment rules. If NFC
+changes the input and the normalized credentials fail, verification also
+tries the original bytes for pre-upgrade hashes.
 
 New passwords are checked as whole values against a local, case-folded blocklist
 and predictable variants of the username and service name. No password is sent
 to a third party. The bundled snapshot is static.
-Review its coverage before public deployment and update it regularly. To rebuild
-the reference digests, download the
+Auth maintainers own updates. Before each release review the Django snapshot
+and changelog, verify the upstream release and checksum independently, and
+record the source tag, digest and license review in the update PR. Rebuild
+the digests and run the password policy tests before merging. For the current
+snapshot, download the
 [Django 5.2.1 common password list](https://github.com/django/django/blob/5.2.1/django/contrib/auth/common-passwords.txt.gz)
 and run `python3 scripts/update_password_blocklist.py common-passwords.txt.gz`.
 The generator checks the pinned digest and keeps entries of 15 or more code
@@ -214,9 +240,28 @@ independent algorithms, resource costs, and secret-rotation boundaries.
 
 ## Email delivery
 
-Sign-up stores the verification code and an email outbox job in the same
-PostgreSQL transaction. The background worker sends queued emails through SMTP
-and retries temporary failures.
+Sign-up, resend and password recovery enqueue mail in the transaction that
+creates the challenge. The email language follows the highest-weight supported
+`Accept-Language` preference (English or Russian, including regional variants).
+English is the fallback. Each message includes the expiry time in UTC.
+
+The worker reserves one message immediately before delivery, up to `batch_size`
+per poll. Its lease lasts at least the SMTP timeout rounded up plus one second.
+After reserving the message, it checks lease ownership, delivery settings,
+the recipient, challenge ID, expiry and attempt limit again before SMTP.
+A pause at that point releases the reservation and refunds the attempt.
+It clears the payload on success, permanent failure, exhaustion or invalidation.
+The dynamic `processing_enabled: false` setting pauses sends but continues
+scrubbing inactive payloads. Keep a worker running for this cleanup.
+
+Temporary SMTP failures and lost acknowledgements trigger backoff. If SMTP
+acknowledged delivery but recording the result failed, the job retains its
+lease until recovery. Either path may deliver the same message twice. A superseded code is invalid even if mail arrives late.
+
+During upgrade, stop old workers before starting new ones. Earlier verification
+jobs used a user ID as `correlation_id` and cannot identify the original code.
+The worker discards these jobs as `challenge_inactive`. Affected users can
+request another code. Existing reset jobs already identify the reset request.
 
 Set the SMTP host, port, TLS mode, username and sender in the runtime YAML.
 Set `auth.smtp_password` in the local secdist file when testing delivery.

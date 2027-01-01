@@ -2,6 +2,9 @@
 
 This directory contains the static documentation site published by GitHub Pages.
 
+The [Auth v0 review register](auth-v0-review.md) tracks A01 through A42,
+including the evidence and remaining checks for each finding.
+
 ## Structure
 
 - `index.html` - service overview and documentation map.

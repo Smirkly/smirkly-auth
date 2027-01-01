@@ -38,6 +38,12 @@ HttpError MapAuthError(const application::errors::AuthError& error,
     case Code::kUserNotFound:
       return {HttpStatus::kNotFound, "auth.verify_email.user_not_found",
               "user not found"};
+    case Code::kVerificationValidation:
+      return {HttpStatus::kBadRequest,
+              context == AuthErrorContext::kResendEmailVerification
+                  ? "auth.resend_email_verification.validation_failed"
+                  : "auth.verify_email.validation_failed",
+              error.what()};
     case Code::kInvalidCode:
       return {HttpStatus::kBadRequest, "auth.verify_email.invalid_code",
               "invalid verification code"};

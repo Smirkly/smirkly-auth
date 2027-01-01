@@ -25,6 +25,7 @@ class EmailOutboxMetrics;
 namespace smirkly::auth::infrastructure::workers {
 struct EmailOutboxWorkerStaticConfig final {
   bool enabled{true};
+  std::chrono::seconds minimum_lease{31};
   std::chrono::milliseconds poll_interval{1000};
 };
 

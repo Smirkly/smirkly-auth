@@ -536,30 +536,40 @@ components:
         is_phone_verified:
           type: boolean
 
+    UsernameInput:
+      type: string
+      description: ASCII letters, digits and internal underscores. Trim outer ASCII whitespace and lowercase before lookup.
+      pattern: '^[\x09-\x0d ]*[A-Za-z0-9][A-Za-z0-9_]{1,30}[A-Za-z0-9][\x09-\x0d ]*$'
+
+    EmailInput:
+      type: string
+      description: Trim outer ASCII whitespace and lowercase the entire address. The result must fit in 254 ASCII characters.
+      pattern: '^[\x09-\x0d ]*(?=[!-~]{5,254}[\x09-\x0d ]*$)[!-\x3fA-~]+@[^.@\s][!-\x3fA-~]*\.[!-\x3fA-~]*[^.@\s][\x09-\x0d ]*$'
+
+    PhoneInput:
+      type: string
+      description: Use a plus sign and 8 to 15 digits. Spaces, tabs, parentheses and hyphens are ignored.
+      pattern: '^[\x09-\x0d ()-]*\+(?:[ \t()-]*[0-9]){8,15}[ \t()-]*[\x09-\x0d ]*$'
+
     SignUpRequest:
       type: object
       required: [username, email, password]
       additionalProperties: false
       properties:
         username:
-          type: string
-          minLength: 3
-          maxLength: 32
-          pattern: '^[a-zA-Z0-9_]+$'
+          $ref: '#/components/schemas/UsernameInput'
         email:
-          type: string
-          format: email
-          maxLength: 320
+          $ref: '#/components/schemas/EmailInput'
         phone:
-          type: string
-          pattern: '^[+]?[0-9 ()-]{8,24}$'
+          $ref: '#/components/schemas/PhoneInput'
         password:
           type: string
           format: password
           description: >-
-            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Use 15 to 256 Unicode code points after NFC normalization.
+            Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     SignInRequest:
@@ -575,15 +585,15 @@ components:
           type: string
           enum: [password]
         username:
-          type: string
+          $ref: '#/components/schemas/UsernameInput'
         email:
-          type: string
-          format: email
+          $ref: '#/components/schemas/EmailInput'
         phone:
-          type: string
+          $ref: '#/components/schemas/PhoneInput'
         password:
           type: string
           format: password
+          minLength: 1
           maxLength: 256
 
     RefreshRequest:
@@ -616,9 +626,7 @@ components:
       additionalProperties: false
       properties:
         email:
-          type: string
-          format: email
-          maxLength: 320
+          $ref: '#/components/schemas/EmailInput'
         code:
           type: string
           pattern: '^[0-9]{6}$'
@@ -629,9 +637,7 @@ components:
       additionalProperties: false
       properties:
         email:
-          type: string
-          format: email
-          maxLength: 320
+          $ref: '#/components/schemas/EmailInput'
 
     PasswordResetRequest:
       type: object
@@ -639,9 +645,7 @@ components:
       additionalProperties: false
       properties:
         email:
-          type: string
-          format: email
-          maxLength: 320
+          $ref: '#/components/schemas/EmailInput'
 
     PasswordResetConfirmRequest:
       type: object
@@ -649,9 +653,7 @@ components:
       additionalProperties: false
       properties:
         email:
-          type: string
-          format: email
-          maxLength: 320
+          $ref: '#/components/schemas/EmailInput'
         token:
           type: string
           minLength: 1
@@ -660,9 +662,10 @@ components:
           type: string
           format: password
           description: >-
-            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Use 15 to 256 Unicode code points after NFC normalization.
+            Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     ChangePasswordRequest:
@@ -673,14 +676,16 @@ components:
         current_password:
           type: string
           format: password
+          minLength: 1
           maxLength: 256
         new_password:
           type: string
           format: password
           description: >-
-            New password. Use 15 to 256 Unicode code points after NFC normalization.
+            Use 15 to 256 Unicode code points after NFC normalization.
+            Input is also limited to 256 code points before normalization.
             Spaces are significant. Common and username-based passwords are rejected.
-          minLength: 15
+          minLength: 1
           maxLength: 256
 
     AuthenticatedAt:

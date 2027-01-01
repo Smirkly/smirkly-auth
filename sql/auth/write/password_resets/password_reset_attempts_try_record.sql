@@ -11,6 +11,7 @@ WITH counters AS MATERIALIZED (
         )::bigint AS ip_attempts
     FROM password_reset_attempts
     WHERE attempted_at >= $6
+      AND (purpose IS NULL OR purpose = $10)
       AND (
         lower(email) = lower($1)
             OR user_id = NULLIF($2, '')::uuid
@@ -22,14 +23,16 @@ INSERT INTO password_reset_attempts (
     user_id,
     ip,
     user_agent,
-    attempted_at
+    attempted_at,
+    purpose
 )
 SELECT
     $1,
     NULLIF($2, '')::uuid,
     NULLIF($3, '')::inet,
     $4,
-    $5
+    $5,
+    $10
 FROM counters
 WHERE ($7::bigint = 0 OR email_attempts < $7)
   AND ($8::bigint = 0 OR NULLIF($2, '') IS NULL OR user_attempts < $8)

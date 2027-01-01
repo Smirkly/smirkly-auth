@@ -17,6 +17,7 @@ enum class AuthErrorCode {
   kTooManySignInAttempts,
 
   kUserNotFound,
+  kVerificationValidation,
   kInvalidCode,
   kTooManyVerificationAttempts,
   kCodeExpired,

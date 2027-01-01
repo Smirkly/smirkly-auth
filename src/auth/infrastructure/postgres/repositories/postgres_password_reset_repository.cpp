@@ -81,26 +81,24 @@ void PostgresPasswordResetRepository::IncrementAttempts(
 }
 
 bool PostgresPasswordResetRepository::TryRecordAttempt(
-    application::ports::DbTransaction& tx, std::string_view email,
-    const std::optional<std::string>& user_id,
-    const std::optional<std::string>& ip,
-    const std::optional<std::string>& user_agent,
-    std::chrono::system_clock::time_point now,
-    std::chrono::system_clock::time_point since,
-    std::size_t max_attempts_per_email, std::size_t max_attempts_per_user,
-    std::size_t max_attempts_per_ip) {
+    application::ports::DbTransaction& tx,
+    const application::ports::EmailAttemptRequest& request) {
   auto& pg_tx = AsPgTx(tx, "PostgresPasswordResetRepository::TryRecordAttempt");
 
-  pg_tx.Native().Execute(sql::kPasswordResetAttemptsLockScopes, email,
-                         user_id.value_or(""), ip.value_or(""));
+  pg_tx.Native().Execute(sql::kPasswordResetAttemptsLockScopes, request.email,
+                         request.user_id.value_or(""), request.ip.value_or(""));
 
-  const auto res =
-      pg_tx.Native().Execute(sql::kPasswordResetAttemptsTryRecord, email,
-                             user_id.value_or(""), ip.value_or(""), user_agent,
-                             pgsql::TimePointTz{now}, pgsql::TimePointTz{since},
-                             static_cast<std::int64_t>(max_attempts_per_email),
-                             static_cast<std::int64_t>(max_attempts_per_user),
-                             static_cast<std::int64_t>(max_attempts_per_ip));
+  const auto res = pg_tx.Native().Execute(
+      sql::kPasswordResetAttemptsTryRecord, request.email,
+      request.user_id.value_or(""), request.ip.value_or(""), request.user_agent,
+      pgsql::TimePointTz{request.now}, pgsql::TimePointTz{request.since},
+      static_cast<std::int64_t>(request.max_attempts_per_email),
+      static_cast<std::int64_t>(request.max_attempts_per_user),
+      static_cast<std::int64_t>(request.max_attempts_per_ip),
+      std::string_view{request.purpose ==
+                               application::ports::EmailAttempt::kDelivery
+                           ? "delivery"
+                           : "confirmation"});
 
   return !res.IsEmpty();
 }

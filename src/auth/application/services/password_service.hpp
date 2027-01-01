@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include <auth/application/contracts/auth_context.hpp>
 #include <auth/application/contracts/change_password.hpp>
 #include <auth/application/contracts/password_reset.hpp>
@@ -35,8 +37,17 @@ class PasswordService final {
   explicit PasswordService(Dependencies deps,
                            policies::PasswordPolicy password_policy = {});
 
+  class PreparedChange final {
+    friend class PasswordService;
+    PreparedChange() = default;
+    contracts::ChangePasswordCommand command;
+    std::string normalized_password;
+  };
+
+  [[nodiscard]] PreparedChange PrepareChange(
+      contracts::ChangePasswordCommand cmd) const;
   void ChangePassword(const contracts::AuthContext& context,
-                      const contracts::ChangePasswordCommand& cmd);
+                      const PreparedChange& change);
 
   void RequestReset(const contracts::RequestPasswordResetCommand& cmd,
                     const contracts::RequestMeta& meta = {});

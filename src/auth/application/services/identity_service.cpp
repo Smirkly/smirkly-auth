@@ -11,6 +11,7 @@
 #include <auth/application/factories/email_outbox_factory.hpp>
 #include <auth/application/factories/email_verification_factory.hpp>
 #include <auth/application/factories/user_factory.hpp>
+#include <auth/application/validation/email_validator.hpp>
 
 namespace smirkly::auth::application::services {
 
@@ -71,10 +72,11 @@ contracts::SignUpResult IdentityService::SignUp(
 
     auto verification_data = factories::EmailVerificationFactory::Create(
         user.id, code_hash, meta, now, runtime.email_verification.code_ttl);
-    deps_.verifications.Insert(*tx, verification_data);
+    const auto verification =
+        deps_.verifications.Insert(*tx, verification_data);
 
     auto job = factories::EmailOutboxFactory::VerificationEmail(
-        *user.email, raw_code, user.id, "ru");
+        *user.email, raw_code, verification.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 
@@ -86,8 +88,10 @@ void IdentityService::VerifyEmail(const contracts::VerifyEmailCommand& cmd,
                                   const contracts::RequestMeta& meta) {
   const auto policy = deps_.policies.Get().email_verification;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::VerificationValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   if (user_opt && user_opt->is_email_verified) {
     throw errors::AlreadyVerified("User already verified");
@@ -102,9 +106,18 @@ void IdentityService::VerifyEmail(const contracts::VerifyEmailCommand& cmd,
   {
     auto tx = deps_.transactions.Begin("auth.verify_email.record_attempt");
     if (!deps_.verifications.TryRecordAttempt(
-            *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
-            policy.max_attempts_per_email, policy.max_attempts_per_user,
-            policy.max_attempts_per_ip)) {
+            *tx, {
+                     .purpose = ports::EmailAttempt::kConfirmation,
+                     .email = email,
+                     .user_id = user_id,
+                     .ip = meta.ip,
+                     .user_agent = meta.user_agent,
+                     .now = now,
+                     .since = since,
+                     .max_attempts_per_email = policy.max_attempts_per_email,
+                     .max_attempts_per_user = policy.max_attempts_per_user,
+                     .max_attempts_per_ip = policy.max_attempts_per_ip,
+                 })) {
       throw errors::TooManyVerificationAttempts(
           "too many verification attempts");
     }
@@ -132,7 +145,15 @@ void IdentityService::VerifyEmail(const contracts::VerifyEmailCommand& cmd,
   }
 
   auto tx = deps_.transactions.Begin("auth.verify_email");
-  if (!deps_.verifications.MarkUsed(*tx, verification.id, now,
+  const auto current = deps_.users.LockById(*tx, user_opt->id);
+  if (!current || current->email != user_opt->email) {
+    throw errors::CodeExpired("Email address changed");
+  }
+  if (current->is_email_verified) {
+    throw errors::AlreadyVerified("User already verified");
+  }
+  if (!deps_.verifications.MarkUsed(*tx, verification.id,
+                                    std::chrono::system_clock::now(),
                                     policy.max_code_attempts)) {
     throw errors::CodeExpired(
         "Verification code expired, exhausted, or already used");
@@ -146,8 +167,10 @@ void IdentityService::ResendEmailVerification(
     const contracts::RequestMeta& meta) {
   const auto policy = deps_.policies.Get().email_verification;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::VerificationValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -157,24 +180,40 @@ void IdentityService::ResendEmailVerification(
   const auto since = now - policy.rate_limit_window;
   auto tx = deps_.transactions.Begin("auth.resend_email_verification");
   if (!deps_.verifications.TryRecordAttempt(
-          *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
-          policy.max_attempts_per_email, policy.max_attempts_per_user,
-          policy.max_attempts_per_ip)) {
+          *tx, {
+                   .purpose = ports::EmailAttempt::kDelivery,
+                   .email = email,
+                   .user_id = user_id,
+                   .ip = meta.ip,
+                   .user_agent = meta.user_agent,
+                   .now = now,
+                   .since = since,
+                   .max_attempts_per_email = policy.max_attempts_per_email,
+                   .max_attempts_per_user = policy.max_attempts_per_user,
+                   .max_attempts_per_ip = policy.max_attempts_per_ip,
+               })) {
     throw errors::TooManyVerificationAttempts("too many verification attempts");
   }
 
   if (user_opt && !user_opt->is_email_verified && user_opt->email) {
-    deps_.verifications.MarkActiveUsedByUserId(*tx, user_opt->id, now);
+    const auto current = deps_.users.LockById(*tx, user_opt->id);
+    if (!current || current->email != user_opt->email ||
+        current->is_email_verified) {
+      tx->Commit();
+      return;
+    }
+    const auto issued_at = std::chrono::system_clock::now();
+    deps_.verifications.MarkActiveUsedByUserId(*tx, current->id, issued_at);
 
     const std::string raw_code = deps_.codes.Generate();
-    const std::string code_hash =
-        deps_.code_hasher.Hash(user_opt->id, raw_code);
+    const std::string code_hash = deps_.code_hasher.Hash(current->id, raw_code);
     auto verification_data = factories::EmailVerificationFactory::Create(
-        user_opt->id, code_hash, meta, now, policy.code_ttl);
-    deps_.verifications.Insert(*tx, verification_data);
+        current->id, code_hash, meta, issued_at, policy.code_ttl);
+    const auto verification =
+        deps_.verifications.Insert(*tx, verification_data);
 
     auto job = factories::EmailOutboxFactory::VerificationEmail(
-        *user_opt->email, raw_code, user_opt->id, "ru");
+        *current->email, raw_code, verification.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 

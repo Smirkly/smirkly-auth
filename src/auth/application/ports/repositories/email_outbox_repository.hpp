@@ -3,10 +3,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
 
 #include <auth/application/ports/uow/db_transaction.hpp>
 
@@ -26,8 +26,19 @@ struct EmailOutboxEntry {
   std::string payload_json;
   std::string correlation_id;
   std::int32_t attempts{0};
-  std::chrono::system_clock::time_point next_attempt_at{};
+  std::string expires_utc;
+  bool discarded{false};
 };
+
+struct EmailOutboxClaim {
+  bool delivery_enabled;
+  std::chrono::seconds lease;
+  std::size_t max_attempts;
+  std::size_t max_code_attempts;
+  std::size_t max_token_attempts;
+};
+
+enum class DeliveryDecision { kReady, kPaused, kDiscarded, kLeaseLost };
 
 class EmailOutboxRepository {
  public:
@@ -35,10 +46,12 @@ class EmailOutboxRepository {
 
   virtual void Insert(DbTransaction& tx, const EnqueueEmail& msg) = 0;
 
-  virtual std::vector<EmailOutboxEntry> ClaimBatch(
-      DbTransaction& tx, std::size_t batch_size,
-      std::chrono::system_clock::time_point now,
-      std::chrono::seconds stuck_timeout, std::size_t max_attempts) = 0;
+  virtual std::optional<EmailOutboxEntry> ClaimNext(
+      DbTransaction& tx, const EmailOutboxClaim& options) = 0;
+
+  [[nodiscard]] virtual DeliveryDecision BeginDelivery(
+      DbTransaction& tx, const EmailOutboxEntry& job,
+      const EmailOutboxClaim& options) = 0;
 
   [[nodiscard]] virtual bool MarkSent(DbTransaction& tx, std::string_view id,
                                       std::string_view lease_id,

@@ -10,6 +10,8 @@
 #include <auth/application/errors/change_password_errors.hpp>
 #include <auth/application/errors/password_reset_errors.hpp>
 #include <auth/application/factories/email_outbox_factory.hpp>
+#include <auth/application/policies/session_window.hpp>
+#include <auth/application/validation/email_validator.hpp>
 
 namespace smirkly::auth::application::services {
 
@@ -17,17 +19,25 @@ PasswordService::PasswordService(Dependencies deps,
                                  policies::PasswordPolicy password_policy)
     : deps_(deps), password_validator_(std::move(password_policy)) {}
 
-void PasswordService::ChangePassword(
-    const contracts::AuthContext& context,
-    const contracts::ChangePasswordCommand& cmd) {
-  std::string new_password;
+PasswordService::PreparedChange PasswordService::PrepareChange(
+    contracts::ChangePasswordCommand cmd) const {
+  PreparedChange change;
   try {
     validation::PasswordValidator::ValidateExisting(cmd.current_password);
-    new_password = password_validator_.ValidateAndNormalize(cmd.new_password);
+    change.normalized_password =
+        password_validator_.ValidateAndNormalize(cmd.new_password);
   } catch (const std::invalid_argument& e) {
     throw errors::ChangePasswordValidation(e.what());
   }
+  // Keep the original bytes for comparison against pre-NFC hashes.
+  change.command = std::move(cmd);
+  return change;
+}
 
+void PasswordService::ChangePassword(const contracts::AuthContext& context,
+                                     const PreparedChange& change) {
+  const auto& cmd = change.command;
+  const auto& new_password = change.normalized_password;
   const auto user_opt = deps_.users.FindById(context.user_id.Value(),
                                              ports::ReadConsistency::kStrong);
   if (!user_opt) {
@@ -51,6 +61,23 @@ void PasswordService::ChangePassword(
 
   const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.change_password");
+  // Argon2 runs before the transaction. Recheck both the caller and the
+  // credential snapshot under the same owner lock used by sign-in.
+  const auto current = deps_.users.LockById(*tx, context.user_id.Value());
+  if (!current) {
+    throw errors::AuthUserNotFound("user not found");
+  }
+  const auto session =
+      deps_.sessions.LockById(*tx, context.user_id, context.session_id);
+  if (!session || session->revoked_at ||
+      policies::IsExpired(*session, std::chrono::system_clock::now())) {
+    throw errors::AuthSessionRevoked("current session is no longer active");
+  }
+  if (current->password != user_opt->password) {
+    throw errors::InvalidCurrentPassword("invalid current password");
+  }
+  deps_.resets.MarkActiveUsedByUserId(*tx, current->id,
+                                      std::chrono::system_clock::now());
   deps_.users.UpdatePasswordHash(*tx, context.user_id.Value(),
                                  new_password_hash);
   deps_.sessions.RevokeAllByUserId(*tx, context.user_id);
@@ -62,8 +89,10 @@ void PasswordService::RequestReset(
     const contracts::RequestMeta& meta) {
   const auto policy = deps_.policies.Get().password_reset;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::PasswordResetValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -73,15 +102,32 @@ void PasswordService::RequestReset(
   const auto since = now - policy.rate_limit_window;
   auto tx = deps_.transactions.Begin("auth.password_reset.request");
   if (!deps_.resets.TryRecordAttempt(
-          *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
-          policy.max_attempts_per_email, policy.max_attempts_per_user,
-          policy.max_attempts_per_ip)) {
+          *tx, {
+                   .purpose = ports::EmailAttempt::kDelivery,
+                   .email = email,
+                   .user_id = user_id,
+                   .ip = meta.ip,
+                   .user_agent = meta.user_agent,
+                   .now = now,
+                   .since = since,
+                   .max_attempts_per_email = policy.max_attempts_per_email,
+                   .max_attempts_per_user = policy.max_attempts_per_user,
+                   .max_attempts_per_ip = policy.max_attempts_per_ip,
+               })) {
     throw errors::TooManyPasswordResetAttempts(
         "too many password reset attempts");
   }
 
   if (user_opt && user_opt->email) {
-    deps_.resets.MarkActiveUsedByUserId(*tx, user_opt->id, now);
+    const auto current = deps_.users.LockById(*tx, user_opt->id);
+    if (!current || current->email != user_opt->email ||
+        current->password != user_opt->password) {
+      // Keep the attempt and the same public response as for an unknown email.
+      tx->Commit();
+      return;
+    }
+    const auto issued_at = std::chrono::system_clock::now();
+    deps_.resets.MarkActiveUsedByUserId(*tx, current->id, issued_at);
 
     const std::string raw_token = deps_.reset_tokens.Generate();
     const std::string token_hash = deps_.reset_token_hasher.Hash(raw_token);
@@ -89,13 +135,13 @@ void PasswordService::RequestReset(
         deps_.resets.Insert(*tx, ports::NewPasswordResetData{
                                      .user_id = user_opt->id,
                                      .token_hash = token_hash,
-                                     .expires_at = now + policy.token_ttl,
+                                     .expires_at = issued_at + policy.token_ttl,
                                      .ip = meta.ip,
                                      .user_agent = meta.user_agent,
                                  });
 
     auto job = factories::EmailOutboxFactory::PasswordResetEmail(
-        *user_opt->email, raw_token, reset.id, "ru");
+        *user_opt->email, raw_token, reset.id, meta.email_locale);
     deps_.outbox.Insert(*tx, job);
   }
 
@@ -114,8 +160,10 @@ void PasswordService::ConfirmReset(
 
   const auto policy = deps_.policies.Get().password_reset;
   const auto now = std::chrono::system_clock::now();
+  const auto email =
+      validation::ValidateEmail<errors::PasswordResetValidation>(cmd.email);
   const auto user_opt =
-      deps_.users.FindByEmail(cmd.email, ports::ReadConsistency::kStrong);
+      deps_.users.FindByEmail(email, ports::ReadConsistency::kStrong);
 
   std::optional<std::string> user_id;
   if (user_opt) {
@@ -127,9 +175,18 @@ void PasswordService::ConfirmReset(
     auto tx =
         deps_.transactions.Begin("auth.password_reset.confirm.record_attempt");
     if (!deps_.resets.TryRecordAttempt(
-            *tx, cmd.email, user_id, meta.ip, meta.user_agent, now, since,
-            policy.max_attempts_per_email, policy.max_attempts_per_user,
-            policy.max_attempts_per_ip)) {
+            *tx, {
+                     .purpose = ports::EmailAttempt::kConfirmation,
+                     .email = email,
+                     .user_id = user_id,
+                     .ip = meta.ip,
+                     .user_agent = meta.user_agent,
+                     .now = now,
+                     .since = since,
+                     .max_attempts_per_email = policy.max_attempts_per_email,
+                     .max_attempts_per_user = policy.max_attempts_per_user,
+                     .max_attempts_per_ip = policy.max_attempts_per_ip,
+                 })) {
       throw errors::TooManyPasswordResetAttempts(
           "too many password reset attempts");
     }
@@ -169,7 +226,13 @@ void PasswordService::ConfirmReset(
 
   const auto new_password_hash = deps_.passwords.Hash(new_password);
   auto tx = deps_.transactions.Begin("auth.password_reset.confirm");
-  if (!deps_.resets.MarkUsed(*tx, reset.id, now, policy.max_token_attempts)) {
+  // Take the owner before the reset row, just like change and issuance.
+  // Time spent hashing or waiting for the lock counts against the token TTL.
+  const auto current = deps_.users.LockById(*tx, user_opt->id);
+  if (!current || current->email != user_opt->email ||
+      current->password != user_opt->password ||
+      !deps_.resets.MarkUsed(*tx, reset.id, std::chrono::system_clock::now(),
+                             policy.max_token_attempts)) {
     throw errors::InvalidPasswordResetToken(
         "password reset token expired, exhausted, or already used");
   }

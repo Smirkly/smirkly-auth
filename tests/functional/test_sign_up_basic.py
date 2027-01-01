@@ -1,7 +1,10 @@
 # Start via `make test-debug` or `make test-release`
 
 
+from contextlib import closing
 import uuid
+
+import psycopg2
 
 
 async def test_sign_up_basic(service_client):
@@ -125,3 +128,30 @@ async def test_sign_up_duplicate_email_conflict(service_client):
 
     assert second_response.status == 409
     assert second_response.json()["code"] == "sign_up.email_taken"
+
+
+async def test_failed_outbox_insert_allows_retrying_the_same_registration(
+    service_client, pgsql, pgsql_local,
+):
+    payload = {
+        "username": "retry_signup",
+        "email": "retry-signup@example.com",
+        "password": "Maple harbor June!",
+    }
+    # Force the final enqueue to fail in the service's own transaction.
+    with closing(psycopg2.connect(pgsql_local["auth"].get_uri())) as db:
+        db.autocommit = True
+        with db.cursor() as cursor:
+            cursor.execute("SET statement_timeout = '2s'")
+            cursor.execute(
+                "ALTER TABLE email_outbox ADD CONSTRAINT reject_test_signup "
+                "CHECK (to_email <> %s) NOT VALID", (payload["email"],),
+            )
+            try:
+                failed = await service_client.post("/api/v0/auth/sign-up", json=payload)
+                assert failed.status == 500
+            finally:
+                cursor.execute("ALTER TABLE email_outbox DROP CONSTRAINT reject_test_signup")
+
+    retried = await service_client.post("/api/v0/auth/sign-up", json=payload)
+    assert retried.status == 201

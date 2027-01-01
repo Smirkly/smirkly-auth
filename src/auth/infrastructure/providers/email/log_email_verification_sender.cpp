@@ -17,10 +17,9 @@ void LogEmailVerificationSender::SendVerificationEmail(
     inner_.SendVerificationEmail(msg);
     LOG_INFO() << tag_ << " send_verification_email OK"
                << " correlation_id=" << msg.correlation_id;
-  } catch (const std::exception& e) {
+  } catch (const std::exception&) {
     LOG_WARNING() << tag_ << " send_verification_email FAILED"
-                  << " correlation_id=" << msg.correlation_id
-                  << " error=" << e.what();
+                  << " correlation_id=" << msg.correlation_id;
     throw;
   }
 }
@@ -35,10 +34,9 @@ void LogEmailVerificationSender::SendPasswordResetEmail(
     inner_.SendPasswordResetEmail(msg);
     LOG_INFO() << tag_ << " send_password_reset_email OK"
                << " correlation_id=" << msg.correlation_id;
-  } catch (const std::exception& e) {
+  } catch (const std::exception&) {
     LOG_WARNING() << tag_ << " send_password_reset_email FAILED"
-                  << " correlation_id=" << msg.correlation_id
-                  << " error=" << e.what();
+                  << " correlation_id=" << msg.correlation_id;
     throw;
   }
 }

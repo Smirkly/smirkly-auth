@@ -1,5 +1,7 @@
 #include <auth/infrastructure/messaging/smtp/smtp_email_sender.hpp>
 
+#include <userver/crypto/base64.hpp>
+
 #include <cctype>
 #include <chrono>
 #include <ctime>
@@ -142,22 +144,39 @@ smtp::SmtpSendResult SmtpEmailSender::SendPlaintext(const std::string& to_email,
 }
 
 smtp::SmtpSendResult SmtpEmailSender::SendVerificationCode(
-    const std::string& to_email, const std::string& code) {
-  const std::string subject = "Smirkly verification code";
-  const std::string body = "Your verification code: " + code +
-                           "\r\n\r\n"
-                           "If you didn't request it, ignore this message.\r\n";
-
-  return SendPlaintext(to_email, subject, body);
+    const std::string& to_email, const std::string& code,
+    const std::string& locale, const std::string& expires_utc) {
+  if (locale == "ru") {
+    return SendPlaintext(
+        to_email,
+        "=?UTF-8?B?" +
+            userver::crypto::base64::Base64Encode("Код подтверждения") +
+            "?= Smirkly",
+        "Код подтверждения: " + code + "\r\nДействует до " + expires_utc +
+            " UTC.\r\n\r\nЕсли вы не запрашивали код, проигнорируйте "
+            "письмо.\r\n");
+  }
+  return SendPlaintext(
+      to_email, "Smirkly verification code",
+      "Your verification code: " + code + "\r\nValid until " + expires_utc +
+          " UTC.\r\n\r\nIf you didn't request it, ignore this message.\r\n");
 }
 
 smtp::SmtpSendResult SmtpEmailSender::SendPasswordResetToken(
-    const std::string& to_email, const std::string& token) {
-  const std::string subject = "Smirkly password reset";
-  const std::string body = "Your password reset token: " + token +
-                           "\r\n\r\n"
-                           "If you didn't request it, ignore this message.\r\n";
-
-  return SendPlaintext(to_email, subject, body);
+    const std::string& to_email, const std::string& token,
+    const std::string& locale, const std::string& expires_utc) {
+  if (locale == "ru") {
+    return SendPlaintext(
+        to_email,
+        "=?UTF-8?B?" + userver::crypto::base64::Base64Encode("Сброс пароля") +
+            "?= Smirkly",
+        "Код для сброса пароля: " + token + "\r\nДействует до " + expires_utc +
+            " UTC.\r\n\r\nЕсли вы не запрашивали сброс пароля, проигнорируйте "
+            "письмо.\r\n");
+  }
+  return SendPlaintext(
+      to_email, "Smirkly password reset",
+      "Your password reset token: " + token + "\r\nValid until " + expires_utc +
+          " UTC.\r\n\r\nIf you didn't request it, ignore this message.\r\n");
 }
 }  // namespace smirkly::auth::infrastructure::messaging

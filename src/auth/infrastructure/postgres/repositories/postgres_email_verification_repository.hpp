@@ -44,14 +44,8 @@ class PostgresEmailVerificationRepository
                          std::size_t max_attempts) override;
 
   [[nodiscard]] bool TryRecordAttempt(
-      ports::DbTransaction& tx, std::string_view email,
-      const std::optional<std::string>& user_id,
-      const std::optional<std::string>& ip,
-      const std::optional<std::string>& user_agent,
-      std::chrono::system_clock::time_point now,
-      std::chrono::system_clock::time_point since,
-      std::size_t max_attempts_per_email, std::size_t max_attempts_per_user,
-      std::size_t max_attempts_per_ip) override;
+      ports::DbTransaction& tx,
+      const application::ports::EmailAttemptRequest& request) override;
 
  private:
   USERVER_NAMESPACE::storages::postgres::ClusterPtr pg_cluster_;

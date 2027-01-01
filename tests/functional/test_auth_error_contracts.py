@@ -143,26 +143,22 @@ async def test_concurrent_sign_in_failures_cannot_bypass_rate_limit(
     assert statuses.count(429) == 6
 
 
-async def test_verify_email_invalid_code_is_rate_limited(service_client):
-    suffix = uuid.uuid4().hex[:12]
-    email = f"verify-limit-{suffix}@example.com"
-
-    sign_up_response = await service_client.post(
-        "/api/v0/auth/sign-up",
-        json={
-            "username": f"verify_limit_{suffix}",
-            "email": email,
-            "password": "StrongerPass123!",
-        },
+async def test_verify_email_invalid_code_is_rate_limited(service_client, pgsql):
+    account = await _sign_up_user(service_client, verified=False, pgsql=pgsql)
+    email = account["email"]
+    cursor = pgsql["auth"].cursor()
+    cursor.execute(
+        "SELECT payload->>'code' FROM email_outbox WHERE to_email = %s", (email,),
     )
-    assert sign_up_response.status == 201
+    code = cursor.fetchone()[0]
+    wrong_code = ("1" if code[0] == "0" else "0") + code[1:]
 
     for _ in range(2):
         response = await service_client.post(
             "/api/v0/auth/email/verify",
             json={
                 "email": email,
-                "code": "000000",
+                "code": wrong_code,
             },
         )
         _assert_error(response, 400, "auth.verify_email.invalid_code")
@@ -171,7 +167,7 @@ async def test_verify_email_invalid_code_is_rate_limited(service_client):
         "/api/v0/auth/email/verify",
         json={
             "email": email,
-            "code": "000000",
+            "code": wrong_code,
         },
     )
 
@@ -332,3 +328,25 @@ async def test_jwks_keeps_public_cache_control(service_client):
     assert response.status == 200
     assert response.headers["Cache-Control"] == "public, max-age=300"
     assert "Pragma" not in response.headers
+
+
+async def test_additional_properties_and_non_utf8_are_rejected_before_delivery(service_client, pgsql):
+    email = "extra@example.net"
+    for path, body, code in [
+        ("sign-up", {"username": "riverside", "password": "Long winter night"}, "sign_up"),
+        ("email/verify", {"code": "123456"}, "auth.verify_email"),
+        ("email/resend-code", {}, "auth.resend_email_verification"),
+        ("password/reset/request", {}, "auth.password_reset"),
+        ("password/reset/confirm", {"token": "invalid", "new_password": "Long winter night"},
+         "auth.password_reset"),
+    ]:
+        url = f"/api/v0/auth/{path}"
+        response = await service_client.post(url, json={**body, "email": email, "extra": True})
+        _assert_error(response, 400, code + ".validation_failed")
+        malformed = await service_client.post(
+            url, data=b'{"email":"a\xff@example.net"}', headers={"Content-Type": "application/json"},
+        )
+        _assert_error(malformed, 400, "auth.invalid_json")
+    cursor = pgsql["auth"].cursor()
+    cursor.execute("SELECT count(*) FROM email_outbox")
+    assert cursor.fetchone() == (0,)

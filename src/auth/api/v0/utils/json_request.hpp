@@ -32,9 +32,4 @@ template <typename Request>
   }
 }
 
-[[nodiscard]] inline bool IsValidEmailShape(std::string_view email) {
-  return !email.empty() && email.size() <= 320 &&
-         email.find('@') != std::string_view::npos;
-}
-
 }  // namespace smirkly::auth::api::v0::utils

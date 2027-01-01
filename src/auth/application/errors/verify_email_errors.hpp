@@ -5,6 +5,8 @@
 namespace smirkly::auth::application::errors {
 
 using UserNotFound = TypedAuthError<AuthErrorCode::kUserNotFound>;
+using VerificationValidation =
+    TypedAuthError<AuthErrorCode::kVerificationValidation>;
 using InvalidCode = TypedAuthError<AuthErrorCode::kInvalidCode>;
 using TooManyVerificationAttempts =
     TypedAuthError<AuthErrorCode::kTooManyVerificationAttempts>;
