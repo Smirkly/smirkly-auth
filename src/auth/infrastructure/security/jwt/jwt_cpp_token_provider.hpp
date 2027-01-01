@@ -3,11 +3,17 @@
 #include <chrono>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <auth/application/ports/security/jwt_token_provider.hpp>
 #include <auth/domain/types/identifiers.hpp>
 
 namespace smirkly::auth::infrastructure::security::jwt {
+struct VerificationKey {
+  std::string key_id;
+  std::string public_key_pem;
+};
+
 struct JwtConfig {
   std::string private_key_pem;
   std::string public_key_pem;
@@ -15,6 +21,7 @@ struct JwtConfig {
   std::string issuer;
   std::string audience;
   std::chrono::seconds access_ttl;
+  std::vector<VerificationKey> verification_keys{};
 };
 
 class JwtCppTokenProvider final

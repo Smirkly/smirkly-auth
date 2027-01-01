@@ -25,6 +25,10 @@ class EmailOutboxMetrics {
 
   virtual void RecordError(EmailOutboxErrorStage stage) noexcept = 0;
 
+  virtual void RecordPoll(std::chrono::seconds oldest_ready) noexcept = 0;
+  virtual void ObserveAcceptance(
+      std::chrono::duration<double> elapsed) noexcept = 0;
+
   virtual void ObserveProcessingDuration(
       std::chrono::duration<double> duration) noexcept = 0;
 };

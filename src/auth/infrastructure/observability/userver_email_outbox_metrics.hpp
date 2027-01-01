@@ -19,6 +19,10 @@ class UserverEmailOutboxMetrics final
   void RecordError(application::ports::observability::EmailOutboxErrorStage
                        stage) noexcept override;
 
+  void RecordPoll(std::chrono::seconds oldest_ready) noexcept override;
+  void ObserveAcceptance(
+      std::chrono::duration<double> elapsed) noexcept override;
+
   void ObserveProcessingDuration(
       std::chrono::duration<double> duration) noexcept override;
 

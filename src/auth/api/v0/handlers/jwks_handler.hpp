@@ -17,6 +17,11 @@ class JwksHandler final
                                RequestContext& context) const override;
 
  private:
+  std::string GetUrlForLogging(const HttpRequest&,
+                               RequestContext&) const final {
+    return std::string{HandlerName()};
+  }
+
   smirkly::auth::components::AuthSecurityComponent& security_component_;
 };
 }  // namespace smirkly::auth::api::v0::handlers

@@ -475,6 +475,9 @@ class UnusedEmailOutboxRepository final : public ports::EmailOutboxRepository {
     ++insert_count;
     last_job = job;
   }
+  std::chrono::seconds OldestReadyAge(ports::DbTransaction&) override {
+    return std::chrono::seconds::zero();
+  }
   std::optional<ports::EmailOutboxEntry> ClaimNext(
       ports::DbTransaction&, const ports::EmailOutboxClaim&) override {
     return {};

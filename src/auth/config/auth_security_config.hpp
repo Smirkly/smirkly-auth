@@ -6,6 +6,7 @@
 
 #include <userver/components/component_config.hpp>
 
+#include <auth/config/auth_secrets.hpp>
 #include <auth/infrastructure/security/jwt/jwt_cpp_token_provider.hpp>
 #include <auth/infrastructure/security/password/argon2id_password_hasher.hpp>
 
@@ -36,6 +37,6 @@ AuthSecuritySettings ParseAuthSecuritySettings(
     const userver::components::ComponentConfig& cfg);
 
 infrastructure::security::jwt::JwtConfig LoadJwtConfig(
-    const JwtSettings& settings);
+    const JwtSettings& settings, const AuthSecrets& secrets);
 
 }  // namespace smirkly::auth::config

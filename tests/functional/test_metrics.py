@@ -73,3 +73,9 @@ async def test_token_metrics_label_only_supported_scenarios(service_client, moni
             before.value_at(metric, labels=labels, default=0) + 1
         )
     assert after.value_at(metric, labels={"type": "unexpected"}, default=0) == 0
+
+
+async def test_queue_observations_do_not_label_recipients(monitor_client):
+    for metric in ("oldest-ready-seconds", "last-poll-unixtime", "enqueue-to-acceptance-seconds"):
+        observation = await monitor_client.single_metric("auth.email-outbox." + metric)
+        assert observation.labels == {}

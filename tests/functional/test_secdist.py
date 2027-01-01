@@ -1,3 +1,4 @@
+import asyncio
 import json
 import subprocess
 
@@ -109,3 +110,75 @@ def test_requires_auth_database_alias(check_startup_failure, service_secdist_pat
     check_startup_failure(
         json.dumps(document), "dbalias smirkly_auth not found", document["auth"].values(),
     )
+
+
+def test_rejects_duplicate_kid(check_startup_failure, service_secdist_path, service_source_dir):
+    document = json.loads(service_secdist_path.read_text())
+    public = (service_source_dir / "third_party/cpp-jwt/examples/rsa_256/jwtRS256.key.pub").read_text()
+    key = {"kid": "same", "public_key": public}
+    document["auth"]["rotation"] = {"jwt": {**key, "verify": [key]}}
+    check_startup_failure(json.dumps(document), "duplicate JWT key id")
+
+
+def test_rejects_mismatched_signing_key(check_startup_failure, service_secdist_path):
+    document = json.loads(service_secdist_path.read_text())
+    key = subprocess.check_output(["openssl", "genrsa", "2048"], stderr=subprocess.DEVNULL)
+    public = subprocess.check_output(["openssl", "rsa", "-pubout"], input=key,
+                                     stderr=subprocess.DEVNULL).decode()
+    document["auth"]["rotation"] = {
+        "jwt": {"kid": "wrong", "public_key": public, "verify": []},
+    }
+    check_startup_failure(json.dumps(document), "JWT signing key mismatch", [public])
+
+
+def test_rejects_duplicate_previous_pepper(check_startup_failure, service_secdist_path):
+    document = json.loads(service_secdist_path.read_text())
+    previous = document["auth"]["refresh_token_pepper"]
+    document["auth"]["rotation"] = {"previous_refresh_token_pepper": previous}
+    check_startup_failure(json.dumps(document), "duplicate secdist pepper version", [previous])
+
+
+async def test_unavailable_dynamic_config_without_snapshot_fails_closed(
+    service_binary, service_config_path_temp, choose_free_port, tmp_path, mockserver, mockserver_info,
+):
+    # The testsuite HTTP client only allows requests to the mock server.
+    # Require an actual failed fetch, not a local rejection by its URL policy.
+    requested = asyncio.Event()
+
+    @mockserver.handler("/cold-start/configs/values")
+    def unavailable(_request):
+        requested.set()
+        return mockserver.make_response(status=503)
+
+    config = yaml.safe_load(service_config_path_temp.read_text())
+    components = config["components_manager"]["components"]
+    for listener in ("listener", "listener-monitor"):
+        components["server"][listener].update(port=choose_free_port(), address="127.0.0.1")
+    components["logging"]["loggers"]["default"] = {"file_path": "@stderr", "level": "warning"}
+    components["dynamic-config"].update({
+        "updates-enabled": True,
+        "fs-cache-path": str(tmp_path / "empty-cache.json"),
+    })
+    components["dynamic-config-client"].update({
+        "load-enabled": True,
+        "config-url": mockserver_info.url("cold-start"),
+        "http-retries": 1,
+    })
+    components["dynamic-config-client-updater"]["load-enabled"] = True
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(yaml.safe_dump(config))
+    process = await asyncio.create_subprocess_exec(
+        service_binary.resolve(), "--config", config_path,
+        cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        # Keep the mockserver event loop running throughout startup and shutdown.
+        status = await asyncio.wait_for(process.wait(), timeout=30)
+    except asyncio.TimeoutError:
+        pytest.fail(f"Auth did not exit after config outage (fetch attempted: {requested.is_set()})")
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    assert requested.is_set(), "Auth never contacted the dynamic config source"
+    assert status == 1

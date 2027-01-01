@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <common/strings/trim.hpp>
 
@@ -37,8 +38,39 @@ AuthSecrets::AuthSecrets(const userver::formats::json::Value& document) {
     throw std::runtime_error("secdist auth must be an object");
   }
   const auto auth = document["auth"];
-  refresh_token_pepper_ = ReadSecret(auth, "refresh_token_pepper");
-  verification_code_pepper_ = ReadSecret(auth, "verification_code_pepper");
+  const auto rotation = auth["rotation"];
+  if (!rotation.IsMissing() && !rotation.IsObject()) {
+    throw std::runtime_error("secdist auth.rotation must be an object");
+  }
+  if (rotation.HasMember("jwt")) {
+    if (!rotation["jwt"].IsObject()) {
+      throw std::runtime_error("invalid secdist auth.rotation.jwt");
+    }
+    jwt_rotation_ = rotation["jwt"];
+  }
+  const auto window = [&](SecretString active, std::string_view previous) {
+    Pepper pepper{std::move(active), std::nullopt};
+    if (rotation.HasMember(previous)) {
+      pepper.previous = ReadSecret(rotation, previous);
+      if (pepper.previous->GetUnderlying() == pepper.active.GetUnderlying()) {
+        throw std::runtime_error("duplicate secdist pepper version");
+      }
+    }
+    return pepper;
+  };
+  refresh_ = window(ReadSecret(auth, "refresh_token_pepper"),
+                    "previous_refresh_token_pepper");
+  verification_ = window(ReadSecret(auth, "verification_code_pepper"),
+                         "previous_verification_code_pepper");
+  // A v0 deployment used the refresh pepper for both of these purposes.
+  reset_ = window(rotation.HasMember("reset_token_pepper")
+                      ? ReadSecret(rotation, "reset_token_pepper")
+                      : refresh_.active,
+                  "previous_reset_token_pepper");
+  binding_ = window(rotation.HasMember("binding_pepper")
+                        ? ReadSecret(rotation, "binding_pepper")
+                        : refresh_.active,
+                    "previous_binding_pepper");
   smtp_password_ = ReadSecret(auth, "smtp_password");
   if (auth.HasMember("totp_key")) {
     totp_key_ = ReadSecret(auth, "totp_key");
@@ -51,12 +83,12 @@ AuthSecrets::AuthSecrets(const userver::formats::json::Value& document) {
 
 const AuthSecrets::SecretString& AuthSecrets::RefreshTokenPepper()
     const noexcept {
-  return refresh_token_pepper_;
+  return refresh_.active;
 }
 
 const AuthSecrets::SecretString& AuthSecrets::VerificationCodePepper()
     const noexcept {
-  return verification_code_pepper_;
+  return verification_.active;
 }
 
 const AuthSecrets::SecretString& AuthSecrets::SmtpPassword() const noexcept {

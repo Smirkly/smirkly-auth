@@ -52,6 +52,8 @@ class AuthSecurityComponent final
   const application::ports::PasswordHasher& GetPasswordHasher() const noexcept;
 
   application::ports::security::TokenHasher& GetRefreshTokenHasher() noexcept;
+  application::ports::security::TokenHasher& GetResetTokenHasher() noexcept;
+  application::ports::security::TokenHasher& GetBindingHasher() noexcept;
 
   const application::ports::security::TokenHasher& GetRefreshTokenHasher()
       const noexcept;

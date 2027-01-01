@@ -34,6 +34,7 @@ class AuthenticationService final {
     ports::SignInAttemptRepository& attempts;
     ports::PasswordHasher& passwords;
     ports::security::TokenHasher& refresh_token_hasher;
+    ports::security::TokenHasher& binding_hasher;
     ports::security::JwtTokenProvider& access_tokens;
     ports::security::TokenGenerator& refresh_tokens;
     const ports::security::FactorSecurity& factor_security;

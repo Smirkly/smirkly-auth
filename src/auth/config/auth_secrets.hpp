@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string_view>
 
 #include <userver/formats/json/value.hpp>
@@ -14,6 +15,18 @@ class AuthSecrets final {
  public:
   using SecretString = common::strings::SecretString;
 
+  struct Pepper {
+    SecretString active;
+    std::optional<SecretString> previous;
+  };
+
+  [[nodiscard]] const Pepper& Refresh() const noexcept { return refresh_; }
+  [[nodiscard]] const Pepper& Verification() const noexcept {
+    return verification_;
+  }
+  [[nodiscard]] const Pepper& Reset() const noexcept { return reset_; }
+  [[nodiscard]] const Pepper& Binding() const noexcept { return binding_; }
+
   explicit AuthSecrets(const userver::formats::json::Value& document);
 
   [[nodiscard]] const SecretString& RefreshTokenPepper() const noexcept;
@@ -26,9 +39,14 @@ class AuthSecrets final {
 
   [[nodiscard]] const SecretString& SmtpPassword() const noexcept;
 
+  [[nodiscard]] const userver::formats::json::Value& JwtRotation()
+      const noexcept {
+    return jwt_rotation_;
+  }
+
  private:
-  SecretString refresh_token_pepper_;
-  SecretString verification_code_pepper_;
+  userver::formats::json::Value jwt_rotation_;
+  Pepper refresh_, verification_, reset_, binding_;
   SecretString smtp_password_;
   SecretString totp_key_;
 };

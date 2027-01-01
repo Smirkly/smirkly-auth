@@ -9,7 +9,12 @@ namespace smirkly::auth::infrastructure::security {
 class HmacSha256TokenHasher final
     : public application::ports::security::TokenHasher {
  public:
-  explicit HmacSha256TokenHasher(std::string pepper);
+  explicit HmacSha256TokenHasher(
+      std::string pepper,
+      std::optional<common::strings::SecretString> previous = std::nullopt);
+
+  [[nodiscard]] std::optional<std::string> PreviousHash(
+      std::string_view token) const override;
 
   [[nodiscard]] std::string Hash(std::string_view token) const override;
 
@@ -18,5 +23,6 @@ class HmacSha256TokenHasher final
 
  private:
   common::strings::SecretString pepper_;
+  std::optional<common::strings::SecretString> previous_;
 };
 }  // namespace smirkly::auth::infrastructure::security

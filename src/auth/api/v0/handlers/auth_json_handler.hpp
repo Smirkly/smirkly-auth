@@ -16,6 +16,11 @@ class AuthJsonHandler : public userver::server::handlers::HttpHandlerJsonBase {
   [[nodiscard]] static Value NoContent(const HttpRequest& request);
 
  private:
+  std::string GetUrlForLogging(const HttpRequest&,
+                               RequestContext&) const final {
+    return std::string{HandlerName()};
+  }
+
   void ParseRequestData(const HttpRequest& request,
                         RequestContext& context) const final;
 

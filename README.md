@@ -5,6 +5,8 @@ Authentication service for Smirkly built with C++20 and userver.
 The service handles registration, email verification, sign-in, token refresh,
 sessions, password changes, and password recovery.
 
+See [key rotation, incident recovery and operational checks](docs/rotation.md).
+
 ## API
 
 | Method | Path | Description |

@@ -58,6 +58,7 @@ struct AuthApplicationComponent::Impl final {
                 .attempts = infra.GetSignInAttemptRepository(),
                 .passwords = security.GetPasswordHasher(),
                 .refresh_token_hasher = security.GetRefreshTokenHasher(),
+                .binding_hasher = security.GetBindingHasher(),
                 .access_tokens = security.GetJwtTokenProvider(),
                 .refresh_tokens = security.GetRefreshTokenGenerator(),
                 .factor_security = security.GetFactorSecurity(),
@@ -79,7 +80,7 @@ struct AuthApplicationComponent::Impl final {
             .outbox = infra.GetEmailOutboxRepository(),
             .sessions = infra.GetSessionRepository(),
             .passwords = security.GetPasswordHasher(),
-            .reset_token_hasher = security.GetRefreshTokenHasher(),
+            .reset_token_hasher = security.GetResetTokenHasher(),
             .reset_tokens = security.GetPasswordResetTokenGenerator(),
             .policies = runtime_policy_provider,
         }) {}

@@ -21,7 +21,8 @@ std::optional<std::string> PostgresDeviceRepository::Recognize(
   auto& pg_tx = AsPgTx(tx, "PostgresDeviceRepository::Recognize");
   const auto result = pg_tx.Native().Execute(
       sql::kDevicesRecognize, data.user_id, data.binding_hash,
-      mappers::ToPg(data.device_type), data.os_version, data.app_version);
+      mappers::ToPg(data.device_type), data.os_version, data.app_version,
+      data.previous_binding_hash);
   if (result.IsEmpty()) return std::nullopt;
   return result.AsSingleRow<std::string>();
 }
