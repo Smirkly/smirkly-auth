@@ -52,6 +52,8 @@ class AuthenticationService final {
       std::string_view access_token, std::string_view password,
       const contracts::RequestMeta& meta = {});
 
+  [[nodiscard]] bool HasChatAccess(std::string_view access_token) const;
+
   contracts::AuthContext AuthenticateAccessToken(std::string_view access_token);
 
  private:

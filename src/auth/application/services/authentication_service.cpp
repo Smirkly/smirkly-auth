@@ -245,6 +245,24 @@ contracts::RefreshResult AuthenticationService::Rotate(
   };
 }
 
+bool AuthenticationService::HasChatAccess(std::string_view access_token) const {
+  if (access_token.empty()) return false;
+  try {
+    const auto claims = deps_.access_tokens.ParseAccessToken(access_token);
+    // cpp-jwt accepts a missing exp and the whole second matching exp.
+    // Recheck the exclusive deadline after the database round trip.
+    const auto unexpired = [&claims] {
+      return std::chrono::floor<std::chrono::seconds>(
+                 std::chrono::system_clock::now()) < claims.expires_at;
+    };
+    return unexpired() &&
+           deps_.sessions.HasActiveFamily(claims.user_id, claims.session_id) &&
+           unexpired();
+  } catch (const errors::InvalidAccessToken&) {
+    return false;
+  }
+}
+
 contracts::AuthContext AuthenticationService::AuthenticateAccessToken(
     std::string_view access_token) {
   const auto session_policy = deps_.policies.Get().session;

@@ -15,6 +15,7 @@ struct IssuedAccessToken final {
 struct AccessTokenClaims final {
   domain::UserId user_id;
   domain::SessionId session_id;
+  std::chrono::sys_seconds expires_at{};
 };
 
 class JwtTokenProvider {

@@ -61,6 +61,14 @@ std::optional<domain::entities::Session> PostgresSessionRepository::FindById(
   return mappers::ToDomain(row);
 }
 
+bool PostgresSessionRepository::HasActiveFamily(
+    const domain::UserId& user_id, const domain::SessionId& session_id) {
+  return pg_cluster_
+      ->Execute(pgsql::ClusterHostType::kMaster, sql::kSessionsHasActiveFamily,
+                user_id.Value(), session_id.Value())
+      .AsSingleRow<bool>();
+}
+
 std::optional<domain::entities::Session> PostgresSessionRepository::LockById(
     ports::DbTransaction& tx, const domain::UserId& user_id,
     const domain::SessionId& session_id) {

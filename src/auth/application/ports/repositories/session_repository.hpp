@@ -36,6 +36,11 @@ class SessionRepository {
       const domain::SessionId& session_id,
       ReadConsistency consistency = ReadConsistency::kEventual) = 0;
 
+  // Check the owner and live replacement on the primary without recording
+  // activity.
+  virtual bool HasActiveFamily(const domain::UserId& user_id,
+                               const domain::SessionId& session_id) = 0;
+
   virtual std::optional<domain::entities::Session> LockById(
       DbTransaction& tx, const domain::UserId& user_id,
       const domain::SessionId& session_id) = 0;

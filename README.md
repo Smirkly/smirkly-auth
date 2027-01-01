@@ -88,8 +88,9 @@ when upgrading from that version.
 
 For the API cutover, stop old auth instances before applying migration
 `0015`, which revokes existing sessions and retains their records. Update
-clients and chat's JWKS URL together. Clients sign in again. Chat can accept a
-previously issued JWT until its original expiry.
+clients and chat's JWKS URL together. Clients sign in again. Chat instances using offline validation can
+accept an issued JWT until expiry. See the [private Chat access contract](docs/chat-access.md)
+for the rollout and 30-second revocation limit.
 See the [OpenAPI contract](openapi/auth-v0.yaml) for all operations.
 
 ## Development

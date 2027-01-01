@@ -88,6 +88,9 @@ class MockSessionRepository : public ports::SessionRepository {
   MOCK_METHOD((std::optional<domain::Session>), FindById,
               (const auth::domain::SessionId&, ports::ReadConsistency),
               (override));
+  MOCK_METHOD(bool, HasActiveFamily,
+              (const auth::domain::UserId&, const auth::domain::SessionId&),
+              (override));
   MOCK_METHOD((std::optional<domain::Session>), LockById,
               (ports::DbTransaction&, const auth::domain::UserId&,
                const auth::domain::SessionId&),
